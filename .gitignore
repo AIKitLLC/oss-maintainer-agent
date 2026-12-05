@@ -1,0 +1,11 @@
+target/
+*.iml
+.idea/
+.osm-kill
+*.env
+.env*
+*.log
+*.pem
+*.p12
+*.key
+.DS_Store

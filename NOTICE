@@ -1,0 +1,7 @@
+oss-maintainer-agent
+Copyright 2026 AI Kit LLC
+
+This product is built on the Embabel Agent Framework
+(https://github.com/embabel/embabel-agent), licensed under the Apache License 2.0.
+"Embabel" is used here only to describe compatibility; this project is not
+affiliated with or endorsed by Embabel.

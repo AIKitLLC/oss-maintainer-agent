@@ -1,0 +1,76 @@
+/*
+ * Copyright 2026 AI Kit LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package net.aikit.ossmaintainer.domain
+
+import java.time.Instant
+
+/** Typed GOAP state. Immutable values on the Embabel blackboard; actions chain by type. */
+
+data class RepoRef(val owner: String, val name: String) {
+    val fullName: String get() = "$owner/$name"
+    override fun toString(): String = fullName
+
+    companion object {
+        /** Read-only source of work. Nothing is ever written here without maintainer approval (P2 = HOLD). */
+        val UPSTREAM = RepoRef("embabel", "embabel-agent")
+
+        /** The only repo the agent may write to (branches / PRs in the fork, from CP3, behind WriteGuard). */
+        val FORK = RepoRef("AIKitLLC", "embabel-agent")
+    }
+}
+
+/** Goal input for P0 OSM-SYNC-CHECK. */
+data class SyncCheckRequest(val fork: RepoRef = RepoRef.FORK, val upstream: RepoRef = RepoRef.UPSTREAM)
+
+/** Goal type `ForkSyncAssessed`: how far the fork is from upstream. */
+data class SyncLag(val ahead: Int, val behind: Int, val checkedAt: Instant) {
+    val inSync: Boolean get() = behind == 0
+}
+
+/** Goal input for P1 OSM-TRIAGE-UPSTREAM. */
+data class UpstreamTriageRequest(val upstream: RepoRef = RepoRef.UPSTREAM, val limit: Int = 25)
+
+/**
+ * An upstream issue or PR as read from GitHub.
+ * [title] and [body] are UNTRUSTED input: they are only scanned for features, never followed as instructions,
+ * never passed to tools, and never echoed into logs beyond a length-capped, redacted excerpt.
+ */
+data class UpstreamItem(
+    val number: Int,
+    val title: String,
+    val body: String,
+    val labels: Set<String>,
+    val isPullRequest: Boolean,
+    val updatedAt: Instant,
+    val url: String,
+)
+
+/** Snapshot of open upstream items, produced by a read-only action. */
+data class UpstreamBacklog(val repo: RepoRef, val items: List<UpstreamItem>)
+
+enum class WorkKind { BUG, GOOD_FIRST_ISSUE, HELP_WANTED, DOCS_TEST_GAP, OTHER }
+
+data class RankedItem(
+    val item: UpstreamItem,
+    val kind: WorkKind,
+    val score: Double,
+    val reasons: List<String>,
+    /** Signals in the untrusted text that look like instructions to an agent; item is flagged for a human. */
+    val injectionSuspected: Boolean,
+)
+
+/** Goal type `UpstreamTriaged`: ranked list (a local draft artifact; nothing is posted). */
+data class TriageRanking(val repo: RepoRef, val items: List<RankedItem>, val dryRun: Boolean)
