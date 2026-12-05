@@ -1,13 +1,18 @@
 name: osm-dryrun
 
 # One hosted dry-run of the OpenSourceMaintainer triage agent.
-# - Trigger: manual only (workflow_dispatch). No cron, no push/pull_request triggers.
+# - Triggers: workflow_dispatch (manual) and schedule (every 6 hours, at minute 17).
+#   Scheduled runs are job-guarded to AIKitLLC/oss-maintainer-agent only; forks never run the cron.
 # - Dry-run only: no LLM, no GitHub client, no outbound writes; kill switch respected.
 # - Persistence: Postgres service container inside the job (embabel-agent-jdbc 1.5.4 JdbcAgentProcessSnapshotStore).
-# - Output: pg_dump snapshot + full log as run artifacts. No external storage, no new secrets.
+# - Output: pg_dump snapshot + full log as run artifacts (7-day retention on scheduled runs).
+#   No external storage, no new secrets. R2 log upload is deferred.
+# - Stop the schedule: set repo variable OSM_KILL=true, or disable this workflow in the Actions tab.
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
 
 permissions:
   contents: read
@@ -18,6 +23,16 @@ concurrency:
 
 jobs:
   dryrun:
+    # Scheduled runs execute only on the canonical repo and only when the kill switch is off.
+    # Manual workflow_dispatch is unchanged (including on forks). OSM_KILL true/1/yes (any case) skips the cron.
+    if: >
+      github.event_name != 'schedule' ||
+      (github.repository == 'AIKitLLC/oss-maintainer-agent' &&
+       vars.OSM_KILL != 'true' &&
+       vars.OSM_KILL != 'TRUE' &&
+       vars.OSM_KILL != '1' &&
+       vars.OSM_KILL != 'yes' &&
+       vars.OSM_KILL != 'YES')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -39,7 +54,7 @@ jobs:
       OSM_JDBC_URL: jdbc:postgresql://localhost:5432/osm
       OSM_JDBC_USER: osm
       OSM_JDBC_PASSWORD: osm-ephemeral-ci
-      # Kill switch: absolute file path in the checkout, or set the repo variable OSM_KILL to 1.
+      # Kill switch: absolute file path in the checkout, or set the repo variable OSM_KILL to true (also 1 or yes).
       OSM_KILL_FILE: ${{ github.workspace }}/.osm-kill
       OSM_KILL: ${{ vars.OSM_KILL }}
     steps:
@@ -48,19 +63,33 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Kill file guard (scheduled runs stop before work)
+        id: kill
+        run: |
+          engaged=false
+          kill_var=$(printf '%s' "${OSM_KILL:-}" | tr '[:upper:]' '[:lower:]')
+          if [ "$kill_var" = "true" ] || [ "$kill_var" = "1" ] || [ "$kill_var" = "yes" ] || [ -f "${OSM_KILL_FILE}" ]; then
+            engaged=true
+            echo "Kill switch engaged: scheduled job will stop before build, test, or dry-run work."
+          fi
+          echo "engaged=${engaged}" >> "$GITHUB_OUTPUT"
+
       - name: Set up JDK 21
+        if: github.event_name != 'schedule' || steps.kill.outputs.engaged != 'true'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Build and test
+        if: github.event_name != 'schedule' || steps.kill.outputs.engaged != 'true'
         run: |
           mkdir -p out
           set -o pipefail
           mvn -B verify 2>&1 | tee out/osm-dryrun-full.log
 
       - name: Dry-run (Postgres service container, no LLM, no GitHub writes)
+        if: github.event_name != 'schedule' || steps.kill.outputs.engaged != 'true'
         run: |
           set -o pipefail
           mvn -B -q dependency:build-classpath -Dmdep.outputFile=out/cp.txt
@@ -76,7 +105,7 @@ jobs:
           exit "${code}"
 
       - name: Database snapshot (pg_dump)
-        if: always()
+        if: always() && (github.event_name != 'schedule' || steps.kill.outputs.engaged != 'true')
         run: |
           docker run --rm --network host -e PGPASSWORD="${OSM_JDBC_PASSWORD}" \
             postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d \
@@ -85,7 +114,7 @@ jobs:
           ls -l out
 
       - name: Upload artifacts
-        if: always()
+        if: always() && (github.event_name != 'schedule' || steps.kill.outputs.engaged != 'true')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: osm-dryrun-${{ github.run_id }}
@@ -93,4 +122,4 @@ jobs:
             out/osm-dryrun-full.log
             out/osm-dryrun-db.sql
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: ${{ github.event_name == 'schedule' && 7 || 14 }}
