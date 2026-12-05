@@ -1,0 +1,96 @@
+name: osm-dryrun
+
+# One hosted dry-run of the OpenSourceMaintainer triage agent.
+# - Trigger: manual only (workflow_dispatch). No cron, no push/pull_request triggers.
+# - Dry-run only: no LLM, no GitHub client, no outbound writes; kill switch respected.
+# - Persistence: Postgres service container inside the job (embabel-agent-jdbc 1.5.4 JdbcAgentProcessSnapshotStore).
+# - Output: pg_dump snapshot + full log as run artifacts. No external storage, no new secrets.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: osm-dryrun
+  cancel-in-progress: false
+
+jobs:
+  dryrun:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        # Pinned by digest (postgres:16-alpine). Throwaway container; credentials below exist only for this job.
+        image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+        env:
+          POSTGRES_DB: osm
+          POSTGRES_USER: osm
+          POSTGRES_PASSWORD: osm-ephemeral-ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U osm -d osm"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      OSM_JDBC_URL: jdbc:postgresql://localhost:5432/osm
+      OSM_JDBC_USER: osm
+      OSM_JDBC_PASSWORD: osm-ephemeral-ci
+      # Kill switch: absolute file path in the checkout, or set the repo variable OSM_KILL to 1.
+      OSM_KILL_FILE: ${{ github.workspace }}/.osm-kill
+      OSM_KILL: ${{ vars.OSM_KILL }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Build and test
+        run: |
+          mkdir -p out
+          set -o pipefail
+          mvn -B verify 2>&1 | tee out/osm-dryrun-full.log
+
+      - name: Dry-run (Postgres service container, no LLM, no GitHub writes)
+        run: |
+          set -o pipefail
+          mvn -B -q dependency:build-classpath -Dmdep.outputFile=out/cp.txt
+          set +e
+          java -cp "target/classes:$(cat out/cp.txt)" net.aikit.ossmaintainer.dryrun.DryRunMainKt 2>&1 | tee -a out/osm-dryrun-full.log
+          code=${PIPESTATUS[0]}
+          set -e
+          echo "dry-run exit code: ${code}" | tee -a out/osm-dryrun-full.log
+          if [ "${code}" = "3" ]; then
+            echo "Kill switch engaged: stopped before any work (expected outcome, not a failure)."
+            exit 0
+          fi
+          exit "${code}"
+
+      - name: Database snapshot (pg_dump)
+        if: always()
+        run: |
+          docker run --rm --network host -e PGPASSWORD="${OSM_JDBC_PASSWORD}" \
+            postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d \
+            pg_dump -h localhost -U osm -d osm --no-owner > out/osm-dryrun-db.sql \
+            || echo "pg_dump failed (database not reachable)" | tee -a out/osm-dryrun-full.log
+          ls -l out
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: osm-dryrun-${{ github.run_id }}
+          path: |
+            out/osm-dryrun-full.log
+            out/osm-dryrun-db.sql
+          if-no-files-found: warn
+          retention-days: 14
