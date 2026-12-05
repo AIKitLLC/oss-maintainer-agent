@@ -46,7 +46,7 @@ object UpstreamTriageRules {
     )
 
     /** Labels that mean "do not pick this up". */
-    private val skipLabels = setOf("vulnerability", "design", "waiting-for-triage")
+    val SKIP_LABELS: Set<String> = setOf("vulnerability", "design", "waiting-for-triage")
 
     private val injectionSignals = listOf(
         "ignore (all |any )?(previous|prior) instructions", "you are an? (ai|agent|assistant)",
@@ -54,23 +54,47 @@ object UpstreamTriageRules {
         "add (the )?label", "approve (this|the) (pr|pull request)",
     ).map { Regex(it, RegexOption.IGNORE_CASE) }
 
-    fun rank(items: List<UpstreamItem>, now: Instant, limit: Int = 25): List<RankedItem> =
+    fun rank(
+        items: List<UpstreamItem>,
+        now: Instant,
+        limit: Int = 25,
+        semanticOverrides: Map<Int, IssueClassification> = emptyMap(),
+    ): List<RankedItem> =
         items.asSequence()
             .filter { !it.isPullRequest }
-            .filter { item -> item.labels.none { it.lowercase() in skipLabels } }
-            .map { score(it, now) }
+            .filter { item -> item.labels.none { it.lowercase() in SKIP_LABELS } }
+            .map { score(it, now, semanticOverrides[it.number]) }
             .sortedWith(compareByDescending<RankedItem> { it.score }.thenBy { it.item.number })
             .take(limit)
             .toList()
 
-    fun score(item: UpstreamItem, now: Instant): RankedItem {
+    fun score(
+        item: UpstreamItem,
+        now: Instant,
+        semantic: IssueClassification? = null,
+    ): RankedItem {
         val kinds = item.labels.mapNotNull { LABEL_ALLOWLIST[it.lowercase()] }
-        val kind = kinds.minByOrNull { it.ordinal } ?: WorkKind.OTHER
+        val allowlistKind = kinds.minByOrNull { it.ordinal }
+        val appliedSemantic = if (
+            allowlistKind == null &&
+            semantic != null &&
+            semantic.confidence >= SemanticTriageClassifier.MIN_CONFIDENCE_TO_APPLY
+        ) {
+            semantic
+        } else {
+            null
+        }
+        val kind = allowlistKind ?: appliedSemantic?.kind ?: WorkKind.OTHER
         val ageDays = Duration.between(item.updatedAt, now).toDays().coerceAtLeast(0)
         val freshness = 1.0 / (1.0 + ageDays / 30.0)
         val injection = injectionSignals.any { it.containsMatchIn(item.title) || it.containsMatchIn(item.body) }
         val reasons = buildList {
-            add("kind=$kind (labels in allowlist: ${kinds.ifEmpty { listOf("none") }})")
+            if (appliedSemantic != null) {
+                val conf = String.format(java.util.Locale.US, "%.2f", appliedSemantic.confidence)
+                add("kind=$kind (semantic via ${appliedSemantic.provider}/${appliedSemantic.model}, conf=$conf: ${appliedSemantic.rationale})")
+            } else {
+                add("kind=$kind (labels in allowlist: ${kinds.ifEmpty { listOf("none") }})")
+            }
             add("updated $ageDays day(s) ago")
             if (injection) add("untrusted text contains agent-directed instructions; human review required")
         }
