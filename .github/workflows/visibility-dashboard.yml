@@ -1,0 +1,67 @@
+name: Visibility Dashboard
+
+# Publishes live read-only metrics (M-SYNC-LAG, M-FORK-CI, M-FIX-BRANCHES, M-TRIAGED)
+# to pinned tracking issue #13 on AIKitLLC/oss-maintainer-agent ONLY.
+# Uses GitHub's ephemeral repo-scoped GITHUB_TOKEN (zero long-lived PATs; cannot touch upstream or fork).
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Number of upstream issues to fetch (1..100)"
+        required: false
+        default: "25"
+      post_comment:
+        description: "Also post a compact run digest comment on issue #13"
+        type: boolean
+        required: false
+        default: false
+  schedule:
+    - cron: "0 13 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: visibility-dashboard
+  cancel-in-progress: false
+
+jobs:
+  publish-dashboard:
+    if: github.repository == 'AIKitLLC/oss-maintainer-agent'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Compile and resolve classpath
+        run: mvn -q -B -ntp -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/cp.txt
+      - name: Update pinned visibility dashboard (#13)
+        env:
+          OSM_GITHUB_READ_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OSM_GITHUB_STATUS_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OSM_PUBLISH_STATUS: "true"
+          OSM_POST_STATUS_COMMENT: ${{ inputs.post_comment == true && 'true' || 'false' }}
+          OSM_STATUS_ISSUE_NUMBER: "13"
+          OSM_TRIAGE_LIMIT: ${{ inputs.limit || '25' }}
+          OSM_OUTPUT_PATH: target/dashboard.md
+          OSM_MAX_REQUESTS_PER_MINUTE: "20"
+          OSM_MAX_LLM_CALLS_PER_DAY: "40"
+          OSM_LLM_MODE: "auto"
+          OSM_LLM_PROVIDERS: "gemini,openrouter,nvidia,groq"
+          OSM_GEMINI_MODEL: "gemini-3.5-flash-lite"
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          java -cp "target/classes:$(cat target/cp.txt)" net.aikit.ossmaintainer.cli.OssMaintainerCli
+          cat target/dashboard.md >> "$GITHUB_STEP_SUMMARY"
