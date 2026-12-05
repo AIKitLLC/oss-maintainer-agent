@@ -4,6 +4,9 @@ target/
 .osm-kill
 *.env
 .env*
+!.env.example
+drafts/
+.osm-triage-cache.json
 *.log
 *.pem
 *.p12
