@@ -63,11 +63,11 @@ class KillSwitch(
 }
 
 /** Sliding one-minute window. [tryAcquire] returns false instead of exceeding the cap. */
-class RateLimiter(private val maxPerMinute: Int, private val clock: Clock = Clock.systemUTC()) {
+open class RateLimiter(private val maxPerMinute: Int, private val clock: Clock = Clock.systemUTC()) {
     private val window = ArrayDeque<Instant>()
 
     @Synchronized
-    fun tryAcquire(): Boolean {
+    open fun tryAcquire(): Boolean {
         val now = clock.instant()
         while (window.isNotEmpty() && Duration.between(window.first(), now) >= Duration.ofMinutes(1)) {
             window.removeFirst()
@@ -75,6 +75,71 @@ class RateLimiter(private val maxPerMinute: Int, private val clock: Clock = Cloc
         if (window.size >= maxPerMinute) return false
         window.addLast(now)
         return true
+    }
+
+    /** Time until a slot frees up; [Duration.ZERO] if one is free now. Does not take a slot. */
+    @Synchronized
+    open fun retryAfter(): Duration {
+        val now = clock.instant()
+        while (window.isNotEmpty() && Duration.between(window.first(), now) >= Duration.ofMinutes(1)) {
+            window.removeFirst()
+        }
+        if (window.size < maxPerMinute) return Duration.ZERO
+        return Duration.ofMinutes(1).minus(Duration.between(window.first(), now))
+    }
+}
+
+/** Which kind of outbound call is being made. Both kinds share one budget. */
+enum class OutboundKind { GITHUB, LLM }
+
+/** Thrown when an outbound call is not allowed to proceed because the rate cap is reached (or the limiter failed). */
+class RateLimitExceeded(message: String) : RuntimeException(message)
+
+/**
+ * Single choke point for every outbound call (GitHub and LLM): kill switch first, then the rate cap.
+ * Fail-closed: if no slot is free within [maxWait] (default zero), or the limiter itself fails, the call
+ * is never made and [RateLimitExceeded] is thrown. The wrapped block runs only after a slot is taken.
+ */
+class OutboundGate(
+    private val killSwitch: KillSwitch,
+    private val limiter: RateLimiter,
+    private val maxWait: Duration = Duration.ZERO,
+    private val clock: Clock = Clock.systemUTC(),
+    private val sleeper: (Duration) -> Unit = { Thread.sleep(it.toMillis().coerceAtLeast(1)) },
+) {
+    init {
+        require(!maxWait.isNegative && maxWait <= OssMaintainerSettings.HARD_MAX_RATE_WAIT) {
+            "maxWait must be between 0 and ${OssMaintainerSettings.HARD_MAX_RATE_WAIT}"
+        }
+    }
+
+    fun <T> call(kind: OutboundKind, block: () -> T): T {
+        killSwitch.check()
+        val deadline = clock.instant().plus(maxWait)
+        while (true) {
+            val acquired = try {
+                limiter.tryAcquire()
+            } catch (e: Exception) {
+                throw RateLimitExceeded("$kind call blocked: rate limiter failed (${e.javaClass.simpleName})")
+            }
+            if (acquired) break
+            val wait = try {
+                limiter.retryAfter()
+            } catch (e: Exception) {
+                throw RateLimitExceeded("$kind call blocked: rate limiter failed (${e.javaClass.simpleName})")
+            }
+            if (clock.instant().plus(wait).isAfter(deadline)) {
+                throw RateLimitExceeded("$kind call blocked: rate cap reached, retry in ${wait.toMillis()} ms")
+            }
+            sleeper(wait)
+            killSwitch.check()
+        }
+        return block()
+    }
+
+    companion object {
+        fun from(settings: OssMaintainerSettings, killSwitch: KillSwitch, clock: Clock = Clock.systemUTC()) =
+            OutboundGate(killSwitch, RateLimiter(settings.maxRequestsPerMinute, clock), settings.rateLimitMaxWait, clock)
     }
 }
 

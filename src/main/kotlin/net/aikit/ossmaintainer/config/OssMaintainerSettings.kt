@@ -15,6 +15,9 @@
  */
 package net.aikit.ossmaintainer.config
 
+import java.nio.file.Path
+import java.time.Duration
+
 /**
  * Safe defaults. There is deliberately no token field: credentials come from the runtime
  * environment managed by the deployment and are never logged.
@@ -24,8 +27,16 @@ data class OssMaintainerSettings(
     val dryRun: Boolean = true,
     /** GitHub API requests per minute. Far below GitHub's 80 content-writes/min secondary limit. */
     val maxRequestsPerMinute: Int = 20,
-    /** Path of the kill-switch file; if it exists the agent stops before any further request. */
-    val killSwitchFile: String = ".osm-kill",
+    /**
+     * How long an outbound call may wait for a free rate-limit slot before it is blocked.
+     * Default zero = fail closed immediately. Hard maximum [HARD_MAX_RATE_WAIT].
+     */
+    val rateLimitMaxWait: Duration = Duration.ZERO,
+    /**
+     * Absolute path of the kill-switch file; if it exists the agent stops before any further request.
+     * Never resolved against the working directory. Default: `OSM_KILL_FILE` or `~/.osm-kill`.
+     */
+    val killSwitchFile: String = defaultKillSwitchFile(),
     /** Env var that, when "1"/"true", also stops the agent. */
     val killSwitchEnv: String = "OSM_KILL",
 ) {
@@ -33,10 +44,31 @@ data class OssMaintainerSettings(
         require(maxRequestsPerMinute in 1..HARD_MAX_REQUESTS_PER_MINUTE) {
             "maxRequestsPerMinute must be 1..$HARD_MAX_REQUESTS_PER_MINUTE"
         }
+        require(!rateLimitMaxWait.isNegative && rateLimitMaxWait <= HARD_MAX_RATE_WAIT) {
+            "rateLimitMaxWait must be between 0 and $HARD_MAX_RATE_WAIT"
+        }
+        require(Path.of(killSwitchFile).isAbsolute) {
+            "killSwitchFile must be an absolute path (it is never resolved against the working directory)"
+        }
     }
 
     companion object {
         /** Hard ceiling, not configurable upward. */
         const val HARD_MAX_REQUESTS_PER_MINUTE = 30
+
+        /** Longest an outbound call may wait for a rate-limit slot. */
+        val HARD_MAX_RATE_WAIT: Duration = Duration.ofSeconds(60)
+
+        /** `OSM_KILL_FILE` if set to an absolute path, otherwise `.osm-kill` in the user's home directory. */
+        fun defaultKillSwitchFile(
+            env: (String) -> String? = System::getenv,
+            home: String = System.getProperty("user.home"),
+        ): String {
+            val configured = env("OSM_KILL_FILE")?.takeIf { it.isNotBlank() }
+            if (configured != null) return Path.of(configured).also {
+                require(it.isAbsolute) { "OSM_KILL_FILE must be an absolute path" }
+            }.normalize().toString()
+            return Path.of(home, ".osm-kill").toAbsolutePath().normalize().toString()
+        }
     }
 }
