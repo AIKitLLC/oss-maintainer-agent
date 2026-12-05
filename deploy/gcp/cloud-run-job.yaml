@@ -49,6 +49,20 @@ spec:
                     secretKeyRef:
                       name: osm-google-api-key
                       key: latest
+                # Optional GitHub visibility publisher (AIKitLLC/oss-maintainer-agent ONLY).
+                # Requires a fine-grained token with `issues:write` scoped ONLY to
+                # AIKitLLC/oss-maintainer-agent stored in Secret Manager.
+                # - name: OSM_PUBLISH_STATUS
+                #   value: "true"
+                # - name: OSM_POST_STATUS_COMMENT
+                #   value: "false"
+                # - name: OSM_STATUS_ISSUE_NUMBER
+                #   value: "13"
+                # - name: OSM_GITHUB_STATUS_TOKEN
+                #   valueFrom:
+                #     secretKeyRef:
+                #       name: osm-github-status-token
+                #       key: latest
                 # Optional fallback secrets (uncomment once created in Secret Manager):
                 # - name: OPENROUTER_API_KEY
                 #   valueFrom:
