@@ -1,0 +1,93 @@
+# Google Cloud Free-Tier Deployment Guide (Cloud Run Jobs + Gemini Free Tier)
+
+This guide deploys `oss-maintainer-agent` as a scheduled **read-only, dry-run** Cloud Run Job within Google Cloud's Always Free tier and Gemini API Free Tier.
+
+## Cost Separation Principle ($0 Guardrail)
+
+To guarantee **$0 LLM spend**, keep **two cleanly separated concerns**:
+
+1. **LLM API Key Project (UNBILLED):** Create `GOOGLE_API_KEY` inside a Google AI Studio / GCP project that has **no Cloud Billing account linked** and only `generativelanguage.googleapis.com` enabled. Google enforces free-tier limits automatically and cannot bill LLM tokens.
+2. **Cloud Run Execution Project (Always Free):** Run the Cloud Run Job (~3,600 vCPU-s/month = **~2%** of the 180,000 vCPU-s Always Free allowance) + 1 Cloud Scheduler job (1 of 3 Always Free jobs/month), storing `GOOGLE_API_KEY` in Secret Manager (`osm-google-api-key`).
+
+> **Note (2026-11-16 Google Cloud policy):** New $300 Welcome Free Trial credits do **not** cover Vertex AI / Gemini API usage. Use the unbilled Gemini API Free Tier key above unless you have confirmed eligible GCP credits for Vertex AI.
+
+## Prerequisites (Operator / Owner Gated Steps)
+
+1. Confirm required APIs are enabled on your Cloud Run project (`run.googleapis.com`, `cloudbuild.googleapis.com`, `artifactregistry.googleapis.com`, `cloudscheduler.googleapis.com`, `secretmanager.googleapis.com`).
+2. Create a least-privilege service account (`SERVICE_ACCOUNT`) with only `roles/secretmanager.secretAccessor` on `osm-google-api-key` and `roles/run.invoker` for Cloud Scheduler.
+3. Store your unbilled Gemini Free Tier key in Secret Manager as `osm-google-api-key` (never commit keys to git).
+
+## Step-by-Step Deployment
+
+Set your project variables locally:
+
+```bash
+export PROJECT_ID="your-cloud-run-project-id"
+export REGION="us-central1"
+export SERVICE_ACCOUNT="osm-triage-sa@${PROJECT_ID}.iam.gserviceaccount.com"
+export IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/oss-maintainer/oss-maintainer-agent:latest"
+```
+
+### 1. Build and push the container image
+
+```bash
+gcloud builds submit . \
+  --project="${PROJECT_ID}" \
+  --region="${REGION}" \
+  --tag="${IMAGE}" \
+  --quiet
+```
+
+### 2. Render and apply the Cloud Run Job manifest
+
+```bash
+sed \
+  -e "s|PROJECT_ID|${PROJECT_ID}|g" \
+  -e "s|REGION|${REGION}|g" \
+  -e "s|SERVICE_ACCOUNT|${SERVICE_ACCOUNT}|g" \
+  deploy/gcp/cloud-run-job.yaml > /tmp/oss-maintainer-job.yaml
+
+gcloud run jobs replace /tmp/oss-maintainer-job.yaml \
+  --project="${PROJECT_ID}" \
+  --region="${REGION}" \
+  --quiet
+```
+
+### 3. Run one manual dry-run execution to verify logs
+
+```bash
+gcloud run jobs execute oss-maintainer-triage \
+  --project="${PROJECT_ID}" \
+  --region="${REGION}" \
+  --wait \
+  --quiet
+```
+
+### 4. Schedule once daily (Cloud Scheduler Always Free)
+
+```bash
+gcloud scheduler jobs create http oss-maintainer-triage-daily \
+  --project="${PROJECT_ID}" \
+  --location="${REGION}" \
+  --schedule="0 13 * * *" \
+  --time-zone="Etc/UTC" \
+  --uri="https://${REGION}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${PROJECT_ID}/jobs/oss-maintainer-triage:run" \
+  --http-method=POST \
+  --oauth-service-account-email="${SERVICE_ACCOUNT}" \
+  --max-retry-attempts=0 \
+  --quiet
+```
+
+## Emergency Kill Switch
+
+To halt the job immediately without redeploying:
+
+```bash
+gcloud run jobs execute oss-maintainer-triage \
+  --project="${PROJECT_ID}" \
+  --region="${REGION}" \
+  --update-env-vars="OSM_KILL=1" \
+  --quiet
+```
+
+Or pause the Cloud Scheduler job.

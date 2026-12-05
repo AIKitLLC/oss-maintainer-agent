@@ -92,13 +92,54 @@ class TriageReportFormatterTest {
 
     @Test
     fun `cli options validate limit and reject unknown arguments`() {
-        val parsed = CliOptions.parse(arrayOf("--limit=50", "--format=json", "--skip-sync"))
+        val parsed = CliOptions.parse(arrayOf("--limit=50", "--format=json", "--skip-sync", "--llm=off", "--max-llm-calls=20", "--max-rpm=10"))
         assertEquals(50, parsed.limit)
         assertEquals(OutputFormat.JSON, parsed.format)
         assertTrue(parsed.skipSync)
+        assertEquals(net.aikit.ossmaintainer.cli.LlmMode.OFF, parsed.llmMode)
+        assertEquals(20, parsed.maxLlmCallsPerDay)
+        assertEquals(10, parsed.maxRequestsPerMinute)
 
         assertThrows<IllegalArgumentException> { CliOptions.parse(arrayOf("--limit=0")) }
         assertThrows<IllegalArgumentException> { CliOptions.parse(arrayOf("--limit=101")) }
+        assertThrows<IllegalArgumentException> { CliOptions.parse(arrayOf("--max-rpm=31")) }
+        assertThrows<IllegalArgumentException> { CliOptions.parse(arrayOf("--max-llm-calls=201")) }
         assertThrows<IllegalArgumentException> { CliOptions.parse(arrayOf("--dry-run=false")) }
+    }
+
+    @Test
+    fun `cli options resolve safe defaults from environment and let CLI flags override`() {
+        val env = mapOf(
+            "OSM_TRIAGE_LIMIT" to "40",
+            "OSM_OUTPUT_FORMAT" to "json",
+            "OSM_SKIP_SYNC" to "true",
+            "OSM_LLM_MODE" to "off",
+            "OSM_MAX_LLM_CALLS_PER_DAY" to "35",
+            "OSM_MAX_REQUESTS_PER_MINUTE" to "12",
+            "OSM_OUTPUT_PATH" to "/tmp/draft.json",
+            "OSM_CACHE_PATH" to "/tmp/cache.json",
+        )
+        val fromEnv = CliOptions.resolve(emptyArray()) { env[it] }
+        assertEquals(40, fromEnv.limit)
+        assertEquals(OutputFormat.JSON, fromEnv.format)
+        assertTrue(fromEnv.skipSync)
+        assertEquals(net.aikit.ossmaintainer.cli.LlmMode.OFF, fromEnv.llmMode)
+        assertEquals(35, fromEnv.maxLlmCallsPerDay)
+        assertEquals(12, fromEnv.maxRequestsPerMinute)
+        assertEquals(java.nio.file.Path.of("/tmp/draft.json"), fromEnv.outputPath)
+        assertEquals(java.nio.file.Path.of("/tmp/cache.json"), fromEnv.cachePath)
+
+        val overridden = CliOptions.resolve(arrayOf("--limit=10", "--format=markdown", "--llm=auto", "--max-rpm=15")) { env[it] }
+        assertEquals(10, overridden.limit)
+        assertEquals(OutputFormat.MARKDOWN, overridden.format)
+        assertEquals(net.aikit.ossmaintainer.cli.LlmMode.AUTO, overridden.llmMode)
+        assertEquals(15, overridden.maxRequestsPerMinute)
+
+        assertThrows<IllegalArgumentException> {
+            CliOptions.resolve(emptyArray()) { if (it == "OSM_MAX_REQUESTS_PER_MINUTE") "31" else null }
+        }
+        assertThrows<IllegalArgumentException> {
+            CliOptions.resolve(emptyArray()) { if (it == "OSM_MAX_LLM_CALLS_PER_DAY") "201" else null }
+        }
     }
 }

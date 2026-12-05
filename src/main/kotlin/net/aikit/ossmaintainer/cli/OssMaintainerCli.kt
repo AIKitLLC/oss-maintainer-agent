@@ -44,6 +44,7 @@ data class CliOptions(
     val llmMode: LlmMode = LlmMode.AUTO,
     val cachePath: Path? = null,
     val maxLlmCallsPerDay: Int = DailyBudgetGuard.DEFAULT_MAX_LLM_CALLS_PER_DAY,
+    val maxRequestsPerMinute: Int = 20,
 ) {
     init {
         require(limit in 1..GitHubRestReadPort.MAX_PAGE_SIZE) {
@@ -52,33 +53,41 @@ data class CliOptions(
         require(maxLlmCallsPerDay in 1..DailyBudgetGuard.HARD_MAX_LLM_CALLS_PER_DAY) {
             "maxLlmCallsPerDay must be 1..${DailyBudgetGuard.HARD_MAX_LLM_CALLS_PER_DAY}"
         }
+        require(maxRequestsPerMinute in 1..OssMaintainerSettings.HARD_MAX_REQUESTS_PER_MINUTE) {
+            "maxRequestsPerMinute must be 1..${OssMaintainerSettings.HARD_MAX_REQUESTS_PER_MINUTE}"
+        }
     }
 
     companion object {
-        fun parse(args: Array<String>): CliOptions {
-            var limit = 25
-            var format = OutputFormat.MARKDOWN
-            var outputPath: Path? = null
-            var skipSync = false
-            var llmMode = LlmMode.AUTO
-            var cachePath: Path? = null
-            var maxLlmCallsPerDay = DailyBudgetGuard.DEFAULT_MAX_LLM_CALLS_PER_DAY
+        fun parse(args: Array<String>): CliOptions = resolve(args, env = { null })
+
+        /**
+         * Resolves CLI options from environment defaults, overridden by explicit CLI flags.
+         * Dry-run is intentionally NOT configurable here and remains hardcoded true.
+         */
+        fun resolve(
+            args: Array<String>,
+            env: (String) -> String? = System::getenv,
+        ): CliOptions {
+            var limit = nonBlank(env, "OSM_TRIAGE_LIMIT")?.toInt() ?: 25
+            var format = nonBlank(env, "OSM_OUTPUT_FORMAT")?.let { parseFormat(it) } ?: OutputFormat.MARKDOWN
+            var outputPath = nonBlank(env, "OSM_OUTPUT_PATH")?.let { Path.of(it) }
+            var skipSync = nonBlank(env, "OSM_SKIP_SYNC")?.lowercase() in setOf("1", "true", "yes")
+            var llmMode = nonBlank(env, "OSM_LLM_MODE")?.let { parseLlmMode(it) } ?: LlmMode.AUTO
+            var cachePath = nonBlank(env, "OSM_CACHE_PATH")?.let { Path.of(it) }
+            var maxLlmCallsPerDay = nonBlank(env, "OSM_MAX_LLM_CALLS_PER_DAY")?.toInt()
+                ?: DailyBudgetGuard.DEFAULT_MAX_LLM_CALLS_PER_DAY
+            var maxRequestsPerMinute = nonBlank(env, "OSM_MAX_REQUESTS_PER_MINUTE")?.toInt() ?: 20
+
             for (arg in args) {
                 when {
                     arg.startsWith("--limit=") -> limit = arg.removePrefix("--limit=").toInt()
-                    arg.startsWith("--format=") -> format = when (arg.removePrefix("--format=").lowercase()) {
-                        "markdown", "md" -> OutputFormat.MARKDOWN
-                        "json" -> OutputFormat.JSON
-                        else -> throw IllegalArgumentException("Unsupported format: $arg (use markdown or json)")
-                    }
+                    arg.startsWith("--format=") -> format = parseFormat(arg.removePrefix("--format="))
                     arg.startsWith("--output=") -> outputPath = Path.of(arg.removePrefix("--output="))
-                    arg.startsWith("--llm=") -> llmMode = when (arg.removePrefix("--llm=").lowercase()) {
-                        "auto" -> LlmMode.AUTO
-                        "off" -> LlmMode.OFF
-                        else -> throw IllegalArgumentException("Unsupported llm mode: $arg (use auto or off)")
-                    }
+                    arg.startsWith("--llm=") -> llmMode = parseLlmMode(arg.removePrefix("--llm="))
                     arg.startsWith("--cache=") -> cachePath = Path.of(arg.removePrefix("--cache="))
                     arg.startsWith("--max-llm-calls=") -> maxLlmCallsPerDay = arg.removePrefix("--max-llm-calls=").toInt()
+                    arg.startsWith("--max-rpm=") -> maxRequestsPerMinute = arg.removePrefix("--max-rpm=").toInt()
                     arg == "--skip-sync" -> skipSync = true
                     else -> throw IllegalArgumentException("Unknown argument: $arg")
                 }
@@ -91,8 +100,24 @@ data class CliOptions(
                 llmMode = llmMode,
                 cachePath = cachePath,
                 maxLlmCallsPerDay = maxLlmCallsPerDay,
+                maxRequestsPerMinute = maxRequestsPerMinute,
             )
         }
+
+        private fun parseFormat(raw: String): OutputFormat = when (raw.trim().lowercase()) {
+            "markdown", "md" -> OutputFormat.MARKDOWN
+            "json" -> OutputFormat.JSON
+            else -> throw IllegalArgumentException("Unsupported format: $raw (use markdown or json)")
+        }
+
+        private fun parseLlmMode(raw: String): LlmMode = when (raw.trim().lowercase()) {
+            "auto" -> LlmMode.AUTO
+            "off" -> LlmMode.OFF
+            else -> throw IllegalArgumentException("Unsupported llm mode: $raw (use auto or off)")
+        }
+
+        private fun nonBlank(env: (String) -> String?, key: String): String? =
+            env(key)?.takeIf { it.isNotBlank() }
     }
 }
 
@@ -103,8 +128,11 @@ data class CliOptions(
 object OssMaintainerCli {
     @JvmStatic
     fun main(args: Array<String>) {
-        val options = CliOptions.parse(args)
-        val settings = OssMaintainerSettings(dryRun = true)
+        val options = CliOptions.resolve(args)
+        val settings = OssMaintainerSettings(
+            dryRun = true,
+            maxRequestsPerMinute = options.maxRequestsPerMinute,
+        )
         val clock = Clock.systemUTC()
         val killSwitch = KillSwitch(settings)
         val gate = OutboundGate.from(settings, killSwitch, clock)

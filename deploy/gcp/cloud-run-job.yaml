@@ -1,0 +1,62 @@
+# Copyright 2026 AI Kit LLC. Apache-2.0.
+# Cloud Run Job specification for $0/month Always Free daily dry-run triage.
+# Replace PROJECT_ID, REGION, and SERVICE_ACCOUNT before applying.
+# Secrets MUST come from Secret Manager (never plaintext env vars).
+
+apiVersion: run.googleapis.com/v1
+kind: Job
+metadata:
+  name: oss-maintainer-triage
+  labels:
+    app.kubernetes.io/name: oss-maintainer-agent
+    app.kubernetes.io/component: triage-dry-run
+spec:
+  template:
+    spec:
+      taskCount: 1
+      template:
+        spec:
+          serviceAccountName: SERVICE_ACCOUNT
+          maxRetries: 0
+          timeoutSeconds: 300
+          containers:
+            - image: REGION-docker.pkg.dev/PROJECT_ID/oss-maintainer/oss-maintainer-agent:latest
+              resources:
+                limits:
+                  cpu: "1"
+                  memory: 512Mi
+              env:
+                - name: OSM_KILL_FILE
+                  value: /tmp/.osm-kill
+                - name: OSM_MAX_REQUESTS_PER_MINUTE
+                  value: "15"
+                - name: OSM_MAX_LLM_CALLS_PER_DAY
+                  value: "40"
+                - name: OSM_TRIAGE_LIMIT
+                  value: "25"
+                - name: OSM_OUTPUT_FORMAT
+                  value: markdown
+                - name: OSM_LLM_MODE
+                  value: auto
+                - name: OSM_LLM_PROVIDERS
+                  value: gemini,openrouter,nvidia,groq
+                - name: OSM_GEMINI_MODEL
+                  value: gemini-3.5-flash-lite
+                # Secret Manager reference to an API key created on an UNBILLED
+                # Gemini API Free Tier project (hard $0 cap).
+                - name: GOOGLE_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: osm-google-api-key
+                      key: latest
+                # Optional fallback secrets (uncomment once created in Secret Manager):
+                # - name: OPENROUTER_API_KEY
+                #   valueFrom:
+                #     secretKeyRef:
+                #       name: osm-openrouter-api-key
+                #       key: latest
+                # - name: OSM_GITHUB_READ_TOKEN
+                #   valueFrom:
+                #     secretKeyRef:
+                #       name: osm-github-read-token
+                #       key: latest
