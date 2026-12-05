@@ -17,6 +17,13 @@ Design: [docs/DESIGN.md](docs/DESIGN.md)
 mvn test
 ```
 
+Dry-run live triage (read-only, prints a redacted Markdown draft; optionally set `OSM_GITHUB_READ_TOKEN` for higher GitHub read limits):
+
+```bash
+mvn -q -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/cp.txt
+java -cp "target/classes:$(cat target/cp.txt)" net.aikit.ossmaintainer.cli.OssMaintainerCli --limit=25
+```
+
 Security: see [SECURITY.md](SECURITY.md).
 
 License: Apache-2.0. See `LICENSE` and `NOTICE`.
