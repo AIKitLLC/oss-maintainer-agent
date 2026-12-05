@@ -15,6 +15,8 @@
  */
 package net.aikit.ossmaintainer.github
 
+import net.aikit.ossmaintainer.domain.ForkCiRun
+import net.aikit.ossmaintainer.domain.ForkPrSummary
 import net.aikit.ossmaintainer.domain.RepoRef
 import net.aikit.ossmaintainer.domain.SyncLag
 import net.aikit.ossmaintainer.domain.UpstreamItem
@@ -29,6 +31,8 @@ import net.aikit.ossmaintainer.guard.OutboundKind
 interface GitHubReadPort {
     fun openItems(repo: RepoRef, limit: Int): List<UpstreamItem>
     fun compare(fork: RepoRef, upstream: RepoRef): SyncLag
+    fun recentWorkflowRuns(repo: RepoRef, limit: Int = 5): List<ForkCiRun> = emptyList()
+    fun pullRequests(repo: RepoRef, limit: Int = 10): List<ForkPrSummary> = emptyList()
 }
 
 /**
@@ -41,4 +45,10 @@ class GuardedGitHubReadPort(private val delegate: GitHubReadPort, private val ga
 
     override fun compare(fork: RepoRef, upstream: RepoRef): SyncLag =
         gate.call(OutboundKind.GITHUB) { delegate.compare(fork, upstream) }
+
+    override fun recentWorkflowRuns(repo: RepoRef, limit: Int): List<ForkCiRun> =
+        gate.call(OutboundKind.GITHUB) { delegate.recentWorkflowRuns(repo, limit) }
+
+    override fun pullRequests(repo: RepoRef, limit: Int): List<ForkPrSummary> =
+        gate.call(OutboundKind.GITHUB) { delegate.pullRequests(repo, limit) }
 }

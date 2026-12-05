@@ -29,6 +29,9 @@ data class RepoRef(val owner: String, val name: String) {
 
         /** The only repo the agent may write to (branches / PRs in the fork, from CP3, behind WriteGuard). */
         val FORK = RepoRef("AIKitLLC", "embabel-agent")
+
+        /** The agent's own control-plane repo (only target for opt-in status dashboard issue updates). */
+        val AGENT_REPO = RepoRef("AIKitLLC", "oss-maintainer-agent")
     }
 }
 
@@ -39,6 +42,36 @@ data class SyncCheckRequest(val fork: RepoRef = RepoRef.FORK, val upstream: Repo
 data class SyncLag(val ahead: Int, val behind: Int, val checkedAt: Instant) {
     val inSync: Boolean get() = behind == 0
 }
+
+/** Recent GitHub Actions workflow run on the fork (`M-FORK-CI`). */
+data class ForkCiRun(
+    val id: Long,
+    val workflowName: String,
+    val status: String,
+    val conclusion: String?,
+    val createdAt: Instant,
+    val url: String,
+)
+
+/** Summary of a pull request on the fork (`M-FIX-BRANCHES`). */
+data class ForkPrSummary(
+    val number: Int,
+    val title: String,
+    val state: String,
+    val merged: Boolean,
+    val headBranch: String,
+    val updatedAt: Instant,
+    val url: String,
+)
+
+/** Combined read-only fork visibility snapshot (`M-SYNC-LAG`, `M-FORK-CI`, `M-FIX-BRANCHES`). */
+data class ForkHealthSnapshot(
+    val fork: RepoRef,
+    val syncLag: SyncLag?,
+    val recentCiRuns: List<ForkCiRun>,
+    val pullRequests: List<ForkPrSummary>,
+    val checkedAt: Instant,
+)
 
 /** Goal input for P1 OSM-TRIAGE-UPSTREAM. */
 data class UpstreamTriageRequest(val upstream: RepoRef = RepoRef.UPSTREAM, val limit: Int = 25)
@@ -56,6 +89,7 @@ data class UpstreamItem(
     val isPullRequest: Boolean,
     val updatedAt: Instant,
     val url: String,
+    val commentCount: Int = 0,
 )
 
 /** Snapshot of open upstream items, produced by a read-only action. */

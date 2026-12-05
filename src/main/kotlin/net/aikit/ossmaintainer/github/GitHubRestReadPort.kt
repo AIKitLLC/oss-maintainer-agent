@@ -15,6 +15,8 @@
  */
 package net.aikit.ossmaintainer.github
 
+import net.aikit.ossmaintainer.domain.ForkCiRun
+import net.aikit.ossmaintainer.domain.ForkPrSummary
 import net.aikit.ossmaintainer.domain.RepoRef
 import net.aikit.ossmaintainer.domain.SyncLag
 import net.aikit.ossmaintainer.domain.UpstreamItem
@@ -105,6 +107,67 @@ class GitHubRestReadPort(
         return SyncLag(ahead = ahead, behind = behind, checkedAt = clock.instant())
     }
 
+    override fun recentWorkflowRuns(repo: RepoRef, limit: Int): List<ForkCiRun> {
+        validateRepo(repo)
+        val boundedLimit = limit.coerceIn(1, MAX_VISIBILITY_PAGE_SIZE)
+        val uri = URI.create(
+            "$normalizedBaseUrl/repos/${repo.owner}/${repo.name}/actions/runs?per_page=$boundedLimit",
+        )
+        val root = getJson(uri)
+        val runsNode = root.path("workflow_runs")
+        if (!runsNode.isArray) return emptyList()
+        val runs = ArrayList<ForkCiRun>(runsNode.size())
+        for (node in runsNode) {
+            val id = node.path("id").asLong(0L)
+            if (id <= 0L) continue
+            val name = node.path("name").asString("workflow")
+            val status = node.path("status").asString("unknown")
+            val conclusionNode = node.path("conclusion")
+            val conclusion = if (conclusionNode.isMissingNode || conclusionNode.isNull) null else conclusionNode.asString("")
+            val createdAtRaw = node.path("created_at").asString("")
+            val createdAt = try {
+                Instant.parse(createdAtRaw)
+            } catch (e: Exception) {
+                throw GitHubReadException("Invalid created_at timestamp for workflow run $id", e)
+            }
+            val url = node.path("html_url").asString("")
+            runs += ForkCiRun(id, name, status, conclusion, createdAt, url)
+        }
+        return runs
+    }
+
+    override fun pullRequests(repo: RepoRef, limit: Int): List<ForkPrSummary> {
+        validateRepo(repo)
+        val boundedLimit = limit.coerceIn(1, MAX_VISIBILITY_PAGE_SIZE)
+        val uri = URI.create(
+            "$normalizedBaseUrl/repos/${repo.owner}/${repo.name}/pulls" +
+                "?state=all&sort=updated&direction=desc&per_page=$boundedLimit",
+        )
+        val root = getJson(uri)
+        if (!root.isArray) {
+            throw GitHubReadException("GitHub pulls response was not a JSON array for ${repo.fullName}")
+        }
+        val prs = ArrayList<ForkPrSummary>(root.size())
+        for (node in root) {
+            val number = node.path("number").asInt(0)
+            if (number <= 0) continue
+            val title = node.path("title").asString("")
+            val state = node.path("state").asString("unknown")
+            val mergedAtNode = node.path("merged_at")
+            val merged = !mergedAtNode.isMissingNode && !mergedAtNode.isNull && mergedAtNode.asString("").isNotBlank()
+            val headBranch = node.path("head").path("ref").asString("")
+            val updatedAtRaw = node.path("updated_at").asString("")
+            val updatedAt = try {
+                Instant.parse(updatedAtRaw)
+            } catch (e: Exception) {
+                throw GitHubReadException("Invalid updated_at timestamp for PR #$number", e)
+            }
+            val url = node.path("html_url").asString("")
+            prs += ForkPrSummary(number, title, state, merged, headBranch, updatedAt, url)
+        }
+        return prs
+    }
+
     private fun getJson(uri: URI): JsonNode {
         val requestBuilder = HttpRequest.newBuilder(uri)
             .GET()
@@ -181,6 +244,7 @@ class GitHubRestReadPort(
             throw GitHubReadException("Invalid updated_at timestamp for issue #$number", e)
         }
         val url = node.path("html_url").asString("")
+        val commentCount = node.path("comments").asInt(0).coerceAtLeast(0)
         return UpstreamItem(
             number = number,
             title = title,
@@ -189,6 +253,7 @@ class GitHubRestReadPort(
             isPullRequest = isPr,
             updatedAt = updatedAt,
             url = url,
+            commentCount = commentCount,
         )
     }
 
@@ -208,6 +273,7 @@ class GitHubRestReadPort(
         const val READ_TOKEN_ENV = "OSM_GITHUB_READ_TOKEN"
         const val FALLBACK_TOKEN_ENV = "GITHUB_TOKEN"
         const val MAX_PAGE_SIZE = 100
+        const val MAX_VISIBILITY_PAGE_SIZE = 30
         const val DEFAULT_MAX_RESPONSE_BYTES = 5 * 1024 * 1024
         const val HARD_MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 

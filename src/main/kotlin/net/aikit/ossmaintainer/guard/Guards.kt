@@ -23,25 +23,37 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * Every write the agent can ever ask for. Comment, close, merge, label-on-upstream, push-to-main
- * and anything on upstream do not exist as operations, so no code path can request them.
+ * Every write the agent can ever ask for. Upstream writes, close, merge, label, and push-to-main
+ * do not exist as operations, so no code path can request them.
  */
 enum class WriteOp {
-    /** Create a fix branch in the fork (CP3+). */
+    /** Create a fix branch in the fork (CP3+). Target must be [RepoRef.FORK]. */
     CREATE_FORK_BRANCH,
 
-    /** Open a PR inside the fork, base = fork main (CP3+). Merge stays human. */
+    /** Open a PR inside the fork, base = fork main (CP3+). Merge stays human. Target must be [RepoRef.FORK]. */
     OPEN_FORK_PR,
+
+    /** Update the single status dashboard issue on [RepoRef.AGENT_REPO] only. */
+    UPDATE_AGENT_STATUS_ISSUE,
+
+    /** Post a concise run-digest comment on the status dashboard issue on [RepoRef.AGENT_REPO] only. */
+    POST_AGENT_STATUS_COMMENT,
 }
 
 class WriteBlocked(message: String) : RuntimeException(message)
 
-/** Single choke point for writes: dry-run, target and kill switch are checked here. */
+/** Single choke point for writes: dry-run, per-operation target lock, and kill switch are checked here. */
 class WriteGuard(private val settings: OssMaintainerSettings, private val killSwitch: KillSwitch) {
     fun authorize(op: WriteOp, target: RepoRef) {
         killSwitch.check()
         if (settings.dryRun) throw WriteBlocked("dry-run: $op on $target not executed")
-        if (target != RepoRef.FORK) throw WriteBlocked("$op is only allowed on ${RepoRef.FORK}, not $target")
+        val allowedTarget = when (op) {
+            WriteOp.CREATE_FORK_BRANCH, WriteOp.OPEN_FORK_PR -> RepoRef.FORK
+            WriteOp.UPDATE_AGENT_STATUS_ISSUE, WriteOp.POST_AGENT_STATUS_COMMENT -> RepoRef.AGENT_REPO
+        }
+        if (target != allowedTarget) {
+            throw WriteBlocked("$op is only allowed on $allowedTarget, not $target")
+        }
     }
 }
 

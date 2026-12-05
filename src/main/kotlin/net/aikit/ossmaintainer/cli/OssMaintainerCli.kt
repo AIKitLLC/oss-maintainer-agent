@@ -16,13 +16,17 @@
 package net.aikit.ossmaintainer.cli
 
 import net.aikit.ossmaintainer.config.OssMaintainerSettings
+import net.aikit.ossmaintainer.domain.ForkHealthSnapshot
 import net.aikit.ossmaintainer.domain.RepoRef
 import net.aikit.ossmaintainer.domain.SyncCheckRequest
 import net.aikit.ossmaintainer.domain.UpstreamTriageRequest
 import net.aikit.ossmaintainer.github.GitHubRestReadPort
+import net.aikit.ossmaintainer.github.GitHubStatusIssuePublisher
+import net.aikit.ossmaintainer.github.GuardedGitHubReadPort
 import net.aikit.ossmaintainer.guard.DailyBudgetGuard
 import net.aikit.ossmaintainer.guard.KillSwitch
 import net.aikit.ossmaintainer.guard.OutboundGate
+import net.aikit.ossmaintainer.guard.WriteGuard
 import net.aikit.ossmaintainer.llm.FreeLlmProviders
 import net.aikit.ossmaintainer.triage.SemanticTriageClassifier
 import net.aikit.ossmaintainer.triage.TriageClassificationCache
@@ -45,6 +49,9 @@ data class CliOptions(
     val cachePath: Path? = null,
     val maxLlmCallsPerDay: Int = DailyBudgetGuard.DEFAULT_MAX_LLM_CALLS_PER_DAY,
     val maxRequestsPerMinute: Int = 20,
+    val publishStatus: Boolean = false,
+    val statusIssueNumber: Int? = null,
+    val postStatusComment: Boolean = false,
 ) {
     init {
         require(limit in 1..GitHubRestReadPort.MAX_PAGE_SIZE) {
@@ -56,6 +63,14 @@ data class CliOptions(
         require(maxRequestsPerMinute in 1..OssMaintainerSettings.HARD_MAX_REQUESTS_PER_MINUTE) {
             "maxRequestsPerMinute must be 1..${OssMaintainerSettings.HARD_MAX_REQUESTS_PER_MINUTE}"
         }
+        if (statusIssueNumber != null) {
+            require(statusIssueNumber > 0) { "statusIssueNumber must be positive" }
+        }
+        if (publishStatus || postStatusComment) {
+            require(statusIssueNumber != null) {
+                "statusIssueNumber (OSM_STATUS_ISSUE_NUMBER / --status-issue=N) is required when publishing status"
+            }
+        }
     }
 
     companion object {
@@ -63,7 +78,8 @@ data class CliOptions(
 
         /**
          * Resolves CLI options from environment defaults, overridden by explicit CLI flags.
-         * Dry-run is intentionally NOT configurable here and remains hardcoded true.
+         * Dry-run is the default; only opt-in status-dashboard publishing to [RepoRef.AGENT_REPO]
+         * can be enabled via `OSM_PUBLISH_STATUS=true` / `--publish-status` + `OSM_STATUS_ISSUE_NUMBER`.
          */
         fun resolve(
             args: Array<String>,
@@ -72,12 +88,15 @@ data class CliOptions(
             var limit = nonBlank(env, "OSM_TRIAGE_LIMIT")?.toInt() ?: 25
             var format = nonBlank(env, "OSM_OUTPUT_FORMAT")?.let { parseFormat(it) } ?: OutputFormat.MARKDOWN
             var outputPath = nonBlank(env, "OSM_OUTPUT_PATH")?.let { Path.of(it) }
-            var skipSync = nonBlank(env, "OSM_SKIP_SYNC")?.lowercase() in setOf("1", "true", "yes")
+            var skipSync = isTruthy(nonBlank(env, "OSM_SKIP_SYNC"))
             var llmMode = nonBlank(env, "OSM_LLM_MODE")?.let { parseLlmMode(it) } ?: LlmMode.AUTO
             var cachePath = nonBlank(env, "OSM_CACHE_PATH")?.let { Path.of(it) }
             var maxLlmCallsPerDay = nonBlank(env, "OSM_MAX_LLM_CALLS_PER_DAY")?.toInt()
                 ?: DailyBudgetGuard.DEFAULT_MAX_LLM_CALLS_PER_DAY
             var maxRequestsPerMinute = nonBlank(env, "OSM_MAX_REQUESTS_PER_MINUTE")?.toInt() ?: 20
+            var publishStatus = isTruthy(nonBlank(env, "OSM_PUBLISH_STATUS"))
+            var statusIssueNumber = nonBlank(env, "OSM_STATUS_ISSUE_NUMBER")?.toInt()
+            var postStatusComment = isTruthy(nonBlank(env, "OSM_POST_STATUS_COMMENT"))
 
             for (arg in args) {
                 when {
@@ -88,6 +107,9 @@ data class CliOptions(
                     arg.startsWith("--cache=") -> cachePath = Path.of(arg.removePrefix("--cache="))
                     arg.startsWith("--max-llm-calls=") -> maxLlmCallsPerDay = arg.removePrefix("--max-llm-calls=").toInt()
                     arg.startsWith("--max-rpm=") -> maxRequestsPerMinute = arg.removePrefix("--max-rpm=").toInt()
+                    arg.startsWith("--status-issue=") -> statusIssueNumber = arg.removePrefix("--status-issue=").toInt()
+                    arg == "--publish-status" -> publishStatus = true
+                    arg == "--post-status-comment" -> postStatusComment = true
                     arg == "--skip-sync" -> skipSync = true
                     else -> throw IllegalArgumentException("Unknown argument: $arg")
                 }
@@ -101,8 +123,13 @@ data class CliOptions(
                 cachePath = cachePath,
                 maxLlmCallsPerDay = maxLlmCallsPerDay,
                 maxRequestsPerMinute = maxRequestsPerMinute,
+                publishStatus = publishStatus,
+                statusIssueNumber = statusIssueNumber,
+                postStatusComment = postStatusComment,
             )
         }
+
+        private fun isTruthy(raw: String?): Boolean = raw?.lowercase() in setOf("1", "true", "yes")
 
         private fun parseFormat(raw: String): OutputFormat = when (raw.trim().lowercase()) {
             "markdown", "md" -> OutputFormat.MARKDOWN
@@ -122,15 +149,16 @@ data class CliOptions(
 }
 
 /**
- * Dry-run read-only CLI for CP2 (`ForkSyncAssessed` + `UpstreamTriaged`).
- * Dry-run is always true; no write flag exists.
+ * CLI for CP2 (`ForkSyncAssessed` + Fork Health visibility + `UpstreamTriaged`).
+ * Dry-run is default; optional status-dashboard publishing is strictly locked to [RepoRef.AGENT_REPO].
  */
 object OssMaintainerCli {
     @JvmStatic
     fun main(args: Array<String>) {
         val options = CliOptions.resolve(args)
+        val publishEnabled = options.publishStatus || options.postStatusComment
         val settings = OssMaintainerSettings(
-            dryRun = true,
+            dryRun = !publishEnabled,
             maxRequestsPerMinute = options.maxRequestsPerMinute,
         )
         val clock = Clock.systemUTC()
@@ -144,8 +172,9 @@ object OssMaintainerCli {
         } else {
             null
         }
+        val guardedGitHub = GuardedGitHubReadPort(GitHubRestReadPort(clock = clock), gate)
         val agent = UpstreamTriageAgent(
-            github = GitHubRestReadPort(clock = clock),
+            github = guardedGitHub,
             settings = settings,
             killSwitch = killSwitch,
             clock = clock,
@@ -154,20 +183,49 @@ object OssMaintainerCli {
         )
 
         val syncLag = if (options.skipSync) null else agent.assessSync(SyncCheckRequest(RepoRef.FORK, RepoRef.UPSTREAM))
+        val forkHealth = if (options.skipSync) {
+            null
+        } else {
+            ForkHealthSnapshot(
+                fork = RepoRef.FORK,
+                syncLag = syncLag,
+                recentCiRuns = guardedGitHub.recentWorkflowRuns(RepoRef.FORK, limit = 5),
+                pullRequests = guardedGitHub.pullRequests(RepoRef.FORK, limit = 10),
+                checkedAt = clock.instant(),
+            )
+        }
         val backlog = agent.readBacklog(UpstreamTriageRequest(RepoRef.UPSTREAM, options.limit))
         val ranking = agent.rank(backlog)
 
+        val markdown = TriageReportFormatter.toMarkdown(ranking, syncLag, forkHealth)
         val rendered = when (options.format) {
-            OutputFormat.MARKDOWN -> TriageReportFormatter.toMarkdown(ranking, syncLag)
-            OutputFormat.JSON -> TriageReportFormatter.toJson(ranking, syncLag)
+            OutputFormat.MARKDOWN -> markdown
+            OutputFormat.JSON -> TriageReportFormatter.toJson(ranking, syncLag, forkHealth)
         }
 
         if (options.outputPath != null) {
             options.outputPath.parent?.let { Files.createDirectories(it) }
             Files.writeString(options.outputPath, rendered, StandardCharsets.UTF_8)
-            println("Wrote dry-run triage draft to ${options.outputPath.toAbsolutePath()}")
+            println("Wrote triage draft to ${options.outputPath.toAbsolutePath()}")
         } else {
             println(rendered)
+        }
+
+        if (publishEnabled) {
+            val issueNumber = requireNotNull(options.statusIssueNumber)
+            val publisher = GitHubStatusIssuePublisher(
+                writeGuard = WriteGuard(settings, killSwitch),
+                gate = gate,
+            )
+            if (options.publishStatus) {
+                publisher.updateStatusIssue(RepoRef.AGENT_REPO, issueNumber, markdown)
+                println("Updated status dashboard ${RepoRef.AGENT_REPO.fullName}#$issueNumber")
+            }
+            if (options.postStatusComment) {
+                val digest = TriageReportFormatter.toCompactDigestComment(ranking, forkHealth)
+                publisher.postStatusComment(RepoRef.AGENT_REPO, issueNumber, digest)
+                println("Posted run digest comment on ${RepoRef.AGENT_REPO.fullName}#$issueNumber")
+            }
         }
     }
 }
