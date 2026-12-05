@@ -149,11 +149,23 @@ object Redactor {
         Regex("gh[pousr]_[A-Za-z0-9]{20,}"),
         Regex("github_pat_[A-Za-z0-9_]{20,}"),
         Regex("(?i)(authorization:\\s*)(bearer|token)\\s+\\S+"),
+        Regex("(?i)(x-goog-api-key:\\s*)\\S+"),
+        Regex("(?i)([?&]key=)[^&\\s]+"),
+        Regex("AIza[0-9A-Za-z_-]{35}"),
+        Regex("nvapi-[A-Za-z0-9_-]{20,}"),
+        Regex("sk-or-v1-[A-Za-z0-9]{20,}"),
+        Regex("gsk_[A-Za-z0-9]{20,}"),
         Regex("sk-[A-Za-z0-9_-]{20,}"),
     )
 
     fun redact(text: String): String = patterns.fold(text) { acc, p ->
-        p.replace(acc) { m -> if (m.groupValues.size > 2) "${m.groupValues[1]}[REDACTED]" else "[REDACTED]" }
+        p.replace(acc) { m ->
+            when {
+                m.groupValues.size > 2 -> "${m.groupValues[1]}[REDACTED]"
+                m.groupValues.size == 2 -> "${m.groupValues[1]}[REDACTED]"
+                else -> "[REDACTED]"
+            }
+        }
     }
 
     /** Redacted, single-line, length-capped excerpt of untrusted text for logs. */

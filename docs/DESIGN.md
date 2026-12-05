@@ -87,15 +87,19 @@ Issue/PR titles, bodies, comments, diffs and file contents from GitHub are **unt
 | Target lock | Writes only to `RepoRef.FORK`; anything else throws |
 | Kill switch | Absolute-path file (`OSM_KILL_FILE`, default `~/.osm-kill`, never relative to the working directory) or env `OSM_KILL=1` → `KillSwitchEngaged` before every read and write |
 | Rate cap | Default 20 requests/min, hard maximum 30/min (`HARD_MAX_REQUESTS_PER_MINUTE`), sliding window, enforced by `OutboundGate` on every GitHub and LLM call (fail-closed; optional bounded wait via `rateLimitMaxWait`, max 60 s); far below GitHub's 80 content-writes/min and 500/hour secondary limits |
-| No secrets in logs | No token field in settings; `Redactor` strips `ghp_…`, `github_pat_…`, `Authorization:` values, `sk-…` |
+| No secrets in logs | No token field in settings; `Redactor` strips `ghp_…`, `github_pat_…`, `Authorization:` / `x-goog-api-key:` values, `?key=`, `AIza…`, `nvapi-…`, `sk-or-v1-…`, `gsk_…`, `sk-…` |
 | OSS-only deps | Reviewer runs `mvn dependency:tree`; CI can add a dependency-guard step when workflows exist |
 | AI disclosure | Every draft/PR body says "AI-assisted draft"; a human reviews before anything leaves the fork |
 | Human merge | Agents never merge. Every PR needs a completed security review of the head SHA, then a human merges |
 
 ## 7. LLM
 
-CP1/CP2: **no LLM**; deterministic rules at $0 cost. Later options: a free or local model through existing Embabel model support,
-or an already-approved budget. Any new paid LLM API key is a gated operational decision, not part of this codebase.
+CP1: **no LLM**; deterministic rules at $0 cost. CP2: deterministic rules remain the default ($0) when no LLM key is set,
+with optional **free-tier, zero-tool semantic classification** for unlabeled upstream issues (32/50 open upstream issues had
+no labels on 2026-12-05). Supported free-tier providers via env vars only: Google Gemini API Free Tier (unbilled project),
+Google Cloud Vertex AI (existing credits / Express Mode), OpenRouter (`:free` / `openrouter/free` enforced structurally),
+NVIDIA NIM free credits, and Groq free tier — all routed through `GuardedLlmPort` (`OutboundGate(OutboundKind.LLM)` +
+`DailyBudgetGuard`). See [docs/FREE_LLM.md](FREE_LLM.md). Any new paid LLM spend remains a gated operational decision.
 
 ## 8. P0 findings (fork)
 

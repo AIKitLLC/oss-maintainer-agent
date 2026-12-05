@@ -1,0 +1,554 @@
+/*
+ * Copyright 2026 AI Kit LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package net.aikit.ossmaintainer.llm
+
+import net.aikit.ossmaintainer.guard.DailyBudgetExceeded
+import net.aikit.ossmaintainer.guard.DailyBudgetGuard
+import net.aikit.ossmaintainer.guard.KillSwitchEngaged
+import net.aikit.ossmaintainer.guard.OutboundGate
+import net.aikit.ossmaintainer.guard.OutboundKind
+import net.aikit.ossmaintainer.guard.RateLimitExceeded
+import net.aikit.ossmaintainer.guard.Redactor
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.charset.StandardCharsets
+import java.time.Duration
+
+/**
+ * Pure text-only LLM request. Deliberately exposes NO tool definitions or function calling
+ * so untrusted GitHub issue text can never invoke tools (docs/DESIGN.md §5.5).
+ */
+data class LlmCompletionRequest(
+    val systemPrompt: String,
+    val userPrompt: String,
+    val maxOutputTokens: Int = 256,
+    val temperature: Double = 0.0,
+) {
+    init {
+        require(systemPrompt.isNotBlank()) { "systemPrompt must not be blank" }
+        require(userPrompt.isNotBlank()) { "userPrompt must not be blank" }
+        require(maxOutputTokens in 1..4096) { "maxOutputTokens must be 1..4096" }
+        require(temperature in 0.0..1.0) { "temperature must be 0.0..1.0" }
+    }
+}
+
+data class LlmCompletionResponse(
+    val text: String,
+    val provider: String,
+    val model: String,
+)
+
+class LlmProviderException(
+    val provider: String,
+    val statusCode: Int?,
+    message: String,
+    cause: Throwable? = null,
+) : RuntimeException(message, cause)
+
+/** Zero-tool text completion port. Every implementation must be wrapped in [GuardedLlmPort]. */
+interface FreeLlmPort {
+    val providerName: String
+    val modelName: String
+    fun complete(request: LlmCompletionRequest): LlmCompletionResponse
+}
+
+/**
+ * Mandatory choke point for every LLM call:
+ * 1. [OutboundGate] (kill switch + shared GitHub/LLM per-minute rate cap).
+ * 2. [DailyBudgetGuard] (hard per-day LLM call ceiling).
+ */
+class GuardedLlmPort(
+    private val delegate: FreeLlmPort,
+    private val gate: OutboundGate,
+    private val dailyBudget: DailyBudgetGuard,
+) : FreeLlmPort {
+    override val providerName: String get() = delegate.providerName
+    override val modelName: String get() = delegate.modelName
+
+    override fun complete(request: LlmCompletionRequest): LlmCompletionResponse =
+        gate.call(OutboundKind.LLM) {
+            dailyBudget.acquire()
+            delegate.complete(request)
+        }
+}
+
+/**
+ * Tries configured free-tier providers in priority order (e.g., Google Gemini Free Tier ->
+ * Vertex AI -> OpenRouter :free -> NVIDIA NIM -> Groq). Fails over on transient/quota
+ * [LlmProviderException], but ALWAYS propagates safety stops ([KillSwitchEngaged],
+ * [RateLimitExceeded], [DailyBudgetExceeded]).
+ */
+class FallbackFreeLlmPort(
+    private val providers: List<FreeLlmPort>,
+) : FreeLlmPort {
+    init {
+        require(providers.isNotEmpty()) { "providers must not be empty" }
+    }
+
+    override val providerName: String get() = providers.joinToString(">") { it.providerName }
+    override val modelName: String get() = providers.first().modelName
+
+    override fun complete(request: LlmCompletionRequest): LlmCompletionResponse {
+        val errors = mutableListOf<String>()
+        for (provider in providers) {
+            try {
+                return provider.complete(request)
+            } catch (e: KillSwitchEngaged) {
+                throw e
+            } catch (e: RateLimitExceeded) {
+                throw e
+            } catch (e: DailyBudgetExceeded) {
+                throw e
+            } catch (e: LlmProviderException) {
+                errors += "${provider.providerName}: ${Redactor.excerpt(e.message ?: "error", 120)}"
+            }
+        }
+        throw LlmProviderException(
+            provider = providerName,
+            statusCode = null,
+            message = "All free LLM providers failed: ${errors.joinToString(" | ")}",
+        )
+    }
+}
+
+/** Typed endpoint definitions. Paid-by-mistake configurations are rejected at construction. */
+sealed interface LlmProviderEndpoint {
+    val providerName: String
+    val model: String
+
+    data class GeminiApiFree(
+        override val model: String = DEFAULT_MODEL,
+        val baseUrl: String = DEFAULT_BASE_URL,
+    ) : LlmProviderEndpoint {
+        override val providerName: String = "google-gemini-free"
+
+        init {
+            validateId("model", model)
+            validateHttpUrl("baseUrl", baseUrl)
+        }
+
+        companion object {
+            const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
+            const val DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com"
+        }
+    }
+
+    data class VertexAiGemini(
+        val projectId: String,
+        val location: String = DEFAULT_LOCATION,
+        override val model: String = GeminiApiFree.DEFAULT_MODEL,
+        val baseUrlOverride: String? = null,
+    ) : LlmProviderEndpoint {
+        override val providerName: String = "google-vertex-ai"
+
+        init {
+            validateId("projectId", projectId)
+            validateId("location", location)
+            validateId("model", model)
+            baseUrlOverride?.let { validateHttpUrl("baseUrlOverride", it) }
+        }
+
+        fun resolvedBaseUrl(): String =
+            baseUrlOverride?.trimEnd('/')
+                ?: if (location == "global") {
+                    "https://aiplatform.googleapis.com"
+                } else {
+                    "https://$location-aiplatform.googleapis.com"
+                }
+
+        companion object {
+            const val DEFAULT_LOCATION = "us-central1"
+        }
+    }
+
+    data class OpenRouterFree(
+        override val model: String = DEFAULT_MODEL,
+        val baseUrl: String = DEFAULT_BASE_URL,
+    ) : LlmProviderEndpoint {
+        override val providerName: String = "openrouter-free"
+
+        init {
+            require(model == DEFAULT_MODEL || model.endsWith(":free")) {
+                "OpenRouterFree only permits '$DEFAULT_MODEL' or models ending with ':free' to guarantee \$0 spend (got '$model')"
+            }
+            validateHttpUrl("baseUrl", baseUrl)
+        }
+
+        companion object {
+            const val DEFAULT_MODEL = "openrouter/free"
+            const val DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
+        }
+    }
+
+    data class NvidiaNimFree(
+        override val model: String = DEFAULT_MODEL,
+        val baseUrl: String = DEFAULT_BASE_URL,
+    ) : LlmProviderEndpoint {
+        override val providerName: String = "nvidia-nim-free"
+
+        init {
+            require(model.isNotBlank() && !model.contains("..")) { "Invalid NVIDIA NIM model: $model" }
+            validateHttpUrl("baseUrl", baseUrl)
+        }
+
+        companion object {
+            const val DEFAULT_MODEL = "meta/llama-3.3-70b-instruct"
+            const val DEFAULT_BASE_URL = "https://integrate.api.nvidia.com/v1"
+        }
+    }
+
+    data class GroqFree(
+        override val model: String = DEFAULT_MODEL,
+        val baseUrl: String = DEFAULT_BASE_URL,
+    ) : LlmProviderEndpoint {
+        override val providerName: String = "groq-free"
+
+        init {
+            require(model.isNotBlank() && !model.contains("..")) { "Invalid Groq model: $model" }
+            validateHttpUrl("baseUrl", baseUrl)
+        }
+
+        companion object {
+            const val DEFAULT_MODEL = "llama-3.3-70b-versatile"
+            const val DEFAULT_BASE_URL = "https://api.groq.com/openai/v1"
+        }
+    }
+}
+
+private val SAFE_ID_PATTERN = Regex("^[A-Za-z0-9._-]+$")
+
+private fun validateId(field: String, value: String) {
+    require(SAFE_ID_PATTERN.matches(value) && value != "." && value != "..") {
+        "Invalid $field: ${Redactor.excerpt(value, 40)}"
+    }
+}
+
+private fun validateHttpUrl(field: String, url: String) {
+    val uri = URI.create(url.trimEnd('/'))
+    require(uri.scheme == "https" || uri.scheme == "http") {
+        "$field must use http or https scheme"
+    }
+}
+
+private const val MAX_LLM_RESPONSE_BYTES = 1 * 1024 * 1024 // 1 MiB cap
+
+private fun readBoundedResponse(stream: InputStream, provider: String): String {
+    val buffer = ByteArray(4096)
+    val out = ByteArrayOutputStream()
+    var total = 0
+    while (true) {
+        val read = stream.read(buffer)
+        if (read == -1) break
+        total += read
+        if (total > MAX_LLM_RESPONSE_BYTES) {
+            throw LlmProviderException(provider, null, "$provider response exceeded $MAX_LLM_RESPONSE_BYTES bytes")
+        }
+        out.write(buffer, 0, read)
+    }
+    return out.toString(StandardCharsets.UTF_8)
+}
+
+/**
+ * Native Google GenAI REST adapter supporting both:
+ * - **Gemini API Free Tier** (`x-goog-api-key` header, never query-string `?key=`)
+ * - **Google Cloud Vertex AI** (`Authorization: Bearer <access-token>` + project/location)
+ *
+ * Uses JDK 21 [HttpClient] and Jackson 3 with zero extra dependencies and zero tool declarations.
+ */
+class GoogleGenAiRestLlmPort(
+    private val endpoint: LlmProviderEndpoint,
+    private val credentialSupplier: () -> String?,
+    private val httpClient: HttpClient = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(10))
+        .followRedirects(HttpClient.Redirect.NEVER)
+        .build(),
+    private val requestTimeout: Duration = Duration.ofSeconds(30),
+) : FreeLlmPort {
+
+    private val mapper: JsonMapper = JsonMapper.builder().build()
+
+    init {
+        require(endpoint is LlmProviderEndpoint.GeminiApiFree || endpoint is LlmProviderEndpoint.VertexAiGemini) {
+            "GoogleGenAiRestLlmPort only supports GeminiApiFree or VertexAiGemini"
+        }
+    }
+
+    override val providerName: String get() = endpoint.providerName
+    override val modelName: String get() = endpoint.model
+
+    override fun complete(request: LlmCompletionRequest): LlmCompletionResponse {
+        val credential = credentialSupplier()?.takeIf { it.isNotBlank() }
+            ?: throw LlmProviderException(providerName, null, "$providerName credential is not configured")
+
+        val uri = when (endpoint) {
+            is LlmProviderEndpoint.GeminiApiFree ->
+                URI.create("${endpoint.baseUrl.trimEnd('/')}/v1beta/models/${endpoint.model}:generateContent")
+            is LlmProviderEndpoint.VertexAiGemini ->
+                URI.create(
+                    "${endpoint.resolvedBaseUrl()}/v1/projects/${endpoint.projectId}/locations/${endpoint.location}" +
+                        "/publishers/google/models/${endpoint.model}:generateContent",
+                )
+            else -> error("unreachable")
+        }
+
+        val payload = linkedMapOf(
+            "systemInstruction" to mapOf("parts" to listOf(mapOf("text" to request.systemPrompt))),
+            "contents" to listOf(
+                mapOf(
+                    "role" to "user",
+                    "parts" to listOf(mapOf("text" to request.userPrompt)),
+                ),
+            ),
+            "generationConfig" to linkedMapOf(
+                "temperature" to request.temperature,
+                "maxOutputTokens" to request.maxOutputTokens,
+                "responseMimeType" to "application/json",
+            ),
+        )
+        val bodyBytes = mapper.writeValueAsString(payload).toByteArray(StandardCharsets.UTF_8)
+
+        val builder = HttpRequest.newBuilder(uri)
+            .POST(HttpRequest.BodyPublishers.ofByteArray(bodyBytes))
+            .timeout(requestTimeout)
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json")
+            .header("User-Agent", "oss-maintainer-agent/0.1.0")
+
+        when (endpoint) {
+            is LlmProviderEndpoint.GeminiApiFree -> builder.header("x-goog-api-key", credential)
+            is LlmProviderEndpoint.VertexAiGemini -> builder.header("Authorization", "Bearer $credential")
+            else -> error("unreachable")
+        }
+
+        val response = try {
+            httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream())
+        } catch (e: Exception) {
+            throw LlmProviderException(
+                providerName,
+                null,
+                "$providerName HTTP request failed: ${Redactor.redact(e.message ?: e.javaClass.simpleName)}",
+                e,
+            )
+        }
+
+        val responseText = response.body().use { readBoundedResponse(it, providerName) }
+        if (response.statusCode() !in 200..299) {
+            throw LlmProviderException(
+                providerName,
+                response.statusCode(),
+                "$providerName returned HTTP ${response.statusCode()}: ${Redactor.excerpt(responseText, 160)}",
+            )
+        }
+
+        val root = parseJson(responseText)
+        val text = root.path("candidates").path(0).path("content").path("parts").path(0).path("text").asString("")
+        if (text.isBlank()) {
+            throw LlmProviderException(providerName, response.statusCode(), "$providerName returned empty candidate text")
+        }
+        return LlmCompletionResponse(text = text, provider = providerName, model = modelName)
+    }
+
+    private fun parseJson(text: String): JsonNode = try {
+        mapper.readTree(text)
+    } catch (e: Exception) {
+        throw LlmProviderException(providerName, null, "$providerName returned invalid JSON", e)
+    }
+}
+
+/**
+ * OpenAI-compatible Chat Completions REST adapter for free-tier providers:
+ * - OpenRouter (`:free` models / `openrouter/free`)
+ * - NVIDIA NIM (`build.nvidia.com`, `integrate.api.nvidia.com/v1`)
+ * - Groq (`api.groq.com/openai/v1`)
+ */
+class OpenAiCompatibleFreeLlmPort(
+    private val endpoint: LlmProviderEndpoint,
+    private val apiKeySupplier: () -> String?,
+    private val httpClient: HttpClient = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(10))
+        .followRedirects(HttpClient.Redirect.NEVER)
+        .build(),
+    private val requestTimeout: Duration = Duration.ofSeconds(30),
+) : FreeLlmPort {
+
+    private val mapper: JsonMapper = JsonMapper.builder().build()
+
+    private val baseUrl: String = when (endpoint) {
+        is LlmProviderEndpoint.OpenRouterFree -> endpoint.baseUrl.trimEnd('/')
+        is LlmProviderEndpoint.NvidiaNimFree -> endpoint.baseUrl.trimEnd('/')
+        is LlmProviderEndpoint.GroqFree -> endpoint.baseUrl.trimEnd('/')
+        else -> throw IllegalArgumentException(
+            "OpenAiCompatibleFreeLlmPort only supports OpenRouterFree, NvidiaNimFree, or GroqFree",
+        )
+    }
+
+    override val providerName: String get() = endpoint.providerName
+    override val modelName: String get() = endpoint.model
+
+    override fun complete(request: LlmCompletionRequest): LlmCompletionResponse {
+        val apiKey = apiKeySupplier()?.takeIf { it.isNotBlank() }
+            ?: throw LlmProviderException(providerName, null, "$providerName API key is not configured")
+
+        val uri = URI.create("$baseUrl/chat/completions")
+        val payload = linkedMapOf(
+            "model" to endpoint.model,
+            "temperature" to request.temperature,
+            "max_tokens" to request.maxOutputTokens,
+            "response_format" to mapOf("type" to "json_object"),
+            "messages" to listOf(
+                mapOf("role" to "system", "content" to request.systemPrompt),
+                mapOf("role" to "user", "content" to request.userPrompt),
+            ),
+        )
+        val bodyBytes = mapper.writeValueAsString(payload).toByteArray(StandardCharsets.UTF_8)
+
+        val builder = HttpRequest.newBuilder(uri)
+            .POST(HttpRequest.BodyPublishers.ofByteArray(bodyBytes))
+            .timeout(requestTimeout)
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json")
+            .header("Authorization", "Bearer $apiKey")
+            .header("User-Agent", "oss-maintainer-agent/0.1.0")
+
+        if (endpoint is LlmProviderEndpoint.OpenRouterFree) {
+            builder.header("X-Title", "oss-maintainer-agent")
+        }
+
+        val response = try {
+            httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream())
+        } catch (e: Exception) {
+            throw LlmProviderException(
+                providerName,
+                null,
+                "$providerName HTTP request failed: ${Redactor.redact(e.message ?: e.javaClass.simpleName)}",
+                e,
+            )
+        }
+
+        val responseText = response.body().use { readBoundedResponse(it, providerName) }
+        if (response.statusCode() !in 200..299) {
+            throw LlmProviderException(
+                providerName,
+                response.statusCode(),
+                "$providerName returned HTTP ${response.statusCode()}: ${Redactor.excerpt(responseText, 160)}",
+            )
+        }
+
+        val root = try {
+            mapper.readTree(responseText)
+        } catch (e: Exception) {
+            throw LlmProviderException(providerName, null, "$providerName returned invalid JSON", e)
+        }
+        val text = root.path("choices").path(0).path("message").path("content").asString("")
+        if (text.isBlank()) {
+            throw LlmProviderException(providerName, response.statusCode(), "$providerName returned empty choice content")
+        }
+        return LlmCompletionResponse(text = text, provider = providerName, model = modelName)
+    }
+}
+
+/** Builds a guarded, ordered free-tier provider chain solely from runtime environment variables. */
+object FreeLlmProviders {
+
+    val DEFAULT_ORDER = listOf("gemini", "vertex", "openrouter", "nvidia", "groq")
+
+    fun fromEnv(
+        gate: OutboundGate,
+        dailyBudget: DailyBudgetGuard = DailyBudgetGuard(),
+        env: (String) -> String? = System::getenv,
+    ): FreeLlmPort? {
+        val order = env("OSM_LLM_PROVIDERS")
+            ?.split(",")
+            ?.map { it.trim().lowercase() }
+            ?.filter { it.isNotEmpty() }
+            ?.ifEmpty { DEFAULT_ORDER }
+            ?: DEFAULT_ORDER
+
+        val ports = mutableListOf<FreeLlmPort>()
+        for (name in order) {
+            when (name) {
+                "gemini" -> {
+                    val key = nonBlank(env, "GOOGLE_API_KEY") ?: nonBlank(env, "GEMINI_API_KEY")
+                    if (key != null) {
+                        val model = nonBlank(env, "OSM_GEMINI_MODEL") ?: LlmProviderEndpoint.GeminiApiFree.DEFAULT_MODEL
+                        val raw = GoogleGenAiRestLlmPort(
+                            endpoint = LlmProviderEndpoint.GeminiApiFree(model = model),
+                            credentialSupplier = { nonBlank(env, "GOOGLE_API_KEY") ?: nonBlank(env, "GEMINI_API_KEY") },
+                        )
+                        ports += GuardedLlmPort(raw, gate, dailyBudget)
+                    }
+                }
+                "vertex" -> {
+                    val projectId = nonBlank(env, "GOOGLE_PROJECT_ID")
+                    val token = nonBlank(env, "GOOGLE_VERTEX_ACCESS_TOKEN")
+                    if (projectId != null && token != null) {
+                        val location = nonBlank(env, "GOOGLE_LOCATION") ?: LlmProviderEndpoint.VertexAiGemini.DEFAULT_LOCATION
+                        val model = nonBlank(env, "OSM_VERTEX_MODEL") ?: LlmProviderEndpoint.GeminiApiFree.DEFAULT_MODEL
+                        val raw = GoogleGenAiRestLlmPort(
+                            endpoint = LlmProviderEndpoint.VertexAiGemini(projectId = projectId, location = location, model = model),
+                            credentialSupplier = { nonBlank(env, "GOOGLE_VERTEX_ACCESS_TOKEN") },
+                        )
+                        ports += GuardedLlmPort(raw, gate, dailyBudget)
+                    }
+                }
+                "openrouter" -> {
+                    if (nonBlank(env, "OPENROUTER_API_KEY") != null) {
+                        val model = nonBlank(env, "OSM_OPENROUTER_MODEL") ?: LlmProviderEndpoint.OpenRouterFree.DEFAULT_MODEL
+                        val raw = OpenAiCompatibleFreeLlmPort(
+                            endpoint = LlmProviderEndpoint.OpenRouterFree(model = model),
+                            apiKeySupplier = { nonBlank(env, "OPENROUTER_API_KEY") },
+                        )
+                        ports += GuardedLlmPort(raw, gate, dailyBudget)
+                    }
+                }
+                "nvidia" -> {
+                    if (nonBlank(env, "NVIDIA_API_KEY") != null) {
+                        val model = nonBlank(env, "OSM_NVIDIA_MODEL") ?: LlmProviderEndpoint.NvidiaNimFree.DEFAULT_MODEL
+                        val raw = OpenAiCompatibleFreeLlmPort(
+                            endpoint = LlmProviderEndpoint.NvidiaNimFree(model = model),
+                            apiKeySupplier = { nonBlank(env, "NVIDIA_API_KEY") },
+                        )
+                        ports += GuardedLlmPort(raw, gate, dailyBudget)
+                    }
+                }
+                "groq" -> {
+                    if (nonBlank(env, "GROQ_API_KEY") != null) {
+                        val model = nonBlank(env, "OSM_GROQ_MODEL") ?: LlmProviderEndpoint.GroqFree.DEFAULT_MODEL
+                        val raw = OpenAiCompatibleFreeLlmPort(
+                            endpoint = LlmProviderEndpoint.GroqFree(model = model),
+                            apiKeySupplier = { nonBlank(env, "GROQ_API_KEY") },
+                        )
+                        ports += GuardedLlmPort(raw, gate, dailyBudget)
+                    }
+                }
+            }
+        }
+        return when (ports.size) {
+            0 -> null
+            1 -> ports.first()
+            else -> FallbackFreeLlmPort(ports)
+        }
+    }
+
+    private fun nonBlank(env: (String) -> String?, name: String): String? =
+        env(name)?.takeIf { it.isNotBlank() }
+}

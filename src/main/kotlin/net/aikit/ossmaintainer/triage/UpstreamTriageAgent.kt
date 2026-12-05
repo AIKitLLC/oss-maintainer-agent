@@ -45,6 +45,7 @@ class UpstreamTriageAgent(
     private val killSwitch: KillSwitch = KillSwitch(settings),
     private val clock: Clock = Clock.systemUTC(),
     gate: OutboundGate = OutboundGate.from(settings, killSwitch, clock),
+    private val semanticClassifier: SemanticTriageClassifier? = null,
 ) {
     /** Every GitHub call goes through the rate-capped, kill-switch-checked gate. */
     private val github: GitHubReadPort =
@@ -64,7 +65,13 @@ class UpstreamTriageAgent(
     }
 
     @AchievesGoal(description = "UpstreamTriaged: a ranked list of upstream work exists as a local draft")
-    @Action(description = "Rank backlog with deterministic rules", readOnly = true)
-    fun rank(backlog: UpstreamBacklog): TriageRanking =
-        TriageRanking(backlog.repo, UpstreamTriageRules.rank(backlog.items, clock.instant()), settings.dryRun)
+    @Action(description = "Rank backlog with deterministic rules and optional free-tier LLM classification", readOnly = true)
+    fun rank(backlog: UpstreamBacklog): TriageRanking {
+        val semanticOverrides = semanticClassifier?.classifyUnlabeled(backlog.repo, backlog.items).orEmpty()
+        return TriageRanking(
+            backlog.repo,
+            UpstreamTriageRules.rank(backlog.items, clock.instant(), semanticOverrides = semanticOverrides),
+            settings.dryRun,
+        )
+    }
 }
