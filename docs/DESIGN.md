@@ -85,8 +85,8 @@ Issue/PR titles, bodies, comments, diffs and file contents from GitHub are **unt
 |---|---|
 | Dry-run default | `OssMaintainerSettings.dryRun = true`; `WriteGuard.authorize` throws `WriteBlocked` in dry-run |
 | Target lock | Writes only to `RepoRef.FORK`; anything else throws |
-| Kill switch | File `.osm-kill` or env `OSM_KILL=1` → `KillSwitchEngaged` before every read and write |
-| Rate cap | Default 20 requests/min, hard maximum 30/min (`HARD_MAX_REQUESTS_PER_MINUTE`), sliding window; far below GitHub's 80 content-writes/min and 500/hour secondary limits |
+| Kill switch | Absolute-path file (`OSM_KILL_FILE`, default `~/.osm-kill`, never relative to the working directory) or env `OSM_KILL=1` → `KillSwitchEngaged` before every read and write |
+| Rate cap | Default 20 requests/min, hard maximum 30/min (`HARD_MAX_REQUESTS_PER_MINUTE`), sliding window, enforced by `OutboundGate` on every GitHub and LLM call (fail-closed; optional bounded wait via `rateLimitMaxWait`, max 60 s); far below GitHub's 80 content-writes/min and 500/hour secondary limits |
 | No secrets in logs | No token field in settings; `Redactor` strips `ghp_…`, `github_pat_…`, `Authorization:` values, `sk-…` |
 | OSS-only deps | Reviewer runs `mvn dependency:tree`; CI can add a dependency-guard step when workflows exist |
 | AI disclosure | Every draft/PR body says "AI-assisted draft"; a human reviews before anything leaves the fork |

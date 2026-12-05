@@ -25,7 +25,9 @@ import net.aikit.ossmaintainer.domain.TriageRanking
 import net.aikit.ossmaintainer.domain.UpstreamBacklog
 import net.aikit.ossmaintainer.domain.UpstreamTriageRequest
 import net.aikit.ossmaintainer.github.GitHubReadPort
+import net.aikit.ossmaintainer.github.GuardedGitHubReadPort
 import net.aikit.ossmaintainer.guard.KillSwitch
+import net.aikit.ossmaintainer.guard.OutboundGate
 import java.time.Clock
 
 /**
@@ -38,11 +40,15 @@ import java.time.Clock
     description = "Assess fork sync lag and rank open upstream embabel-agent issues (read-only, dry-run)",
 )
 class UpstreamTriageAgent(
-    private val github: GitHubReadPort,
+    github: GitHubReadPort,
     private val settings: OssMaintainerSettings = OssMaintainerSettings(),
     private val killSwitch: KillSwitch = KillSwitch(settings),
     private val clock: Clock = Clock.systemUTC(),
+    gate: OutboundGate = OutboundGate.from(settings, killSwitch, clock),
 ) {
+    /** Every GitHub call goes through the rate-capped, kill-switch-checked gate. */
+    private val github: GitHubReadPort =
+        if (github is GuardedGitHubReadPort) github else GuardedGitHubReadPort(github, gate)
 
     @AchievesGoal(description = "ForkSyncAssessed: ahead/behind of the fork versus upstream is known")
     @Action(description = "Compare fork and upstream main", readOnly = true)

@@ -17,4 +17,4 @@ We aim to acknowledge reports within five business days.
 - The agent runs in dry-run mode by default and does not write to GitHub unless explicitly configured.
 - There are no tools to comment, close, merge, review, or label issues or pull requests.
 - When writes are enabled, they are limited to creating a branch and opening a pull request on the configured fork. Upstream repositories are read-only.
-- A kill switch is available: create a `.osm-kill` file in the working directory or set `OSM_KILL=1`.
+- A kill switch is available: create a `.osm-kill` file in the home directory (or at the absolute path in `OSM_KILL_FILE`) or set `OSM_KILL=1`.
