@@ -16,8 +16,8 @@ on:
         required: false
         default: false
   schedule:
-    # Temporary 2-hour cadence for continuous maintainer telemetry & SFT data collection
-    - cron: "0 */2 * * *"
+    # Temporary 2-hour cadence (off-peak minute :17 to avoid GitHub Actions top-of-hour cron drops)
+    - cron: "17 */2 * * *"
 
 permissions:
   contents: read
