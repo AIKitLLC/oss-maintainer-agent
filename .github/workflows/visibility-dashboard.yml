@@ -27,7 +27,9 @@ concurrency:
 
 jobs:
   publish-dashboard:
-    if: github.repository == 'AIKitLLC/oss-maintainer-agent'
+    if: >-
+      github.repository == 'AIKitLLC/oss-maintainer-agent' &&
+      (github.event_name != 'schedule' || (vars.OSM_KILL != 'true' && vars.OSM_KILL != '1' && vars.OSM_KILL != 'yes'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -37,15 +39,33 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+      - name: Kill switch guard
+        id: kill
+        env:
+          OSM_KILL: ${{ vars.OSM_KILL }}
+          OSM_KILL_FILE: ${{ github.workspace }}/.osm-kill
+        run: |
+          engaged=false
+          kill_var=$(printf '%s' "${OSM_KILL:-}" | tr '[:upper:]' '[:lower:]')
+          if [ "$kill_var" = "true" ] || [ "$kill_var" = "1" ] || [ "$kill_var" = "yes" ] || [ -f "${OSM_KILL_FILE}" ]; then
+            engaged=true
+            echo "Kill switch engaged: skipping visibility dashboard run."
+          fi
+          echo "engaged=${engaged}" >> "$GITHUB_OUTPUT"
+      - if: steps.kill.outputs.engaged != 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: "21"
           cache: maven
       - name: Compile and resolve classpath
+        if: steps.kill.outputs.engaged != 'true'
         run: mvn -q -B -ntp -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/cp.txt
       - name: Update pinned visibility dashboard (#13)
+        if: steps.kill.outputs.engaged != 'true'
         env:
+          OSM_KILL: ${{ vars.OSM_KILL }}
+          OSM_KILL_FILE: ${{ github.workspace }}/.osm-kill
           OSM_GITHUB_READ_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OSM_GITHUB_STATUS_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OSM_PUBLISH_STATUS: "true"
