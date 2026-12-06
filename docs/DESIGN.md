@@ -6,6 +6,14 @@ It supersedes design v1 (a module inside the fork; see History).
 > `oss-maintainer-agent` is an independent project **built on the Embabel Agent Framework** (Apache-2.0).
 > It is not affiliated with or endorsed by Embabel. "Embabel" is not part of its name, artifactId, or groupId.
 
+## WHY
+
+Open-source forks and Embabel-based projects grow fastest when maintenance is proactive, transparent, and measurably superior:
+
+1. **Build an active, welcoming contributor flywheel (owned/org repos)**: Proactively file crisp, well-scoped issues (`good first issue`, `help wanted`, `agent-welcome`) with clear reproduction steps and verification gates, and warmly welcome human and AI contributors to accelerate development. Third-party upstream repositories remain strictly read-only / HOLD until explicit owner approval.
+2. **Prove progress with reproducible benchmarks & competitive ARCADE measurement**: Proactively publish reproducible benchmarks (throughput, latency, memory, build/test times) and deterministic **ARCADE 2-level FQN** architectural health comparisons — tracking both longitudinal gains on our forks and objective head-to-head comparisons against peer/competing repositories (every claim backed by commit SHAs and commands, never an LLM judge).
+3. **Compound knowledge through proactive Wiki & progress articles**: Even when improvements are autonomously driven, proactively publish synthesized GitHub Wiki pages and technical write-ups highlighting verified breakthroughs, before/after deltas, lessons learned, and honest AI-assisted disclosure.
+
 ## 1. What it is
 
 A maintainer agent whose maintained target is the fork **`AIKitLLC/embabel-agent`**.
@@ -117,6 +125,9 @@ NVIDIA NIM free credits, and Groq free tier — all routed through `GuardedLlmPo
 | M-TRIAGED (issues triaged) | open upstream issues in the latest ranked list, each with reasons + link | ranking file |
 | M-FIX-BRANCHES (fix branches) | fork fix branches with passing tests; fork PRs opened / merged | fork PRs |
 | M-UPSTREAM-PR (upstream PRs) | upstream PRs opened / merged (only after project-owner approval) | upstream PRs |
+| M-COMMUNITY-ISSUES (contributor issues) | well-scoped owned-repo issues opened (`good first issue` / `help wanted` / `agent-welcome`) and contributor onboarding interactions | owned-repo Issues API |
+| M-ARCADE-BENCH (benchmarks & competitive ARCADE) | reproducible benchmark runs and 2-level ARCADE FQN architectural health comparisons (longitudinal + vs peer/competing repos) | benchmark & ARCADE artifacts |
+| M-WIKI-ARTICLES (Wiki & progress write-ups) | evidence-backed GitHub Wiki syntheses and technical progress articles published on verified breakthroughs | GitHub Wiki / docs commits |
 
 No numeric targets are claimed until the CP3 baseline is measured.
 
