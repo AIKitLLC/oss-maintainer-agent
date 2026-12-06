@@ -12,7 +12,7 @@ and (later) prepares fix branches with tests inside the fork.
 - Rate cap: 20 req/min (hard max 30), enforced by a single gate on every outbound GitHub and LLM call. Fail-closed: when the cap is reached the call is blocked (or, if `rateLimitMaxWait` is set, delayed up to that wait, max 60 s), never sent anyway.
 - No tokens in config or logs.
 
-Design: [docs/DESIGN.md](docs/DESIGN.md) · Free-tier LLM guide: [docs/FREE_LLM.md](docs/FREE_LLM.md) · GCP Cloud Run Jobs ($0 Always Free): [deploy/gcp/README.md](deploy/gcp/README.md)
+Design: [docs/DESIGN.md](docs/DESIGN.md) · Free-tier LLM guide: [docs/FREE_LLM.md](docs/FREE_LLM.md) · Ecosystem & multi-fork: [docs/ECOSYSTEM.md](docs/ECOSYSTEM.md) · GCP Cloud Run Jobs ($0 Always Free): [deploy/gcp/README.md](deploy/gcp/README.md)
 
 ```bash
 mvn test

@@ -20,10 +20,21 @@ import java.time.Instant
 /** Typed GOAP state. Immutable values on the Embabel blackboard; actions chain by type. */
 
 data class RepoRef(val owner: String, val name: String) {
+    init {
+        require(SEGMENT_REGEX.matches(owner) && !owner.contains("..")) {
+            "Invalid GitHub repository owner: $owner"
+        }
+        require(SEGMENT_REGEX.matches(name) && !name.contains("..")) {
+            "Invalid GitHub repository name: $name"
+        }
+    }
+
     val fullName: String get() = "$owner/$name"
     override fun toString(): String = fullName
 
     companion object {
+        private val SEGMENT_REGEX = Regex("^[A-Za-z0-9._-]+$")
+
         /** Read-only source of work. Nothing is ever written here without maintainer approval (P2 = HOLD). */
         val UPSTREAM = RepoRef("embabel", "embabel-agent")
 
@@ -32,6 +43,16 @@ data class RepoRef(val owner: String, val name: String) {
 
         /** The agent's own control-plane repo (only target for opt-in status dashboard issue updates). */
         val AGENT_REPO = RepoRef("AIKitLLC", "oss-maintainer-agent")
+
+        /** Parses a strict `owner/repo` slug for read-only multi-fork monitoring. */
+        fun parse(raw: String): RepoRef {
+            val trimmed = raw.trim()
+            val parts = trimmed.split('/')
+            require(parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                "Invalid repository slug '$raw' (expected owner/repo)"
+            }
+            return RepoRef(parts[0], parts[1])
+        }
     }
 }
 
