@@ -18,7 +18,7 @@ spec:
         spec:
           serviceAccountName: SERVICE_ACCOUNT
           maxRetries: 0
-          timeoutSeconds: 300
+          timeoutSeconds: 900
           containers:
             - image: REGION-docker.pkg.dev/PROJECT_ID/oss-maintainer/oss-maintainer-agent:latest
               resources:
@@ -30,10 +30,14 @@ spec:
                   value: /tmp/.osm-kill
                 - name: OSM_MAX_REQUESTS_PER_MINUTE
                   value: "15"
+                - name: OSM_RATE_LIMIT_MAX_WAIT_SECONDS
+                  value: "60"
                 - name: OSM_MAX_LLM_CALLS_PER_DAY
-                  value: "40"
+                  value: "100"
                 - name: OSM_TRIAGE_LIMIT
-                  value: "25"
+                  value: "100"
+                - name: OSM_FORK_PR_LIMIT
+                  value: "100"
                 - name: OSM_OUTPUT_FORMAT
                   value: markdown
                 - name: OSM_LLM_MODE

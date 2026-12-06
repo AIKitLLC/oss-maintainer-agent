@@ -138,7 +138,7 @@ class GitHubRestReadPort(
 
     override fun pullRequests(repo: RepoRef, limit: Int): List<ForkPrSummary> {
         validateRepo(repo)
-        val boundedLimit = limit.coerceIn(1, MAX_VISIBILITY_PAGE_SIZE)
+        val boundedLimit = limit.coerceIn(1, MAX_PAGE_SIZE)
         val uri = URI.create(
             "$normalizedBaseUrl/repos/${repo.owner}/${repo.name}/pulls" +
                 "?state=all&sort=updated&direction=desc&per_page=$boundedLimit",
