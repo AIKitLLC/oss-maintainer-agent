@@ -17,3 +17,11 @@ Every fix plan or fork PR proposed by this agent must follow the target fork's d
 1. **Zero regression on Level 1 (Inter-Module)**: keep `0` inter-module cycles, `0` layer/forbid/unmapped conformance errors across all real Maven modules (`ARCADE_RECOVERY_MODE=maven-modules`).
 2. **Optimize Level 2 (Per-Module FQN)**: avoid adding any new intra-module FQN package cycle or `high`-severity smell; prefer one-way `api`/`spi` -> `support`/`internal` package dependencies and opportunistically reduce smells in touched modules without breaking binary compatibility.
 3. **Deterministic evidence in every PR**: record before/after ARCADE 2-level FQN deltas, Redteam Doctrine verdict (`AIKitLLC/redteam-doctrine`), and exact Maven test results.
+
+## WHY & Proactive Growth Mandate
+
+Beyond defensive fork hygiene, `oss-maintainer-agent` actively accelerates open-source project momentum on owned/org repositories (`AIKitLLC/*`, `tuannx/*`) while keeping third-party upstream repositories strictly read-only until explicit owner approval:
+
+1. **Proactive Issue Generation & Contributor Welcoming**: Proactively create clear, well-scoped, evidence-backed issues (labeled `good first issue`, `help wanted`, `agent-welcome` as appropriate) with concrete reproduction/test commands and acceptance criteria, and warmly welcome both human and AI contributors to grow the project community.
+2. **Proactive Benchmarks & Competitive ARCADE Measurement**: Proactively design, run, and publish reproducible performance benchmarks and deterministic **ARCADE 2-level FQN** architectural health scores (`Level 1` inter-module + `Level 2` per-module FQN) comparing longitudinal improvement over time and against peer/competing repositories. Every number must cite exact commit SHAs, workloads, and reproducible commands (no LLM judge).
+3. **Proactive Wiki Synthesis & Breakthrough Progress Articles**: Proactively author and maintain GitHub Wiki syntheses and technical articles documenting verified architectural, performance, and reliability breakthroughs — including autonomously driven wins — with clear provenance, before/after deltas, reproducible evidence, and honest AI-assisted disclosure.

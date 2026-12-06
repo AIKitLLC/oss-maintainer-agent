@@ -42,3 +42,11 @@ As documented in [AGENTS.md](../AGENTS.md):
 ## 4. Machine-Readable Output (`--format=json`)
 
 Passing `--format=json` emits a single redacted JSON document containing `syncLag`, `forkHealth` (`M-FORK-CI`, `M-FIX-BRANCHES`), `items` (`M-TRIAGED`), `coveredByForkPr`, and `nextFixPlan` (`FixPlan`) so downstream sandboxes, dashboards, or human-approval bridges can consume plans without scraping Markdown.
+
+## 5. Proactive Growth: Contributor Issues, Benchmarks, Competitive ARCADE Comparisons & Wiki Synthesis
+
+On owned/org repositories (`AIKitLLC/*`, `tuannx/*`; never unsolicited on third-party upstreams), `oss-maintainer-agent` drives visible, evidence-backed momentum across three channels:
+
+- **Contributor-welcoming issues**: Proactively file actionable issues tagged `good first issue`, `help wanted`, or `agent-welcome` with scoped files, failing reproduction steps, and verification commands so human and AI contributors can ship quickly.
+- **Reproducible benchmarks & competitive ARCADE scorecards**: Run standardized performance benchmarks alongside `arcade-agent` 2-level FQN analysis to measure before/after improvement on target forks and compare architectural/runtime health against peer and competing repositories (pinned to exact commit SHAs and reproducible commands).
+- **Proactive GitHub Wiki & progress articles**: Continuously synthesize verified architectural, performance, and reliability breakthroughs into GitHub Wiki pages and technical progress articles — even when driven autonomously — with reproducible evidence and explicit AI-assisted disclosure.
