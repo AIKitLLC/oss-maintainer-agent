@@ -43,6 +43,8 @@ enum class OutputFormat { MARKDOWN, JSON }
 enum class LlmMode { AUTO, OFF }
 
 data class CliOptions(
+    val upstream: RepoRef = RepoRef.UPSTREAM,
+    val fork: RepoRef = RepoRef.FORK,
     val limit: Int = 25,
     val format: OutputFormat = OutputFormat.MARKDOWN,
     val outputPath: Path? = null,
@@ -87,6 +89,8 @@ data class CliOptions(
             args: Array<String>,
             env: (String) -> String? = System::getenv,
         ): CliOptions {
+            var upstream = nonBlank(env, "OSM_UPSTREAM_REPO")?.let { RepoRef.parse(it) } ?: RepoRef.UPSTREAM
+            var fork = nonBlank(env, "OSM_FORK_REPO")?.let { RepoRef.parse(it) } ?: RepoRef.FORK
             var limit = nonBlank(env, "OSM_TRIAGE_LIMIT")?.toInt() ?: 25
             var format = nonBlank(env, "OSM_OUTPUT_FORMAT")?.let { parseFormat(it) } ?: OutputFormat.MARKDOWN
             var outputPath = nonBlank(env, "OSM_OUTPUT_PATH")?.let { Path.of(it) }
@@ -102,6 +106,8 @@ data class CliOptions(
 
             for (arg in args) {
                 when {
+                    arg.startsWith("--upstream=") -> upstream = RepoRef.parse(arg.removePrefix("--upstream="))
+                    arg.startsWith("--fork=") -> fork = RepoRef.parse(arg.removePrefix("--fork="))
                     arg.startsWith("--limit=") -> limit = arg.removePrefix("--limit=").toInt()
                     arg.startsWith("--format=") -> format = parseFormat(arg.removePrefix("--format="))
                     arg.startsWith("--output=") -> outputPath = Path.of(arg.removePrefix("--output="))
@@ -117,6 +123,8 @@ data class CliOptions(
                 }
             }
             return CliOptions(
+                upstream = upstream,
+                fork = fork,
                 limit = limit,
                 format = format,
                 outputPath = outputPath,
@@ -185,24 +193,24 @@ object OssMaintainerCli {
             semanticClassifier = classifier,
         )
 
-        val syncLag = if (options.skipSync) null else agent.assessSync(SyncCheckRequest(RepoRef.FORK, RepoRef.UPSTREAM))
+        val syncLag = if (options.skipSync) null else agent.assessSync(SyncCheckRequest(options.fork, options.upstream))
         val forkHealth = if (options.skipSync) {
             null
         } else {
             ForkHealthSnapshot(
-                fork = RepoRef.FORK,
+                fork = options.fork,
                 syncLag = syncLag,
-                recentCiRuns = guardedGitHub.recentWorkflowRuns(RepoRef.FORK, limit = 5),
-                pullRequests = guardedGitHub.pullRequests(RepoRef.FORK, limit = 10),
+                recentCiRuns = guardedGitHub.recentWorkflowRuns(options.fork, limit = 5),
+                pullRequests = guardedGitHub.pullRequests(options.fork, limit = 10),
                 checkedAt = clock.instant(),
             )
         }
-        val backlog = agent.readBacklog(UpstreamTriageRequest(RepoRef.UPSTREAM, options.limit))
+        val backlog = agent.readBacklog(UpstreamTriageRequest(options.upstream, options.limit))
         val ranking = agent.rank(backlog)
         val coveredByForkPr = ForkWorkDeduplicator.matchForkPrs(ranking.items, forkHealth?.pullRequests.orEmpty())
         val fixPlanner = FixPlanner(llm = freeLlm)
         val nextFixPlan = fixPlanner.selectNextCandidate(ranking, coveredByForkPr)?.let { candidate ->
-            fixPlanner.planFix(candidate, dryRun = true)
+            fixPlanner.planFix(candidate, targetRepo = options.fork, dryRun = true)
         }
 
         val markdown = TriageReportFormatter.toMarkdown(ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan)
