@@ -63,13 +63,13 @@ gcloud run jobs execute oss-maintainer-triage \
   --quiet
 ```
 
-### 4. Schedule once daily (Cloud Scheduler Always Free)
+### 4. Schedule every 2 hours (temporary cadence; Cloud Scheduler Always Free)
 
 ```bash
 gcloud scheduler jobs create http oss-maintainer-triage-daily \
   --project="${PROJECT_ID}" \
   --location="${REGION}" \
-  --schedule="0 13 * * *" \
+  --schedule="0 */2 * * *" \
   --time-zone="Etc/UTC" \
   --uri="https://${REGION}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${PROJECT_ID}/jobs/oss-maintainer-triage:run" \
   --http-method=POST \
