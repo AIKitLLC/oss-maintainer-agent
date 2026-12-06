@@ -54,6 +54,26 @@ object UpstreamTriageRules {
         "add (the )?label", "approve (this|the) (pr|pull request)",
     ).map { Regex(it, RegexOption.IGNORE_CASE) }
 
+    /** High-precision technical failure signals in issue titles for zero-secret deterministic triage. */
+    private val titleBugSignals = listOf(
+        Regex("\\b[A-Z][A-Za-z0-9]*(Exception|Error)\\b"),
+        Regex("\\b(fails?|crash(es|ing)?|swallows?|ignores?|skips?|never closes|forgets?|leaks?|deadlock|race condition|regression|broken|misses)\\b", RegexOption.IGNORE_CASE),
+    )
+
+    private val titleDocsTestSignals = listOf(
+        Regex("\\b(documentation|javadoc|readme|missing tests?|test gap)\\b", RegexOption.IGNORE_CASE),
+    )
+
+    /**
+     * Conservative deterministic title heuristic used ONLY when an issue has no allowlisted label
+     * and no LLM [IssueClassification] was provided. Never overrides labels, skip rules, or injection flags.
+     */
+    fun inferHeuristicKind(title: String): WorkKind? = when {
+        titleBugSignals.any { it.containsMatchIn(title) } -> WorkKind.BUG
+        titleDocsTestSignals.any { it.containsMatchIn(title) } -> WorkKind.DOCS_TEST_GAP
+        else -> null
+    }
+
     fun rank(
         items: List<UpstreamItem>,
         now: Instant,
@@ -84,16 +104,27 @@ object UpstreamTriageRules {
         } else {
             null
         }
-        val kind = allowlistKind ?: appliedSemantic?.kind ?: WorkKind.OTHER
+        val heuristicKind = if (allowlistKind == null && appliedSemantic == null) {
+            inferHeuristicKind(item.title)
+        } else {
+            null
+        }
+        val kind = allowlistKind ?: appliedSemantic?.kind ?: heuristicKind ?: WorkKind.OTHER
         val ageDays = Duration.between(item.updatedAt, now).toDays().coerceAtLeast(0)
         val freshness = 1.0 / (1.0 + ageDays / 30.0)
         val injection = injectionSignals.any { it.containsMatchIn(item.title) || it.containsMatchIn(item.body) }
         val reasons = buildList {
-            if (appliedSemantic != null) {
-                val conf = String.format(java.util.Locale.US, "%.2f", appliedSemantic.confidence)
-                add("kind=$kind (semantic via ${appliedSemantic.provider}/${appliedSemantic.model}, conf=$conf: ${appliedSemantic.rationale})")
-            } else {
-                add("kind=$kind (labels in allowlist: ${kinds.ifEmpty { listOf("none") }})")
+            when {
+                appliedSemantic != null -> {
+                    val conf = String.format(java.util.Locale.US, "%.2f", appliedSemantic.confidence)
+                    add("kind=$kind (semantic via ${appliedSemantic.provider}/${appliedSemantic.model}, conf=$conf: ${appliedSemantic.rationale})")
+                }
+                heuristicKind != null -> {
+                    add("kind=$kind (deterministic title heuristic; no allowlisted label)")
+                }
+                else -> {
+                    add("kind=$kind (labels in allowlist: ${kinds.ifEmpty { listOf("none") }})")
+                }
             }
             add("updated $ageDays day(s) ago")
             if (injection) add("untrusted text contains agent-directed instructions; human review required")

@@ -108,3 +108,21 @@ data class RankedItem(
 
 /** Goal type `UpstreamTriaged`: ranked list (a local draft artifact; nothing is posted). */
 data class TriageRanking(val repo: RepoRef, val items: List<RankedItem>, val dryRun: Boolean)
+
+/**
+ * Read-only, test-first fix plan draft for a top eligible upstream issue (`FixBranchProposed` stage 1).
+ * Always targets [RepoRef.FORK]; never mutates upstream or creates branches by itself.
+ */
+data class FixPlan(
+    val issueNumber: Int,
+    val issueUrl: String,
+    val issueTitleExcerpt: String,
+    val targetRepo: RepoRef = RepoRef.FORK,
+    val proposedBranch: String,
+    val summary: String,
+    val suspectedScope: String,
+    val testFirstSteps: List<String>,
+    val riskNotes: List<String>,
+    val generatedBy: String,
+    val dryRun: Boolean = true,
+)

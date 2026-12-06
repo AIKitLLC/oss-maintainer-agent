@@ -15,7 +15,9 @@
  */
 package net.aikit.ossmaintainer.cli
 
+import net.aikit.ossmaintainer.domain.FixPlan
 import net.aikit.ossmaintainer.domain.ForkHealthSnapshot
+import net.aikit.ossmaintainer.domain.ForkPrSummary
 import net.aikit.ossmaintainer.domain.SyncLag
 import net.aikit.ossmaintainer.domain.TriageRanking
 import net.aikit.ossmaintainer.guard.Redactor
@@ -23,8 +25,8 @@ import tools.jackson.databind.json.JsonMapper
 import java.util.Locale
 
 /**
- * Formats [SyncLag], [ForkHealthSnapshot], and [TriageRanking] into redacted local draft
- * or status-issue artifacts. Untrusted titles/reasons pass through [Redactor] before emission.
+ * Formats [SyncLag], [ForkHealthSnapshot], [TriageRanking], and [FixPlan] into redacted
+ * local draft or status-issue artifacts. Untrusted titles/reasons pass through [Redactor].
  */
 object TriageReportFormatter {
 
@@ -34,6 +36,8 @@ object TriageReportFormatter {
         ranking: TriageRanking,
         syncLag: SyncLag? = null,
         forkHealth: ForkHealthSnapshot? = null,
+        coveredByForkPr: Map<Int, ForkPrSummary> = emptyMap(),
+        nextFixPlan: FixPlan? = null,
     ): String = buildString {
         val effectiveSync = syncLag ?: forkHealth?.syncLag
         appendLine("# OSS Maintainer Agent — Upstream Triage Draft")
@@ -86,23 +90,50 @@ object TriageReportFormatter {
         appendLine()
         if (ranking.items.isEmpty()) {
             appendLine("_No eligible open issues found._")
-            return@buildString
+        } else {
+            appendLine("| Rank | Issue | Kind | Score | Comments | Status / Flags | Title (redacted excerpt) | Reasons |")
+            appendLine("|---:|---|---|---:|---:|---|---|---|")
+            ranking.items.forEachIndexed { idx, ranked ->
+                val issueLink = "[#${ranked.item.number}](${ranked.item.url})"
+                val scoreFmt = String.format(Locale.US, "%.3f", ranked.score)
+                val covered = coveredByForkPr[ranked.item.number]
+                val flags = when {
+                    ranked.injectionSuspected -> "HUMAN REVIEW REQUIRED"
+                    covered != null -> {
+                        val st = if (covered.merged) "merged" else covered.state
+                        "fork PR [#${covered.number}](${covered.url}) (`$st`)"
+                    }
+                    else -> "ready"
+                }
+                val titleExcerpt = escapeCell(Redactor.excerpt(ranked.item.title, 100))
+                val reasons = escapeCell(ranked.reasons.joinToString("; ") { Redactor.excerpt(it, 120) })
+                appendLine("| ${idx + 1} | $issueLink | `${ranked.kind}` | $scoreFmt | ${ranked.item.commentCount} | $flags | $titleExcerpt | $reasons |")
+            }
         }
-        appendLine("| Rank | Issue | Kind | Score | Comments | Flags | Title (redacted excerpt) | Reasons |")
-        appendLine("|---:|---|---|---:|---:|---|---|---|")
-        ranking.items.forEachIndexed { idx, ranked ->
-            val issueLink = "[#${ranked.item.number}](${ranked.item.url})"
-            val scoreFmt = String.format(Locale.US, "%.3f", ranked.score)
-            val flags = if (ranked.injectionSuspected) "HUMAN REVIEW REQUIRED" else "ok"
-            val titleExcerpt = escapeCell(Redactor.excerpt(ranked.item.title, 100))
-            val reasons = escapeCell(ranked.reasons.joinToString("; ") { Redactor.excerpt(it, 120) })
-            appendLine("| ${idx + 1} | $issueLink | `${ranked.kind}` | $scoreFmt | ${ranked.item.commentCount} | $flags | $titleExcerpt | $reasons |")
+        if (nextFixPlan != null) {
+            appendLine()
+            appendLine("## Next Autonomous Fix Plan (`FixBranchProposed` — AI-assisted draft, `dryRun=${nextFixPlan.dryRun}`)")
+            appendLine()
+            appendLine("- **Issue**: [#${nextFixPlan.issueNumber}](${nextFixPlan.issueUrl}) — ${escapeCell(nextFixPlan.issueTitleExcerpt)}")
+            appendLine("- **Target fork**: `${nextFixPlan.targetRepo.fullName}` (proposed branch: `${nextFixPlan.proposedBranch}`)")
+            appendLine("- **Planned by**: `${nextFixPlan.generatedBy}`")
+            appendLine("- **Summary**: ${Redactor.redact(nextFixPlan.summary)}")
+            appendLine("- **Suspected scope**: ${Redactor.redact(nextFixPlan.suspectedScope)}")
+            appendLine("- **Test-first steps**:")
+            nextFixPlan.testFirstSteps.forEachIndexed { i, step ->
+                appendLine("  ${i + 1}. ${Redactor.redact(step)}")
+            }
+            appendLine("- **Risk checks**:")
+            nextFixPlan.riskNotes.forEach { risk ->
+                appendLine("  - ${Redactor.redact(risk)}")
+            }
         }
     }
 
     fun toCompactDigestComment(
         ranking: TriageRanking,
         forkHealth: ForkHealthSnapshot? = null,
+        nextFixPlan: FixPlan? = null,
     ): String = buildString {
         val sync = forkHealth?.syncLag
         appendLine("**AI-assisted run digest** (`dryRun=${ranking.dryRun}`)")
@@ -125,12 +156,17 @@ object TriageReportFormatter {
             "[#${it.item.number}](${it.item.url}) `${it.kind}` (${String.format(Locale.US, "%.2f", it.score)})"
         }
         appendLine("- **M-TRIAGED**: `${ranking.items.size}` issues — Top: ${top3.ifBlank { "none" }}")
+        if (nextFixPlan != null) {
+            appendLine("- **Next FixPlan**: [#${nextFixPlan.issueNumber}](${nextFixPlan.issueUrl}) -> `${nextFixPlan.proposedBranch}` (`${nextFixPlan.generatedBy}`)")
+        }
     }
 
     fun toJson(
         ranking: TriageRanking,
         syncLag: SyncLag? = null,
         forkHealth: ForkHealthSnapshot? = null,
+        coveredByForkPr: Map<Int, ForkPrSummary> = emptyMap(),
+        nextFixPlan: FixPlan? = null,
     ): String {
         val effectiveSync = syncLag ?: forkHealth?.syncLag
         val payload = linkedMapOf<String, Any?>(
@@ -174,6 +210,7 @@ object TriageReportFormatter {
             },
             "triagedCount" to ranking.items.size,
             "items" to ranking.items.mapIndexed { idx, ranked ->
+                val covered = coveredByForkPr[ranked.item.number]
                 linkedMapOf(
                     "rank" to idx + 1,
                     "number" to ranked.item.number,
@@ -182,8 +219,23 @@ object TriageReportFormatter {
                     "score" to ranked.score,
                     "commentCount" to ranked.item.commentCount,
                     "injectionSuspected" to ranked.injectionSuspected,
+                    "coveredByForkPr" to covered?.number,
                     "titleExcerpt" to Redactor.excerpt(ranked.item.title, 120),
                     "reasons" to ranked.reasons.map { Redactor.excerpt(it, 160) },
+                )
+            },
+            "nextFixPlan" to nextFixPlan?.let { plan ->
+                linkedMapOf(
+                    "issueNumber" to plan.issueNumber,
+                    "issueUrl" to plan.issueUrl,
+                    "targetRepo" to plan.targetRepo.fullName,
+                    "proposedBranch" to plan.proposedBranch,
+                    "summary" to Redactor.redact(plan.summary),
+                    "suspectedScope" to Redactor.redact(plan.suspectedScope),
+                    "testFirstSteps" to plan.testFirstSteps.map { Redactor.redact(it) },
+                    "riskNotes" to plan.riskNotes.map { Redactor.redact(it) },
+                    "generatedBy" to plan.generatedBy,
+                    "dryRun" to plan.dryRun,
                 )
             },
         )

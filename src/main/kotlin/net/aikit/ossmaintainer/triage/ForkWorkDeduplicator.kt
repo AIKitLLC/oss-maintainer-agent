@@ -1,0 +1,66 @@
+/*
+ * Copyright 2026 AI Kit LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package net.aikit.ossmaintainer.triage
+
+import net.aikit.ossmaintainer.domain.ForkPrSummary
+import net.aikit.ossmaintainer.domain.RankedItem
+
+/**
+ * Matches ranked upstream issues against existing open or merged fork PRs so operators
+ * and autonomous planners do not duplicate work already in progress or landed on the fork.
+ */
+object ForkWorkDeduplicator {
+
+    /** Matches distinctive CamelCase symbols (e.g. `ThinkingBlockOrderingInterceptor`, `ParallelToolLoop`). */
+    private val CAMEL_SYMBOL = Regex("\\b[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+\\b")
+
+    fun matchForkPrs(
+        ranked: List<RankedItem>,
+        forkPrs: List<ForkPrSummary>,
+    ): Map<Int, ForkPrSummary> {
+        val activeOrMerged = forkPrs.filter { it.state.equals("open", ignoreCase = true) || it.merged }
+        if (activeOrMerged.isEmpty()) return emptyMap()
+
+        val matches = LinkedHashMap<Int, ForkPrSummary>()
+        for (item in ranked) {
+            val match = findMatch(item, activeOrMerged)
+            if (match != null) {
+                matches[item.item.number] = match
+            }
+        }
+        return matches
+    }
+
+    private fun findMatch(ranked: RankedItem, prs: List<ForkPrSummary>): ForkPrSummary? {
+        val number = ranked.item.number
+        val numberRegex = Regex("(?:#|\\bissue[-_ ]?|\\bfix[-_ ]?)$number\\b", RegexOption.IGNORE_CASE)
+        val byNumber = prs.firstOrNull { pr ->
+            numberRegex.containsMatchIn(pr.title) || numberRegex.containsMatchIn(pr.headBranch)
+        }
+        if (byNumber != null) return byNumber
+
+        val symbols = CAMEL_SYMBOL.findAll(ranked.item.title)
+            .map { it.value }
+            .filter { it.length >= 12 }
+            .toList()
+        if (symbols.isEmpty()) return null
+
+        return prs.firstOrNull { pr ->
+            val haystack = "${pr.title} ${pr.headBranch}"
+            symbols.any { symbol -> haystack.contains(symbol, ignoreCase = true) }
+        }
+    }
+}

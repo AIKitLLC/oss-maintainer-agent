@@ -28,6 +28,8 @@ import net.aikit.ossmaintainer.guard.KillSwitch
 import net.aikit.ossmaintainer.guard.OutboundGate
 import net.aikit.ossmaintainer.guard.WriteGuard
 import net.aikit.ossmaintainer.llm.FreeLlmProviders
+import net.aikit.ossmaintainer.triage.FixPlanner
+import net.aikit.ossmaintainer.triage.ForkWorkDeduplicator
 import net.aikit.ossmaintainer.triage.SemanticTriageClassifier
 import net.aikit.ossmaintainer.triage.TriageClassificationCache
 import net.aikit.ossmaintainer.triage.UpstreamTriageAgent
@@ -165,12 +167,13 @@ object OssMaintainerCli {
         val killSwitch = KillSwitch(settings)
         val gate = OutboundGate.from(settings, killSwitch, clock)
         val dailyBudget = DailyBudgetGuard(options.maxLlmCallsPerDay, clock)
-        val classifier = if (options.llmMode == LlmMode.AUTO) {
-            FreeLlmProviders.fromEnv(gate = gate, dailyBudget = dailyBudget)?.let { llm ->
-                SemanticTriageClassifier(llm = llm, cache = TriageClassificationCache(options.cachePath))
-            }
+        val freeLlm = if (options.llmMode == LlmMode.AUTO) {
+            FreeLlmProviders.fromEnv(gate = gate, dailyBudget = dailyBudget)
         } else {
             null
+        }
+        val classifier = freeLlm?.let { llm ->
+            SemanticTriageClassifier(llm = llm, cache = TriageClassificationCache(options.cachePath))
         }
         val guardedGitHub = GuardedGitHubReadPort(GitHubRestReadPort(clock = clock), gate)
         val agent = UpstreamTriageAgent(
@@ -196,11 +199,16 @@ object OssMaintainerCli {
         }
         val backlog = agent.readBacklog(UpstreamTriageRequest(RepoRef.UPSTREAM, options.limit))
         val ranking = agent.rank(backlog)
+        val coveredByForkPr = ForkWorkDeduplicator.matchForkPrs(ranking.items, forkHealth?.pullRequests.orEmpty())
+        val fixPlanner = FixPlanner(llm = freeLlm)
+        val nextFixPlan = fixPlanner.selectNextCandidate(ranking, coveredByForkPr)?.let { candidate ->
+            fixPlanner.planFix(candidate, dryRun = true)
+        }
 
-        val markdown = TriageReportFormatter.toMarkdown(ranking, syncLag, forkHealth)
+        val markdown = TriageReportFormatter.toMarkdown(ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan)
         val rendered = when (options.format) {
             OutputFormat.MARKDOWN -> markdown
-            OutputFormat.JSON -> TriageReportFormatter.toJson(ranking, syncLag, forkHealth)
+            OutputFormat.JSON -> TriageReportFormatter.toJson(ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan)
         }
 
         if (options.outputPath != null) {
@@ -222,7 +230,7 @@ object OssMaintainerCli {
                 println("Updated status dashboard ${RepoRef.AGENT_REPO.fullName}#$issueNumber")
             }
             if (options.postStatusComment) {
-                val digest = TriageReportFormatter.toCompactDigestComment(ranking, forkHealth)
+                val digest = TriageReportFormatter.toCompactDigestComment(ranking, forkHealth, nextFixPlan)
                 publisher.postStatusComment(RepoRef.AGENT_REPO, issueNumber, digest)
                 println("Posted run digest comment on ${RepoRef.AGENT_REPO.fullName}#$issueNumber")
             }
