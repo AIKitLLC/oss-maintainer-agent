@@ -9,7 +9,7 @@ on:
       limit:
         description: "Number of upstream issues to fetch (1..100)"
         required: false
-        default: "25"
+        default: "100"
       post_comment:
         description: "Also post a compact run digest comment on issue #13"
         type: boolean
@@ -71,10 +71,13 @@ jobs:
           OSM_PUBLISH_STATUS: "true"
           OSM_POST_STATUS_COMMENT: ${{ inputs.post_comment == true && 'true' || 'false' }}
           OSM_STATUS_ISSUE_NUMBER: "13"
-          OSM_TRIAGE_LIMIT: ${{ inputs.limit || '25' }}
+          OSM_TRIAGE_LIMIT: ${{ inputs.limit || '100' }}
+          OSM_FORK_PR_LIMIT: "100"
           OSM_OUTPUT_PATH: target/dashboard.md
+          OSM_JSON_OUTPUT_PATH: target/triage-report.json
           OSM_MAX_REQUESTS_PER_MINUTE: "20"
-          OSM_MAX_LLM_CALLS_PER_DAY: "40"
+          OSM_RATE_LIMIT_MAX_WAIT_SECONDS: "60"
+          OSM_MAX_LLM_CALLS_PER_DAY: "100"
           OSM_LLM_MODE: "auto"
           OSM_LLM_PROVIDERS: "gemini,openrouter,nvidia,groq"
           OSM_GEMINI_MODEL: "gemini-3.5-flash-lite"
@@ -85,3 +88,11 @@ jobs:
         run: |
           java -cp "target/classes:$(cat target/cp.txt)" net.aikit.ossmaintainer.cli.OssMaintainerCli
           cat target/dashboard.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload structured JSON triage report artifact
+        if: steps.kill.outputs.engaged != 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: oss-maintainer-triage-json
+          path: target/triage-report.json
+          if-no-files-found: ignore
+          retention-days: 30

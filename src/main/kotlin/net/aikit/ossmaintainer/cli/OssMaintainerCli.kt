@@ -37,6 +37,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Clock
+import java.time.Duration
 
 enum class OutputFormat { MARKDOWN, JSON }
 
@@ -46,13 +47,16 @@ data class CliOptions(
     val upstream: RepoRef = RepoRef.UPSTREAM,
     val fork: RepoRef = RepoRef.FORK,
     val limit: Int = 25,
+    val forkPrLimit: Int = 25,
     val format: OutputFormat = OutputFormat.MARKDOWN,
     val outputPath: Path? = null,
+    val jsonOutputPath: Path? = null,
     val skipSync: Boolean = false,
     val llmMode: LlmMode = LlmMode.AUTO,
     val cachePath: Path? = null,
     val maxLlmCallsPerDay: Int = DailyBudgetGuard.DEFAULT_MAX_LLM_CALLS_PER_DAY,
     val maxRequestsPerMinute: Int = 20,
+    val rateLimitMaxWaitSeconds: Long = 0,
     val publishStatus: Boolean = false,
     val statusIssueNumber: Int? = null,
     val postStatusComment: Boolean = false,
@@ -61,11 +65,17 @@ data class CliOptions(
         require(limit in 1..GitHubRestReadPort.MAX_PAGE_SIZE) {
             "limit must be 1..${GitHubRestReadPort.MAX_PAGE_SIZE}"
         }
+        require(forkPrLimit in 1..GitHubRestReadPort.MAX_PAGE_SIZE) {
+            "forkPrLimit must be 1..${GitHubRestReadPort.MAX_PAGE_SIZE}"
+        }
         require(maxLlmCallsPerDay in 1..DailyBudgetGuard.HARD_MAX_LLM_CALLS_PER_DAY) {
             "maxLlmCallsPerDay must be 1..${DailyBudgetGuard.HARD_MAX_LLM_CALLS_PER_DAY}"
         }
         require(maxRequestsPerMinute in 1..OssMaintainerSettings.HARD_MAX_REQUESTS_PER_MINUTE) {
             "maxRequestsPerMinute must be 1..${OssMaintainerSettings.HARD_MAX_REQUESTS_PER_MINUTE}"
+        }
+        require(rateLimitMaxWaitSeconds in 0..OssMaintainerSettings.HARD_MAX_RATE_WAIT.seconds) {
+            "rateLimitMaxWaitSeconds must be 0..${OssMaintainerSettings.HARD_MAX_RATE_WAIT.seconds}"
         }
         if (statusIssueNumber != null) {
             require(statusIssueNumber > 0) { "statusIssueNumber must be positive" }
@@ -92,14 +102,17 @@ data class CliOptions(
             var upstream = nonBlank(env, "OSM_UPSTREAM_REPO")?.let { RepoRef.parse(it) } ?: RepoRef.UPSTREAM
             var fork = nonBlank(env, "OSM_FORK_REPO")?.let { RepoRef.parse(it) } ?: RepoRef.FORK
             var limit = nonBlank(env, "OSM_TRIAGE_LIMIT")?.toInt() ?: 25
+            var forkPrLimit = nonBlank(env, "OSM_FORK_PR_LIMIT")?.toInt() ?: 25
             var format = nonBlank(env, "OSM_OUTPUT_FORMAT")?.let { parseFormat(it) } ?: OutputFormat.MARKDOWN
             var outputPath = nonBlank(env, "OSM_OUTPUT_PATH")?.let { Path.of(it) }
+            var jsonOutputPath = nonBlank(env, "OSM_JSON_OUTPUT_PATH")?.let { Path.of(it) }
             var skipSync = isTruthy(nonBlank(env, "OSM_SKIP_SYNC"))
             var llmMode = nonBlank(env, "OSM_LLM_MODE")?.let { parseLlmMode(it) } ?: LlmMode.AUTO
             var cachePath = nonBlank(env, "OSM_CACHE_PATH")?.let { Path.of(it) }
             var maxLlmCallsPerDay = nonBlank(env, "OSM_MAX_LLM_CALLS_PER_DAY")?.toInt()
                 ?: DailyBudgetGuard.DEFAULT_MAX_LLM_CALLS_PER_DAY
             var maxRequestsPerMinute = nonBlank(env, "OSM_MAX_REQUESTS_PER_MINUTE")?.toInt() ?: 20
+            var rateLimitMaxWaitSeconds = nonBlank(env, "OSM_RATE_LIMIT_MAX_WAIT_SECONDS")?.toLong() ?: 0L
             var publishStatus = isTruthy(nonBlank(env, "OSM_PUBLISH_STATUS"))
             var statusIssueNumber = nonBlank(env, "OSM_STATUS_ISSUE_NUMBER")?.toInt()
             var postStatusComment = isTruthy(nonBlank(env, "OSM_POST_STATUS_COMMENT"))
@@ -109,12 +122,15 @@ data class CliOptions(
                     arg.startsWith("--upstream=") -> upstream = RepoRef.parse(arg.removePrefix("--upstream="))
                     arg.startsWith("--fork=") -> fork = RepoRef.parse(arg.removePrefix("--fork="))
                     arg.startsWith("--limit=") -> limit = arg.removePrefix("--limit=").toInt()
+                    arg.startsWith("--fork-pr-limit=") -> forkPrLimit = arg.removePrefix("--fork-pr-limit=").toInt()
                     arg.startsWith("--format=") -> format = parseFormat(arg.removePrefix("--format="))
                     arg.startsWith("--output=") -> outputPath = Path.of(arg.removePrefix("--output="))
+                    arg.startsWith("--json-output=") -> jsonOutputPath = Path.of(arg.removePrefix("--json-output="))
                     arg.startsWith("--llm=") -> llmMode = parseLlmMode(arg.removePrefix("--llm="))
                     arg.startsWith("--cache=") -> cachePath = Path.of(arg.removePrefix("--cache="))
                     arg.startsWith("--max-llm-calls=") -> maxLlmCallsPerDay = arg.removePrefix("--max-llm-calls=").toInt()
                     arg.startsWith("--max-rpm=") -> maxRequestsPerMinute = arg.removePrefix("--max-rpm=").toInt()
+                    arg.startsWith("--rate-wait-seconds=") -> rateLimitMaxWaitSeconds = arg.removePrefix("--rate-wait-seconds=").toLong()
                     arg.startsWith("--status-issue=") -> statusIssueNumber = arg.removePrefix("--status-issue=").toInt()
                     arg == "--publish-status" -> publishStatus = true
                     arg == "--post-status-comment" -> postStatusComment = true
@@ -126,13 +142,16 @@ data class CliOptions(
                 upstream = upstream,
                 fork = fork,
                 limit = limit,
+                forkPrLimit = forkPrLimit,
                 format = format,
                 outputPath = outputPath,
+                jsonOutputPath = jsonOutputPath,
                 skipSync = skipSync,
                 llmMode = llmMode,
                 cachePath = cachePath,
                 maxLlmCallsPerDay = maxLlmCallsPerDay,
                 maxRequestsPerMinute = maxRequestsPerMinute,
+                rateLimitMaxWaitSeconds = rateLimitMaxWaitSeconds,
                 publishStatus = publishStatus,
                 statusIssueNumber = statusIssueNumber,
                 postStatusComment = postStatusComment,
@@ -170,6 +189,7 @@ object OssMaintainerCli {
         val settings = OssMaintainerSettings(
             dryRun = !publishEnabled,
             maxRequestsPerMinute = options.maxRequestsPerMinute,
+            rateLimitMaxWait = Duration.ofSeconds(options.rateLimitMaxWaitSeconds),
         )
         val clock = Clock.systemUTC()
         val killSwitch = KillSwitch(settings)
@@ -201,7 +221,7 @@ object OssMaintainerCli {
                 fork = options.fork,
                 syncLag = syncLag,
                 recentCiRuns = guardedGitHub.recentWorkflowRuns(options.fork, limit = 5),
-                pullRequests = guardedGitHub.pullRequests(options.fork, limit = 10),
+                pullRequests = guardedGitHub.pullRequests(options.fork, limit = options.forkPrLimit),
                 checkedAt = clock.instant(),
             )
         }
@@ -214,9 +234,10 @@ object OssMaintainerCli {
         }
 
         val markdown = TriageReportFormatter.toMarkdown(ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan)
+        val jsonReport = TriageReportFormatter.toJson(ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan)
         val rendered = when (options.format) {
             OutputFormat.MARKDOWN -> markdown
-            OutputFormat.JSON -> TriageReportFormatter.toJson(ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan)
+            OutputFormat.JSON -> jsonReport
         }
 
         if (options.outputPath != null) {
@@ -225,6 +246,11 @@ object OssMaintainerCli {
             println("Wrote triage draft to ${options.outputPath.toAbsolutePath()}")
         } else {
             println(rendered)
+        }
+        if (options.jsonOutputPath != null) {
+            options.jsonOutputPath.parent?.let { Files.createDirectories(it) }
+            Files.writeString(options.jsonOutputPath, jsonReport, StandardCharsets.UTF_8)
+            println("Wrote structured JSON triage report to ${options.jsonOutputPath.toAbsolutePath()}")
         }
 
         if (publishEnabled) {

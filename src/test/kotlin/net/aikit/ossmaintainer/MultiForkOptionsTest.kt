@@ -87,4 +87,28 @@ class MultiForkOptionsTest {
         assertTrue(plan.summary.contains("tuannx/adk-java"))
         assertTrue(plan.riskNotes.any { it.contains("tuannx/adk-java") })
     }
+
+    @Test
+    fun `CliOptions resolves paced 100-item batch options and enforces hard bounds`() {
+        val envMap = mapOf(
+            "OSM_TRIAGE_LIMIT" to "100",
+            "OSM_FORK_PR_LIMIT" to "100",
+            "OSM_MAX_LLM_CALLS_PER_DAY" to "100",
+            "OSM_RATE_LIMIT_MAX_WAIT_SECONDS" to "60",
+            "OSM_JSON_OUTPUT_PATH" to "target/triage-report.json",
+        )
+        val resolved = CliOptions.resolve(emptyArray(), env = envMap::get)
+        assertEquals(100, resolved.limit)
+        assertEquals(100, resolved.forkPrLimit)
+        assertEquals(100, resolved.maxLlmCallsPerDay)
+        assertEquals(60L, resolved.rateLimitMaxWaitSeconds)
+        assertEquals("triage-report.json", resolved.jsonOutputPath?.fileName?.toString())
+
+        assertThrows(IllegalArgumentException::class.java) {
+            CliOptions.resolve(arrayOf("--rate-wait-seconds=61"), env = { null })
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            CliOptions.resolve(arrayOf("--fork-pr-limit=101"), env = { null })
+        }
+    }
 }
