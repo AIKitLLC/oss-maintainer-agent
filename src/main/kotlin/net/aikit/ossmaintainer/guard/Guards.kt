@@ -38,6 +38,9 @@ enum class WriteOp {
 
     /** Post a concise run-digest comment on the status dashboard issue on [RepoRef.AGENT_REPO] only. */
     POST_AGENT_STATUS_COMMENT,
+
+    /** Persist redacted triage cache and run history on the dedicated `triage-state` branch of [RepoRef.AGENT_REPO] only. */
+    UPDATE_AGENT_STATE_BRANCH,
 }
 
 class WriteBlocked(message: String) : RuntimeException(message)
@@ -49,7 +52,10 @@ class WriteGuard(private val settings: OssMaintainerSettings, private val killSw
         if (settings.dryRun) throw WriteBlocked("dry-run: $op on $target not executed")
         val allowedTarget = when (op) {
             WriteOp.CREATE_FORK_BRANCH, WriteOp.OPEN_FORK_PR -> RepoRef.FORK
-            WriteOp.UPDATE_AGENT_STATUS_ISSUE, WriteOp.POST_AGENT_STATUS_COMMENT -> RepoRef.AGENT_REPO
+            WriteOp.UPDATE_AGENT_STATUS_ISSUE,
+            WriteOp.POST_AGENT_STATUS_COMMENT,
+            WriteOp.UPDATE_AGENT_STATE_BRANCH,
+            -> RepoRef.AGENT_REPO
         }
         if (target != allowedTarget) {
             throw WriteBlocked("$op is only allowed on $allowedTarget, not $target")
