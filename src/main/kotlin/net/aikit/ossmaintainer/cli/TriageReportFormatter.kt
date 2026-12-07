@@ -18,6 +18,7 @@ package net.aikit.ossmaintainer.cli
 import net.aikit.ossmaintainer.domain.FixPlan
 import net.aikit.ossmaintainer.domain.ForkHealthSnapshot
 import net.aikit.ossmaintainer.domain.ForkPrSummary
+import net.aikit.ossmaintainer.domain.RunTelemetry
 import net.aikit.ossmaintainer.domain.SyncLag
 import net.aikit.ossmaintainer.domain.TriageRanking
 import net.aikit.ossmaintainer.guard.Redactor
@@ -38,6 +39,7 @@ object TriageReportFormatter {
         forkHealth: ForkHealthSnapshot? = null,
         coveredByForkPr: Map<Int, ForkPrSummary> = emptyMap(),
         nextFixPlan: FixPlan? = null,
+        telemetry: RunTelemetry? = null,
     ): String = buildString {
         val effectiveSync = syncLag ?: forkHealth?.syncLag
         appendLine("# OSS Maintainer Agent — Upstream Triage Draft")
@@ -128,12 +130,28 @@ object TriageReportFormatter {
                 appendLine("  - ${Redactor.redact(risk)}")
             }
         }
+        if (telemetry != null) {
+            appendLine()
+            appendLine("## Runtime & Cache Efficiency (`M-OPS-EFFICIENCY`)")
+            appendLine()
+            val durationSec = String.format(Locale.US, "%.2fs", telemetry.durationMs / 1000.0)
+            val hitPct = String.format(Locale.US, "%.1f%%", telemetry.cacheHitRate * 100.0)
+            appendLine("- **Completed (UTC)**: `${telemetry.completedAt}`")
+            appendLine("- **Run duration**: `$durationSec` (`${telemetry.durationMs} ms`)")
+            appendLine("- **Classification cache**: `${telemetry.cacheHits}` hits / `${telemetry.cacheLookups}` lookups (`$hitPct` hit rate; `${telemetry.cacheEntries}` cached entries)")
+            appendLine("- **LLM calls used**: `${telemetry.llmCallsUsed}` / `${telemetry.maxLlmCallsPerDay}` daily cap")
+            appendLine("- **Auth mode**: `${Redactor.excerpt(telemetry.authMode, 40)}`")
+            if (!telemetry.stateBranch.isNullOrBlank()) {
+                appendLine("- **State branch**: `${Redactor.excerpt(telemetry.stateBranch, 40)}`")
+            }
+        }
     }
 
     fun toCompactDigestComment(
         ranking: TriageRanking,
         forkHealth: ForkHealthSnapshot? = null,
         nextFixPlan: FixPlan? = null,
+        telemetry: RunTelemetry? = null,
     ): String = buildString {
         val sync = forkHealth?.syncLag
         appendLine("**AI-assisted run digest** (`dryRun=${ranking.dryRun}`)")
@@ -159,6 +177,11 @@ object TriageReportFormatter {
         if (nextFixPlan != null) {
             appendLine("- **Next FixPlan**: [#${nextFixPlan.issueNumber}](${nextFixPlan.issueUrl}) -> `${nextFixPlan.proposedBranch}` (`${nextFixPlan.generatedBy}`)")
         }
+        if (telemetry != null) {
+            val durationSec = String.format(Locale.US, "%.2fs", telemetry.durationMs / 1000.0)
+            val hitPct = String.format(Locale.US, "%.1f%%", telemetry.cacheHitRate * 100.0)
+            appendLine("- **M-OPS-EFFICIENCY**: `$durationSec`, cache `${telemetry.cacheHits}/${telemetry.cacheLookups}` (`$hitPct`), LLM `${telemetry.llmCallsUsed}/${telemetry.maxLlmCallsPerDay}`, auth `${Redactor.excerpt(telemetry.authMode, 40)}`")
+        }
     }
 
     fun toJson(
@@ -167,6 +190,7 @@ object TriageReportFormatter {
         forkHealth: ForkHealthSnapshot? = null,
         coveredByForkPr: Map<Int, ForkPrSummary> = emptyMap(),
         nextFixPlan: FixPlan? = null,
+        telemetry: RunTelemetry? = null,
     ): String {
         val effectiveSync = syncLag ?: forkHealth?.syncLag
         val payload = linkedMapOf<String, Any?>(
@@ -238,8 +262,65 @@ object TriageReportFormatter {
                     "dryRun" to plan.dryRun,
                 )
             },
+            "telemetry" to telemetry?.let { t ->
+                linkedMapOf(
+                    "completedAt" to t.completedAt.toString(),
+                    "durationMs" to t.durationMs,
+                    "cacheHits" to t.cacheHits,
+                    "cacheMisses" to t.cacheMisses,
+                    "cacheHitRate" to t.cacheHitRate,
+                    "cacheEntries" to t.cacheEntries,
+                    "llmCallsUsed" to t.llmCallsUsed,
+                    "maxLlmCallsPerDay" to t.maxLlmCallsPerDay,
+                    "authMode" to Redactor.excerpt(t.authMode, 40),
+                    "stateBranch" to t.stateBranch?.let { Redactor.excerpt(it, 40) },
+                )
+            },
         )
         return mapper.writerWithDefaultPrettyPrinter().writeValueAsString(payload)
+    }
+
+    /** Formats a compact single-line JSON record for `triage-state/history/runs.jsonl`. */
+    fun toHistoryJsonLine(
+        ranking: TriageRanking,
+        syncLag: SyncLag? = null,
+        forkHealth: ForkHealthSnapshot? = null,
+        nextFixPlan: FixPlan? = null,
+        telemetry: RunTelemetry,
+    ): String {
+        val effectiveSync = syncLag ?: forkHealth?.syncLag
+        val latestCi = forkHealth?.recentCiRuns?.firstOrNull()
+        val openPrCount = forkHealth?.pullRequests?.count { it.state.equals("open", ignoreCase = true) } ?: 0
+        val mergedPrCount = forkHealth?.pullRequests?.count { it.merged } ?: 0
+        val record = linkedMapOf<String, Any?>(
+            "completedAt" to telemetry.completedAt.toString(),
+            "repo" to ranking.repo.fullName,
+            "dryRun" to ranking.dryRun,
+            "durationMs" to telemetry.durationMs,
+            "cacheHits" to telemetry.cacheHits,
+            "cacheMisses" to telemetry.cacheMisses,
+            "cacheHitRate" to telemetry.cacheHitRate,
+            "cacheEntries" to telemetry.cacheEntries,
+            "llmCallsUsed" to telemetry.llmCallsUsed,
+            "authMode" to Redactor.excerpt(telemetry.authMode, 40),
+            "syncAhead" to effectiveSync?.ahead,
+            "syncBehind" to effectiveSync?.behind,
+            "latestCiWorkflow" to latestCi?.let { Redactor.excerpt(it.workflowName, 60) },
+            "latestCiConclusion" to (latestCi?.conclusion ?: latestCi?.status),
+            "openForkPrs" to openPrCount,
+            "mergedForkPrs" to mergedPrCount,
+            "triagedCount" to ranking.items.size,
+            "topIssues" to ranking.items.take(3).map {
+                linkedMapOf(
+                    "number" to it.item.number,
+                    "kind" to it.kind.name,
+                    "score" to it.score,
+                )
+            },
+            "nextFixIssue" to nextFixPlan?.issueNumber,
+            "nextFixGenerator" to nextFixPlan?.generatedBy?.let { Redactor.excerpt(it, 60) },
+        )
+        return mapper.writeValueAsString(record)
     }
 
     private fun escapeCell(text: String): String =

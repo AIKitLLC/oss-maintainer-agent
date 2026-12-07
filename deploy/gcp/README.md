@@ -27,6 +27,9 @@ To guarantee **$0 LLM spend**, keep **two cleanly separated concerns**:
      - `Actions`: **Read-only**
    - **Install on**: **Only select repositories** → `AIKitLLC/oss-maintainer-agent` and `AIKitLLC/embabel-agent` ONLY.
    - Generate a Private Key (`.pem`) and store in Secret Manager as `osm-github-app-id`, `osm-github-app-installation-id`, and `osm-github-app-private-key`.
+5. **Optional `$0` GitHub-native cache & triage history (`triage-state` orphan branch):**
+   - Enable `OSM_PERSIST_STATE=true` and `OSM_STATE_BRANCH=triage-state` on the Cloud Run Job.
+   - The agent persists redacted `cache/classifications.json`, `history/latest.json`, and bounded `history/runs.jsonl` on the dedicated orphan branch `triage-state` (`AIKitLLC/oss-maintainer-agent` only; `main` is never touched), cutting warm-run Cloud Run duration and LLM calls by ~90%+.
 
 ## Step-by-Step Deployment
 

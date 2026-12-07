@@ -147,3 +147,20 @@ data class FixPlan(
     val generatedBy: String,
     val dryRun: Boolean = true,
 )
+
+/** Operational telemetry for a single triage run (`M-OPS-EFFICIENCY`). */
+data class RunTelemetry(
+    val completedAt: Instant,
+    val durationMs: Long,
+    val cacheHits: Int,
+    val cacheMisses: Int,
+    val cacheEntries: Int,
+    val llmCallsUsed: Int,
+    val maxLlmCallsPerDay: Int,
+    val authMode: String,
+    val stateBranch: String? = null,
+) {
+    val cacheLookups: Int get() = cacheHits + cacheMisses
+    val cacheHitRate: Double
+        get() = if (cacheLookups == 0) 0.0 else cacheHits.toDouble() / cacheLookups
+}

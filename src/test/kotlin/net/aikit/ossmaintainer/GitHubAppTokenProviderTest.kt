@@ -197,6 +197,16 @@ class GitHubAppTokenProviderTest {
         assertEquals("read", readReqJson.path("permissions").path("contents").asString())
         assertTrue(readReqJson.path("repositories").isMissingNode)
         assertEquals("Bearer ghs_ephemeralToken000000000000000003", lastIssueAuthHeader.get())
+
+        // State branch token is strictly downscoped to contents:write + metadata:read on AGENT_REPO only
+        val stateToken = provider.tokenForStateBranch(RepoRef.AGENT_REPO)
+        assertEquals("ghs_ephemeralToken000000000000000004", stateToken)
+        assertEquals(4, exchangeCalls.get())
+        val stateReqJson = mapper.readTree(lastRequestBody.get())
+        assertEquals("oss-maintainer-agent", stateReqJson.path("repositories").get(0).asString())
+        assertEquals("write", stateReqJson.path("permissions").path("contents").asString())
+        assertEquals("read", stateReqJson.path("permissions").path("metadata").asString())
+        assertTrue(stateReqJson.path("permissions").path("issues").isMissingNode)
     }
 
     @Test

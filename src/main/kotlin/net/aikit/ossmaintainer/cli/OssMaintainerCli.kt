@@ -18,15 +18,19 @@ package net.aikit.ossmaintainer.cli
 import net.aikit.ossmaintainer.config.OssMaintainerSettings
 import net.aikit.ossmaintainer.domain.ForkHealthSnapshot
 import net.aikit.ossmaintainer.domain.RepoRef
+import net.aikit.ossmaintainer.domain.RunTelemetry
 import net.aikit.ossmaintainer.domain.SyncCheckRequest
 import net.aikit.ossmaintainer.domain.UpstreamTriageRequest
 import net.aikit.ossmaintainer.github.GitHubAppTokenProvider
 import net.aikit.ossmaintainer.github.GitHubRestReadPort
+import net.aikit.ossmaintainer.github.GitHubStateBranchStore
 import net.aikit.ossmaintainer.github.GitHubStatusIssuePublisher
 import net.aikit.ossmaintainer.github.GuardedGitHubReadPort
 import net.aikit.ossmaintainer.guard.DailyBudgetGuard
 import net.aikit.ossmaintainer.guard.KillSwitch
+import net.aikit.ossmaintainer.guard.KillSwitchEngaged
 import net.aikit.ossmaintainer.guard.OutboundGate
+import net.aikit.ossmaintainer.guard.Redactor
 import net.aikit.ossmaintainer.guard.WriteGuard
 import net.aikit.ossmaintainer.llm.FreeLlmProviders
 import net.aikit.ossmaintainer.triage.FixPlanner
@@ -61,7 +65,12 @@ data class CliOptions(
     val publishStatus: Boolean = false,
     val statusIssueNumber: Int? = null,
     val postStatusComment: Boolean = false,
+    val persistState: Boolean = false,
+    val stateBranch: String? = null,
 ) {
+    val effectiveStateBranch: String?
+        get() = if (persistState) (stateBranch ?: GitHubStateBranchStore.DEFAULT_STATE_BRANCH) else stateBranch
+
     init {
         require(limit in 1..GitHubRestReadPort.MAX_PAGE_SIZE) {
             "limit must be 1..${GitHubRestReadPort.MAX_PAGE_SIZE}"
@@ -84,6 +93,11 @@ data class CliOptions(
         if (publishStatus || postStatusComment) {
             require(statusIssueNumber != null) {
                 "statusIssueNumber (OSM_STATUS_ISSUE_NUMBER / --status-issue=N) is required when publishing status"
+            }
+        }
+        if (stateBranch != null) {
+            require(stateBranch == GitHubStateBranchStore.DEFAULT_STATE_BRANCH) {
+                "stateBranch must equal '${GitHubStateBranchStore.DEFAULT_STATE_BRANCH}' (got '$stateBranch')"
             }
         }
     }
@@ -117,6 +131,8 @@ data class CliOptions(
             var publishStatus = isTruthy(nonBlank(env, "OSM_PUBLISH_STATUS"))
             var statusIssueNumber = nonBlank(env, "OSM_STATUS_ISSUE_NUMBER")?.toInt()
             var postStatusComment = isTruthy(nonBlank(env, "OSM_POST_STATUS_COMMENT"))
+            var persistState = isTruthy(nonBlank(env, "OSM_PERSIST_STATE"))
+            var stateBranch = nonBlank(env, "OSM_STATE_BRANCH")
 
             for (arg in args) {
                 when {
@@ -133,8 +149,10 @@ data class CliOptions(
                     arg.startsWith("--max-rpm=") -> maxRequestsPerMinute = arg.removePrefix("--max-rpm=").toInt()
                     arg.startsWith("--rate-wait-seconds=") -> rateLimitMaxWaitSeconds = arg.removePrefix("--rate-wait-seconds=").toLong()
                     arg.startsWith("--status-issue=") -> statusIssueNumber = arg.removePrefix("--status-issue=").toInt()
+                    arg.startsWith("--state-branch=") -> stateBranch = arg.removePrefix("--state-branch=")
                     arg == "--publish-status" -> publishStatus = true
                     arg == "--post-status-comment" -> postStatusComment = true
+                    arg == "--persist-state" -> persistState = true
                     arg == "--skip-sync" -> skipSync = true
                     else -> throw IllegalArgumentException("Unknown argument: $arg")
                 }
@@ -156,6 +174,8 @@ data class CliOptions(
                 publishStatus = publishStatus,
                 statusIssueNumber = statusIssueNumber,
                 postStatusComment = postStatusComment,
+                persistState = persistState,
+                stateBranch = stateBranch,
             )
         }
 
@@ -187,13 +207,16 @@ object OssMaintainerCli {
     fun main(args: Array<String>) {
         val options = CliOptions.resolve(args)
         val publishEnabled = options.publishStatus || options.postStatusComment
+        val writeEnabled = publishEnabled || options.persistState
         val settings = OssMaintainerSettings(
-            dryRun = !publishEnabled,
+            dryRun = !writeEnabled,
             maxRequestsPerMinute = options.maxRequestsPerMinute,
             rateLimitMaxWait = Duration.ofSeconds(options.rateLimitMaxWaitSeconds),
         )
         val clock = Clock.systemUTC()
+        val startedAt = clock.instant()
         val killSwitch = KillSwitch(settings)
+        val writeGuard = WriteGuard(settings, killSwitch)
         val gate = OutboundGate.from(settings, killSwitch, clock)
         val dailyBudget = DailyBudgetGuard(options.maxLlmCallsPerDay, clock)
         val freeLlm = if (options.llmMode == LlmMode.AUTO) {
@@ -201,10 +224,45 @@ object OssMaintainerCli {
         } else {
             null
         }
+        val classificationCache = TriageClassificationCache(options.cachePath)
         val classifier = freeLlm?.let { llm ->
-            SemanticTriageClassifier(llm = llm, cache = TriageClassificationCache(options.cachePath))
+            SemanticTriageClassifier(llm = llm, cache = classificationCache)
         }
         val appTokenProvider = GitHubAppTokenProvider.fromEnv(gate = gate, clock = clock)
+        val authMode = when {
+            appTokenProvider != null -> "github-app"
+            !System.getenv(GitHubRestReadPort.READ_TOKEN_ENV).isNullOrBlank() ||
+                !System.getenv(GitHubStatusIssuePublisher.STATUS_TOKEN_ENV).isNullOrBlank() -> "token"
+            else -> "unauthenticated"
+        }
+        val stateBranch = options.effectiveStateBranch
+        val stateStore = stateBranch?.let { branch ->
+            GitHubStateBranchStore(
+                writeGuard = writeGuard,
+                gate = gate,
+                branch = branch,
+                readTokenProvider = appTokenProvider?.let { provider -> { provider.tokenForRead() } },
+                writeTokenProvider = appTokenProvider?.let { provider -> { target -> provider.tokenForStateBranch(target) } },
+            )
+        }
+        var remoteCacheSha: String? = null
+        if (stateStore != null) {
+            try {
+                val remoteCache = stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.CACHE_FILE_PATH)
+                if (remoteCache != null) {
+                    remoteCacheSha = remoteCache.sha
+                    val loaded = classificationCache.loadFromJson(remoteCache.content)
+                    println("Loaded $loaded cached classifications from ${RepoRef.AGENT_REPO.fullName}@$stateBranch")
+                }
+            } catch (e: KillSwitchEngaged) {
+                throw e
+            } catch (e: Exception) {
+                System.err.println(
+                    "Warning: could not load remote cache from $stateBranch: " +
+                        Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160),
+                )
+            }
+        }
         val guardedGitHub = GuardedGitHubReadPort(
             GitHubRestReadPort(
                 clock = clock,
@@ -241,8 +299,21 @@ object OssMaintainerCli {
             fixPlanner.planFix(candidate, targetRepo = options.fork, dryRun = true)
         }
 
-        val markdown = TriageReportFormatter.toMarkdown(ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan)
-        val jsonReport = TriageReportFormatter.toJson(ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan)
+        val completedAt = clock.instant()
+        val telemetry = RunTelemetry(
+            completedAt = completedAt,
+            durationMs = Duration.between(startedAt, completedAt).toMillis().coerceAtLeast(0L),
+            cacheHits = classificationCache.hits(),
+            cacheMisses = classificationCache.misses(),
+            cacheEntries = classificationCache.size(),
+            llmCallsUsed = dailyBudget.usedToday(),
+            maxLlmCallsPerDay = dailyBudget.maxCallsPerDay,
+            authMode = authMode,
+            stateBranch = stateBranch,
+        )
+
+        val markdown = TriageReportFormatter.toMarkdown(ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan, telemetry)
+        val jsonReport = TriageReportFormatter.toJson(ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan, telemetry)
         val rendered = when (options.format) {
             OutputFormat.MARKDOWN -> markdown
             OutputFormat.JSON -> jsonReport
@@ -264,7 +335,7 @@ object OssMaintainerCli {
         if (publishEnabled) {
             val issueNumber = requireNotNull(options.statusIssueNumber)
             val publisher = GitHubStatusIssuePublisher(
-                writeGuard = WriteGuard(settings, killSwitch),
+                writeGuard = writeGuard,
                 gate = gate,
                 tokenProvider = appTokenProvider?.let { provider -> { target -> provider.tokenForStatusIssue(target) } },
             )
@@ -273,10 +344,42 @@ object OssMaintainerCli {
                 println("Updated status dashboard ${RepoRef.AGENT_REPO.fullName}#$issueNumber")
             }
             if (options.postStatusComment) {
-                val digest = TriageReportFormatter.toCompactDigestComment(ranking, forkHealth, nextFixPlan)
+                val digest = TriageReportFormatter.toCompactDigestComment(ranking, forkHealth, nextFixPlan, telemetry)
                 publisher.postStatusComment(RepoRef.AGENT_REPO, issueNumber, digest)
                 println("Posted run digest comment on ${RepoRef.AGENT_REPO.fullName}#$issueNumber")
             }
+        }
+
+        if (options.persistState && stateStore != null) {
+            if (classificationCache.isDirty() || remoteCacheSha == null) {
+                stateStore.writeFile(
+                    target = RepoRef.AGENT_REPO,
+                    path = GitHubStateBranchStore.CACHE_FILE_PATH,
+                    content = classificationCache.exportToJson(),
+                    commitMessage = "chore(state): update classification cache (${classificationCache.size()} entries)",
+                    existingSha = remoteCacheSha,
+                )
+                classificationCache.markClean()
+                println("Persisted classification cache (${classificationCache.size()} entries) to ${RepoRef.AGENT_REPO.fullName}@$stateBranch")
+            } else {
+                println("Classification cache unchanged (${telemetry.cacheHits}/${telemetry.cacheLookups} hits); skipped cache upload")
+            }
+            val latestSha = stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.LATEST_HISTORY_PATH)?.sha
+            stateStore.writeFile(
+                target = RepoRef.AGENT_REPO,
+                path = GitHubStateBranchStore.LATEST_HISTORY_PATH,
+                content = jsonReport,
+                commitMessage = "chore(state): record triage snapshot (${ranking.items.size} issues, ${telemetry.durationMs}ms)",
+                existingSha = latestSha,
+            )
+            val historyLine = TriageReportFormatter.toHistoryJsonLine(ranking, syncLag, forkHealth, nextFixPlan, telemetry)
+            stateStore.appendJsonLine(
+                target = RepoRef.AGENT_REPO,
+                path = GitHubStateBranchStore.RUNS_HISTORY_PATH,
+                jsonLine = historyLine,
+                commitMessage = "chore(state): append triage run history (${telemetry.completedAt})",
+            )
+            println("Persisted triage history to ${RepoRef.AGENT_REPO.fullName}@$stateBranch")
         }
     }
 }

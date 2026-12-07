@@ -103,6 +103,14 @@ class GitHubAppTokenProvider(
         ),
     )
 
+    /** Ephemeral installation token downscoped strictly to `contents:write` on [target] (`AGENT_REPO` state branch). */
+    fun tokenForStateBranch(target: RepoRef): String = getOrMintToken(
+        TokenScope(
+            repositories = listOf(target.name),
+            permissions = STATE_BRANCH_PERMISSIONS,
+        ),
+    )
+
     /** Ephemeral installation token downscoped strictly to branch + PR creation on [target] (`FORK`). */
     fun tokenForForkPr(target: RepoRef): String = getOrMintToken(
         TokenScope(
@@ -208,6 +216,10 @@ class GitHubAppTokenProvider(
         private val STATUS_ISSUE_PERMISSIONS = linkedMapOf(
             "metadata" to "read",
             "issues" to "write",
+        )
+        private val STATE_BRANCH_PERMISSIONS = linkedMapOf(
+            "metadata" to "read",
+            "contents" to "write",
         )
         private val FORK_PR_PERMISSIONS = linkedMapOf(
             "metadata" to "read",
