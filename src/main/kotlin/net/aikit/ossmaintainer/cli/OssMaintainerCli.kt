@@ -26,6 +26,7 @@ import net.aikit.ossmaintainer.github.GitHubRestReadPort
 import net.aikit.ossmaintainer.github.GitHubStateBranchStore
 import net.aikit.ossmaintainer.github.GitHubStatusIssuePublisher
 import net.aikit.ossmaintainer.github.GuardedGitHubReadPort
+import net.aikit.ossmaintainer.github.RemoteStateFile
 import net.aikit.ossmaintainer.guard.DailyBudgetGuard
 import net.aikit.ossmaintainer.guard.KillSwitch
 import net.aikit.ossmaintainer.guard.KillSwitchEngaged
@@ -33,8 +34,10 @@ import net.aikit.ossmaintainer.guard.OutboundGate
 import net.aikit.ossmaintainer.guard.Redactor
 import net.aikit.ossmaintainer.guard.WriteGuard
 import net.aikit.ossmaintainer.llm.FreeLlmProviders
+import net.aikit.ossmaintainer.triage.FixPlanCache
 import net.aikit.ossmaintainer.triage.FixPlanner
 import net.aikit.ossmaintainer.triage.ForkWorkDeduplicator
+import net.aikit.ossmaintainer.triage.RollingOpsAggregator
 import net.aikit.ossmaintainer.triage.SemanticTriageClassifier
 import net.aikit.ossmaintainer.triage.TriageClassificationCache
 import net.aikit.ossmaintainer.triage.UpstreamTriageAgent
@@ -67,6 +70,7 @@ data class CliOptions(
     val postStatusComment: Boolean = false,
     val persistState: Boolean = false,
     val stateBranch: String? = null,
+    val projectedRunsPerMonth: Int = RollingOpsAggregator.DEFAULT_PROJECTED_RUNS_PER_MONTH,
 ) {
     val effectiveStateBranch: String?
         get() = if (persistState) (stateBranch ?: GitHubStateBranchStore.DEFAULT_STATE_BRANCH) else stateBranch
@@ -99,6 +103,9 @@ data class CliOptions(
             require(stateBranch == GitHubStateBranchStore.DEFAULT_STATE_BRANCH) {
                 "stateBranch must equal '${GitHubStateBranchStore.DEFAULT_STATE_BRANCH}' (got '$stateBranch')"
             }
+        }
+        require(projectedRunsPerMonth in 1..4_500) {
+            "projectedRunsPerMonth must be 1..4500"
         }
     }
 
@@ -133,6 +140,8 @@ data class CliOptions(
             var postStatusComment = isTruthy(nonBlank(env, "OSM_POST_STATUS_COMMENT"))
             var persistState = isTruthy(nonBlank(env, "OSM_PERSIST_STATE"))
             var stateBranch = nonBlank(env, "OSM_STATE_BRANCH")
+            var projectedRunsPerMonth = nonBlank(env, "OSM_PROJECTED_RUNS_PER_MONTH")?.toInt()
+                ?: RollingOpsAggregator.DEFAULT_PROJECTED_RUNS_PER_MONTH
 
             for (arg in args) {
                 when {
@@ -150,6 +159,8 @@ data class CliOptions(
                     arg.startsWith("--rate-wait-seconds=") -> rateLimitMaxWaitSeconds = arg.removePrefix("--rate-wait-seconds=").toLong()
                     arg.startsWith("--status-issue=") -> statusIssueNumber = arg.removePrefix("--status-issue=").toInt()
                     arg.startsWith("--state-branch=") -> stateBranch = arg.removePrefix("--state-branch=")
+                    arg.startsWith("--projected-runs-per-month=") ->
+                        projectedRunsPerMonth = arg.removePrefix("--projected-runs-per-month=").toInt()
                     arg == "--publish-status" -> publishStatus = true
                     arg == "--post-status-comment" -> postStatusComment = true
                     arg == "--persist-state" -> persistState = true
@@ -176,6 +187,7 @@ data class CliOptions(
                 postStatusComment = postStatusComment,
                 persistState = persistState,
                 stateBranch = stateBranch,
+                projectedRunsPerMonth = projectedRunsPerMonth,
             )
         }
 
@@ -225,6 +237,7 @@ object OssMaintainerCli {
             null
         }
         val classificationCache = TriageClassificationCache(options.cachePath)
+        val fixPlanCache = FixPlanCache()
         val classifier = freeLlm?.let { llm ->
             SemanticTriageClassifier(llm = llm, cache = classificationCache)
         }
@@ -234,6 +247,13 @@ object OssMaintainerCli {
             !System.getenv(GitHubRestReadPort.READ_TOKEN_ENV).isNullOrBlank() ||
                 !System.getenv(GitHubStatusIssuePublisher.STATUS_TOKEN_ENV).isNullOrBlank() -> "token"
             else -> "unauthenticated"
+        }
+        val installationScope = try {
+            appTokenProvider?.inspectInstallationScope()
+        } catch (e: KillSwitchEngaged) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
         val stateBranch = options.effectiveStateBranch
         val stateStore = stateBranch?.let { branch ->
@@ -246,6 +266,9 @@ object OssMaintainerCli {
             )
         }
         var remoteCacheSha: String? = null
+        var remoteFixPlanCacheSha: String? = null
+        var remoteRunsHistory: RemoteStateFile? = null
+        var remoteRunsLoaded = false
         if (stateStore != null) {
             try {
                 val remoteCache = stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.CACHE_FILE_PATH)
@@ -259,6 +282,32 @@ object OssMaintainerCli {
             } catch (e: Exception) {
                 System.err.println(
                     "Warning: could not load remote cache from $stateBranch: " +
+                        Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160),
+                )
+            }
+            try {
+                val remoteFixPlans = stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.FIXPLAN_CACHE_FILE_PATH)
+                if (remoteFixPlans != null) {
+                    remoteFixPlanCacheSha = remoteFixPlans.sha
+                    val loadedPlans = fixPlanCache.loadFromJson(remoteFixPlans.content)
+                    println("Loaded $loadedPlans cached fix plans from ${RepoRef.AGENT_REPO.fullName}@$stateBranch")
+                }
+            } catch (e: KillSwitchEngaged) {
+                throw e
+            } catch (e: Exception) {
+                System.err.println(
+                    "Warning: could not load remote fixplan cache from $stateBranch: " +
+                        Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160),
+                )
+            }
+            try {
+                remoteRunsHistory = stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.RUNS_HISTORY_PATH)
+                remoteRunsLoaded = true
+            } catch (e: KillSwitchEngaged) {
+                throw e
+            } catch (e: Exception) {
+                System.err.println(
+                    "Warning: could not load remote run history from $stateBranch: " +
                         Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160),
                 )
             }
@@ -294,13 +343,13 @@ object OssMaintainerCli {
         val backlog = agent.readBacklog(UpstreamTriageRequest(options.upstream, options.limit))
         val ranking = agent.rank(backlog)
         val coveredByForkPr = ForkWorkDeduplicator.matchForkPrs(ranking.items, forkHealth?.pullRequests.orEmpty())
-        val fixPlanner = FixPlanner(llm = freeLlm)
+        val fixPlanner = FixPlanner(llm = freeLlm, cache = fixPlanCache)
         val nextFixPlan = fixPlanner.selectNextCandidate(ranking, coveredByForkPr)?.let { candidate ->
-            fixPlanner.planFix(candidate, targetRepo = options.fork, dryRun = true)
+            fixPlanner.planFix(candidate, targetRepo = options.fork, dryRun = true, sourceRepo = options.upstream)
         }
 
         val completedAt = clock.instant()
-        val telemetry = RunTelemetry(
+        val baseTelemetry = RunTelemetry(
             completedAt = completedAt,
             durationMs = Duration.between(startedAt, completedAt).toMillis().coerceAtLeast(0L),
             cacheHits = classificationCache.hits(),
@@ -310,7 +359,19 @@ object OssMaintainerCli {
             maxLlmCallsPerDay = dailyBudget.maxCallsPerDay,
             authMode = authMode,
             stateBranch = stateBranch,
+            fixPlanCacheHit = fixPlanCache.hits() > 0,
+            installationScope = installationScope,
         )
+        val rolling30d = if (stateStore != null) {
+            RollingOpsAggregator.summarize(
+                runsJsonl = remoteRunsHistory?.content,
+                currentRun = baseTelemetry,
+                projectedRunsPerMonth = options.projectedRunsPerMonth,
+            )
+        } else {
+            null
+        }
+        val telemetry = baseTelemetry.copy(rolling30d = rolling30d)
 
         val markdown = TriageReportFormatter.toMarkdown(ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan, telemetry)
         val jsonReport = TriageReportFormatter.toJson(ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan, telemetry)
@@ -364,20 +425,39 @@ object OssMaintainerCli {
             } else {
                 println("Classification cache unchanged (${telemetry.cacheHits}/${telemetry.cacheLookups} hits); skipped cache upload")
             }
-            val latestSha = stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.LATEST_HISTORY_PATH)?.sha
-            stateStore.writeFile(
-                target = RepoRef.AGENT_REPO,
-                path = GitHubStateBranchStore.LATEST_HISTORY_PATH,
-                content = jsonReport,
-                commitMessage = "chore(state): record triage snapshot (${ranking.items.size} issues, ${telemetry.durationMs}ms)",
-                existingSha = latestSha,
-            )
+            if (fixPlanCache.size() > 0 && (fixPlanCache.isDirty() || remoteFixPlanCacheSha == null)) {
+                stateStore.writeFile(
+                    target = RepoRef.AGENT_REPO,
+                    path = GitHubStateBranchStore.FIXPLAN_CACHE_FILE_PATH,
+                    content = fixPlanCache.exportToJson(),
+                    commitMessage = "chore(state): update fixplan cache (${fixPlanCache.size()} entries)",
+                    existingSha = remoteFixPlanCacheSha,
+                )
+                fixPlanCache.markClean()
+                println("Persisted fixplan cache (${fixPlanCache.size()} entries) to ${RepoRef.AGENT_REPO.fullName}@$stateBranch")
+            }
+            val currentFingerprint = RollingOpsAggregator.snapshotFingerprint(ranking, syncLag, forkHealth, nextFixPlan)
+            val previousFingerprint = RollingOpsAggregator.lastSnapshotFingerprint(remoteRunsHistory?.content)
+            if (previousFingerprint == null || currentFingerprint != previousFingerprint) {
+                val latestSha = stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.LATEST_HISTORY_PATH)?.sha
+                stateStore.writeFile(
+                    target = RepoRef.AGENT_REPO,
+                    path = GitHubStateBranchStore.LATEST_HISTORY_PATH,
+                    content = jsonReport,
+                    commitMessage = "chore(state): record triage snapshot (${ranking.items.size} issues, ${telemetry.durationMs}ms)",
+                    existingSha = latestSha,
+                )
+            } else {
+                println("Triage snapshot unchanged; skipped redundant history/latest.json commit")
+            }
             val historyLine = TriageReportFormatter.toHistoryJsonLine(ranking, syncLag, forkHealth, nextFixPlan, telemetry)
             stateStore.appendJsonLine(
                 target = RepoRef.AGENT_REPO,
                 path = GitHubStateBranchStore.RUNS_HISTORY_PATH,
                 jsonLine = historyLine,
                 commitMessage = "chore(state): append triage run history (${telemetry.completedAt})",
+                existingFile = remoteRunsHistory,
+                existingFileLoaded = remoteRunsLoaded,
             )
             println("Persisted triage history to ${RepoRef.AGENT_REPO.fullName}@$stateBranch")
         }

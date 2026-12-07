@@ -119,6 +119,41 @@ class GitHubAppTokenProvider(
         ),
     )
 
+    /**
+     * Read-only least-privilege audit of the GitHub App installation (`GET /app/installations/{id}`).
+     * Returns `"selected"` or `"all"` (or `null` if unavailable) without ever mutating state.
+     */
+    fun inspectInstallationScope(): String? {
+        val uri = URI.create("$normalizedBaseUrl/app/installations/$installationId")
+        return gate.call(OutboundKind.GITHUB) {
+            val jwt = createAppJwt()
+            val request = HttpRequest.newBuilder(uri)
+                .GET()
+                .timeout(requestTimeout)
+                .header("Accept", "application/vnd.github+json")
+                .header("X-GitHub-Api-Version", GitHubRestReadPort.API_VERSION)
+                .header("User-Agent", GitHubRestReadPort.USER_AGENT)
+                .header("Authorization", "Bearer $jwt")
+                .build()
+            val response = try {
+                httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+            } catch (_: Exception) {
+                return@call null
+            }
+            if (response.statusCode() !in 200..299) return@call null
+            try {
+                mapper.readTree(response.body())
+                    .path("repository_selection")
+                    .asString("")
+                    .trim()
+                    .lowercase()
+                    .takeIf { it.isNotEmpty() }
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
     @Synchronized
     private fun getOrMintToken(scope: TokenScope): String {
         val now = clock.instant()

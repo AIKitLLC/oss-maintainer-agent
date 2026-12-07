@@ -158,13 +158,18 @@ class GitHubStateBranchStore(
         return extractWrittenSha(uri, firstAttempt)
     }
 
-    /** Appends a single redacted JSON line to a bounded JSONL file on `triage-state`. */
+    /**
+     * Appends a single redacted JSON line to a bounded JSONL file on `triage-state`.
+     * Pass [existingFile] when already read earlier in the run to avoid a redundant GET.
+     */
     fun appendJsonLine(
         target: RepoRef,
         path: String,
         jsonLine: String,
         commitMessage: String,
         maxLines: Int = DEFAULT_MAX_HISTORY_LINES,
+        existingFile: RemoteStateFile? = null,
+        existingFileLoaded: Boolean = false,
     ): String {
         require(maxLines in 1..HARD_MAX_HISTORY_LINES) { "maxLines must be 1..$HARD_MAX_HISTORY_LINES" }
         validatePath(path)
@@ -176,7 +181,7 @@ class GitHubStateBranchStore(
             .trim()
         require(sanitizedLine.isNotEmpty()) { "jsonLine must not be blank" }
 
-        val existing = readFile(target, path)
+        val existing = if (existingFileLoaded || existingFile != null) existingFile else readFile(target, path)
         val existingLines = existing?.content
             ?.lineSequence()
             ?.map { it.trim() }
@@ -283,6 +288,7 @@ class GitHubStateBranchStore(
         const val DEFAULT_STATE_BRANCH = "triage-state"
         const val STATE_TOKEN_ENV = "OSM_GITHUB_STATE_TOKEN"
         const val CACHE_FILE_PATH = "cache/classifications.json"
+        const val FIXPLAN_CACHE_FILE_PATH = "cache/fixplans.json"
         const val LATEST_HISTORY_PATH = "history/latest.json"
         const val RUNS_HISTORY_PATH = "history/runs.jsonl"
         const val MAX_FILE_BYTES = 512 * 1024 // 512 KiB safety cap

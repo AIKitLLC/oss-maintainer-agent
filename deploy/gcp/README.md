@@ -77,19 +77,29 @@ gcloud run jobs execute oss-maintainer-triage \
   --quiet
 ```
 
-### 4. Schedule every 2 hours (temporary cadence; Cloud Scheduler Always Free)
+### 4. Schedule every 30 minutes (Cloud Scheduler Always Free — 1 of 3 jobs)
 
 ```bash
 gcloud scheduler jobs create http oss-maintainer-triage-daily \
   --project="${PROJECT_ID}" \
   --location="${REGION}" \
-  --schedule="0 */2 * * *" \
+  --schedule="*/30 * * * *" \
   --time-zone="Etc/UTC" \
   --uri="https://${REGION}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${PROJECT_ID}/jobs/oss-maintainer-triage:run" \
   --http-method=POST \
   --oauth-service-account-email="${SERVICE_ACCOUNT}" \
   --max-retry-attempts=0 \
   --quiet
+```
+
+### 5. Artifact Registry storage hygiene (Always Free `0.5 GB` cap)
+
+Keep only the latest 2 digests (`latest` + 1 rollback) after deploys:
+
+```bash
+gcloud artifacts docker images list "${IMAGE%:*}" --include-tags --sort-by="~UPDATE_TIME"
+# Delete untagged digests older than the newest 2:
+gcloud artifacts docker images delete "${IMAGE%:*}@sha256:<OLD_DIGEST>" --quiet
 ```
 
 ## Emergency Kill Switch
