@@ -33,6 +33,12 @@ interface GitHubReadPort {
     fun compare(fork: RepoRef, upstream: RepoRef): SyncLag
     fun recentWorkflowRuns(repo: RepoRef, limit: Int = 5): List<ForkCiRun> = emptyList()
     fun pullRequests(repo: RepoRef, limit: Int = 10): List<ForkPrSummary> = emptyList()
+    fun downloadWorkflowArtifactJson(
+        repo: RepoRef,
+        workflowRunId: Long,
+        artifactNames: List<String>,
+        jsonEntryNames: List<String>,
+    ): String? = null
 }
 
 /**
@@ -51,4 +57,13 @@ class GuardedGitHubReadPort(private val delegate: GitHubReadPort, private val ga
 
     override fun pullRequests(repo: RepoRef, limit: Int): List<ForkPrSummary> =
         gate.call(OutboundKind.GITHUB) { delegate.pullRequests(repo, limit) }
+
+    override fun downloadWorkflowArtifactJson(
+        repo: RepoRef,
+        workflowRunId: Long,
+        artifactNames: List<String>,
+        jsonEntryNames: List<String>,
+    ): String? = gate.call(OutboundKind.GITHUB) {
+        delegate.downloadWorkflowArtifactJson(repo, workflowRunId, artifactNames, jsonEntryNames)
+    }
 }
