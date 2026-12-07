@@ -61,7 +61,7 @@ class UpstreamTriageAgent(
     @Action(description = "Read open upstream issues (untrusted input)", readOnly = true)
     fun readBacklog(request: UpstreamTriageRequest): UpstreamBacklog {
         killSwitch.check()
-        return UpstreamBacklog(request.upstream, github.openItems(request.upstream, request.limit))
+        return UpstreamBacklog(request.upstream, github.openItems(request.upstream, request.limit), request.limit)
     }
 
     @AchievesGoal(description = "UpstreamTriaged: a ranked list of upstream work exists as a local draft")
@@ -70,7 +70,12 @@ class UpstreamTriageAgent(
         val semanticOverrides = semanticClassifier?.classifyUnlabeled(backlog.repo, backlog.items).orEmpty()
         return TriageRanking(
             backlog.repo,
-            UpstreamTriageRules.rank(backlog.items, clock.instant(), semanticOverrides = semanticOverrides),
+            UpstreamTriageRules.rank(
+                backlog.items,
+                clock.instant(),
+                limit = backlog.limit,
+                semanticOverrides = semanticOverrides,
+            ),
             settings.dryRun,
         )
     }

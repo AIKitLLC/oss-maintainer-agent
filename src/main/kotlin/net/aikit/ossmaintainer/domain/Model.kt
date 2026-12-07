@@ -114,7 +114,7 @@ data class UpstreamItem(
 )
 
 /** Snapshot of open upstream items, produced by a read-only action. */
-data class UpstreamBacklog(val repo: RepoRef, val items: List<UpstreamItem>)
+data class UpstreamBacklog(val repo: RepoRef, val items: List<UpstreamItem>, val limit: Int = 25)
 
 enum class WorkKind { BUG, GOOD_FIRST_ISSUE, HELP_WANTED, DOCS_TEST_GAP, OTHER }
 

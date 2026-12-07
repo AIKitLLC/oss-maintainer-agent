@@ -158,6 +158,8 @@ class OutboundGate(
 /** Redacts token-like strings before anything is logged or written to a draft. */
 object Redactor {
     private val patterns = listOf(
+        Regex("-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----"),
+        Regex("eyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}"),
         Regex("gh[pousr]_[A-Za-z0-9]{20,}"),
         Regex("github_pat_[A-Za-z0-9_]{20,}"),
         Regex("(?i)(authorization:\\s*)(bearer|token)\\s+\\S+"),
