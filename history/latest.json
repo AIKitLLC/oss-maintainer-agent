@@ -6,11 +6,11 @@
     "ahead" : 30,
     "behind" : 0,
     "inSync" : true,
-    "checkedAt" : "2026-12-07T21:12:47.894498396Z"
+    "checkedAt" : "2026-12-07T21:18:46.221926780Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-07T21:12:48.697778635Z",
+    "checkedAt" : "2026-12-07T21:18:46.928083624Z",
     "recentCiRuns" : [ {
       "id" : 47897886113,
       "workflowName" : "Deploy Snapshots",
@@ -864,21 +864,21 @@
     "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2175",
     "targetRepo" : "AIKitLLC/embabel-agent",
     "proposedBranch" : "fix/issue-2175-anthropic-send-thinking-between-tool",
-    "summary" : "Send `thinking: between_tools` for `withoutThinking()` on Claude Sonnet 5.5 by updating anthropic-java and adjusting AnthropicOptionsConverter.",
-    "suspectedScope" : "embabel-agent-anthropic, AnthropicOptionsConverter, embabel-build-dependencies",
-    "testFirstSteps" : [ "Write a unit test in AnthropicOptionsConverterTest expecting `between_tools` for Sonnet 5.5 when `withoutThinking()` is requested.", "Bump anthropic-java version in build dependencies and update AnthropicOptionsConverter to support BetweenTools thinking mode for Sonnet 5.5.", "Verify integration tests pass and ARCADE architecture score is preserved." ],
-    "riskNotes" : [ "Binary compatibility of spring-ai-anthropic with newer anthropic-java version.", "Ensuring non-Sonnet 5.5 models retain correct warning/omission behavior." ],
+    "summary" : "Send `thinking: between_tools` via AnthropicOptionsConverter for Claude Sonnet 5.5 when withoutThinking() is requested.",
+    "suspectedScope" : "embabel-agent-anthropic, AnthropicOptionsConverter",
+    "testFirstSteps" : [ "Write a failing unit test asserting AnthropicOptionsConverter produces `between_tools` thinking mode for Sonnet 5.5 with withoutThinking().", "Update AnthropicOptionsConverter to map Sonnet 5.5 opt-out to `between_tools` and verify version/compatibility requirements.", "Run Anthropic integration tests and check that architecture score remains unchanged." ],
+    "riskNotes" : [ "Ensure binary compatibility of the bumped anthropic-java version with spring-ai-anthropic.", "Verify that effort limits are properly clamped to avoid 400 errors with between_tools." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite",
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-07T21:15:53.745296678Z",
-    "durationMs" : 189602,
-    "cacheHits" : 0,
-    "cacheMisses" : 50,
-    "cacheHitRate" : 0.0,
+    "completedAt" : "2026-12-07T21:18:49.546773321Z",
+    "durationMs" : 8192,
+    "cacheHits" : 50,
+    "cacheMisses" : 0,
+    "cacheHitRate" : 1.0,
     "cacheEntries" : 50,
-    "llmCallsUsed" : 51,
+    "llmCallsUsed" : 1,
     "maxLlmCallsPerDay" : 100,
     "authMode" : "github-app",
     "stateBranch" : "triage-state"
