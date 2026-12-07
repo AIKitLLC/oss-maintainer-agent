@@ -14,8 +14,19 @@ To guarantee **$0 LLM spend**, keep **two cleanly separated concerns**:
 ## Prerequisites (Operator / Owner Gated Steps)
 
 1. Confirm required APIs are enabled on your Cloud Run project (`run.googleapis.com`, `cloudbuild.googleapis.com`, `artifactregistry.googleapis.com`, `cloudscheduler.googleapis.com`, `secretmanager.googleapis.com`).
-2. Create a least-privilege service account (`SERVICE_ACCOUNT`) with only `roles/secretmanager.secretAccessor` on `osm-google-api-key` and `roles/run.invoker` for Cloud Scheduler.
+2. Create a least-privilege service account (`SERVICE_ACCOUNT`) with only `roles/secretmanager.secretAccessor` on the required secrets and `roles/run.invoker` for Cloud Scheduler.
 3. Store your unbilled Gemini Free Tier key in Secret Manager as `osm-google-api-key` (never commit keys to git).
+4. **Register a dedicated least-privilege GitHub App** (recommended over PATs — zero long-lived tokens, automatic per-operation permission downscoping, `5,000 req/hr` API quota):
+   - Organization Settings → Developer settings → GitHub Apps → **New GitHub App**
+   - **Name**: `oss-maintainer-agent` (or org-unique slug), **Homepage URL**: `https://github.com/AIKitLLC/oss-maintainer-agent`, **Webhook**: **Unchecked (disabled)**
+   - **Repository permissions** (strict least-privilege; never `Administration`, `Workflows`, or `Secrets`):
+     - `Metadata`: **Read-only**
+     - `Issues`: **Read & write** (downscoped at runtime to `AIKitLLC/oss-maintainer-agent` only)
+     - `Contents`: **Read & write** (downscoped at runtime to `AIKitLLC/embabel-agent` branches only)
+     - `Pull requests`: **Read & write** (downscoped at runtime to `AIKitLLC/embabel-agent` only; merge stays human)
+     - `Actions`: **Read-only**
+   - **Install on**: **Only select repositories** → `AIKitLLC/oss-maintainer-agent` and `AIKitLLC/embabel-agent` ONLY.
+   - Generate a Private Key (`.pem`) and store in Secret Manager as `osm-github-app-id`, `osm-github-app-installation-id`, and `osm-github-app-private-key`.
 
 ## Step-by-Step Deployment
 

@@ -20,6 +20,7 @@ import net.aikit.ossmaintainer.domain.ForkHealthSnapshot
 import net.aikit.ossmaintainer.domain.RepoRef
 import net.aikit.ossmaintainer.domain.SyncCheckRequest
 import net.aikit.ossmaintainer.domain.UpstreamTriageRequest
+import net.aikit.ossmaintainer.github.GitHubAppTokenProvider
 import net.aikit.ossmaintainer.github.GitHubRestReadPort
 import net.aikit.ossmaintainer.github.GitHubStatusIssuePublisher
 import net.aikit.ossmaintainer.github.GuardedGitHubReadPort
@@ -203,7 +204,14 @@ object OssMaintainerCli {
         val classifier = freeLlm?.let { llm ->
             SemanticTriageClassifier(llm = llm, cache = TriageClassificationCache(options.cachePath))
         }
-        val guardedGitHub = GuardedGitHubReadPort(GitHubRestReadPort(clock = clock), gate)
+        val appTokenProvider = GitHubAppTokenProvider.fromEnv(gate = gate, clock = clock)
+        val guardedGitHub = GuardedGitHubReadPort(
+            GitHubRestReadPort(
+                clock = clock,
+                tokenProvider = appTokenProvider?.let { provider -> { provider.tokenForRead() } },
+            ),
+            gate,
+        )
         val agent = UpstreamTriageAgent(
             github = guardedGitHub,
             settings = settings,
@@ -258,6 +266,7 @@ object OssMaintainerCli {
             val publisher = GitHubStatusIssuePublisher(
                 writeGuard = WriteGuard(settings, killSwitch),
                 gate = gate,
+                tokenProvider = appTokenProvider?.let { provider -> { target -> provider.tokenForStatusIssue(target) } },
             )
             if (options.publishStatus) {
                 publisher.updateStatusIssue(RepoRef.AGENT_REPO, issueNumber, markdown)

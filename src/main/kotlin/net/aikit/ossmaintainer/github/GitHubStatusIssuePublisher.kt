@@ -52,6 +52,7 @@ class GitHubStatusIssuePublisher(
         .followRedirects(HttpClient.Redirect.NEVER)
         .build(),
     private val requestTimeout: Duration = Duration.ofSeconds(15),
+    private val tokenProvider: ((RepoRef) -> String?)? = null,
 ) {
     private val mapper: JsonMapper = JsonMapper.builder().build()
     private val normalizedBaseUrl: String = baseUrl.trimEnd('/')
@@ -66,8 +67,9 @@ class GitHubStatusIssuePublisher(
         writeGuard.authorize(WriteOp.UPDATE_AGENT_STATUS_ISSUE, target)
         val safeBody = sanitizeBody(markdownBody)
         val uri = URI.create("$normalizedBaseUrl/repos/${target.owner}/${target.name}/issues/$issueNumber")
+        val token = resolveStatusToken(target, uri)
         gate.call(OutboundKind.GITHUB) {
-            sendJson("PATCH", uri, mapOf("body" to safeBody))
+            sendJson("PATCH", uri, token, mapOf("body" to safeBody))
         }
     }
 
@@ -76,17 +78,23 @@ class GitHubStatusIssuePublisher(
         writeGuard.authorize(WriteOp.POST_AGENT_STATUS_COMMENT, target)
         val safeBody = sanitizeBody(markdownComment)
         val uri = URI.create("$normalizedBaseUrl/repos/${target.owner}/${target.name}/issues/$issueNumber/comments")
+        val token = resolveStatusToken(target, uri)
         gate.call(OutboundKind.GITHUB) {
-            sendJson("POST", uri, mapOf("body" to safeBody))
+            sendJson("POST", uri, token, mapOf("body" to safeBody))
         }
     }
 
     private fun sanitizeBody(text: String): String =
         Redactor.redact(text).take(MAX_BODY_CHARS)
 
-    private fun sendJson(method: String, uri: URI, payload: Map<String, String>) {
-        val token = env(STATUS_TOKEN_ENV)?.takeIf { it.isNotBlank() }
-            ?: throw GitHubPublishException("$STATUS_TOKEN_ENV is not set; refusing to publish to ${uri.path}")
+    private fun resolveStatusToken(target: RepoRef, uri: URI): String =
+        tokenProvider?.invoke(target)?.takeIf { it.isNotBlank() }
+            ?: env(STATUS_TOKEN_ENV)?.takeIf { it.isNotBlank() }
+            ?: throw GitHubPublishException(
+                "Neither GitHub App credentials nor $STATUS_TOKEN_ENV are set; refusing to publish to ${uri.path}",
+            )
+
+    private fun sendJson(method: String, uri: URI, token: String, payload: Map<String, String>) {
 
         val bodyBytes = mapper.writeValueAsString(payload).toByteArray(StandardCharsets.UTF_8)
         val request = HttpRequest.newBuilder(uri)

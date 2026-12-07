@@ -53,6 +53,7 @@ class GitHubRestReadPort(
     private val requestTimeout: Duration = Duration.ofSeconds(15),
     private val maxResponseBytes: Int = DEFAULT_MAX_RESPONSE_BYTES,
     private val defaultBranch: String = "main",
+    private val tokenProvider: (() -> String?)? = null,
 ) : GitHubReadPort {
 
     private val mapper: JsonMapper = JsonMapper.builder().build()
@@ -219,7 +220,8 @@ class GitHubRestReadPort(
     }
 
     private fun resolveReadToken(): String? =
-        env(READ_TOKEN_ENV)?.takeIf { it.isNotBlank() }
+        tokenProvider?.invoke()?.takeIf { it.isNotBlank() }
+            ?: env(READ_TOKEN_ENV)?.takeIf { it.isNotBlank() }
             ?: env(FALLBACK_TOKEN_ENV)?.takeIf { it.isNotBlank() }
 
     private fun parseUpstreamItem(node: JsonNode): UpstreamItem {
