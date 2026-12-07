@@ -15,6 +15,8 @@
  */
 package net.aikit.ossmaintainer.cli
 
+import net.aikit.ossmaintainer.domain.ArcadeBenchmarkDelta
+import net.aikit.ossmaintainer.domain.ArcadeHealthSnapshot
 import net.aikit.ossmaintainer.domain.FixPlan
 import net.aikit.ossmaintainer.domain.ForkHealthSnapshot
 import net.aikit.ossmaintainer.domain.ForkPrSummary
@@ -40,6 +42,8 @@ object TriageReportFormatter {
         coveredByForkPr: Map<Int, ForkPrSummary> = emptyMap(),
         nextFixPlan: FixPlan? = null,
         telemetry: RunTelemetry? = null,
+        arcadeHealth: ArcadeHealthSnapshot? = null,
+        arcadeDelta: ArcadeBenchmarkDelta? = null,
     ): String = buildString {
         val effectiveSync = syncLag ?: forkHealth?.syncLag
         appendLine("# OSS Maintainer Agent — Upstream Triage Draft")
@@ -130,6 +134,37 @@ object TriageReportFormatter {
                 appendLine("  - ${Redactor.redact(risk)}")
             }
         }
+        if (arcadeHealth != null) {
+            appendLine()
+            appendLine("## Architectural Health Trend (`M-ARCADE-BENCH` in `${arcadeHealth.repo.fullName}`)")
+            appendLine()
+            val shortSha = arcadeHealth.commitSha.take(9)
+            val basFmt = String.format(Locale.US, "%.4f", arcadeHealth.balancedArchitectureScore)
+            val pasFmt = String.format(Locale.US, "%.4f", arcadeHealth.principleAlignmentScore)
+            val depFmt = String.format(Locale.US, "%.4f", arcadeHealth.dependencyHealth)
+            val rciFmt = String.format(Locale.US, "%.4f", arcadeHealth.rci)
+            val tmqFmt = String.format(Locale.US, "%.4f", arcadeHealth.turboMq)
+            val twpFmt = String.format(Locale.US, "%.4f", arcadeHealth.twoWayPairRatio)
+            val deltaNote = arcadeDelta?.let { d ->
+                val basSign = if (d.balancedScoreDelta >= 0) "+" else ""
+                val smellSign = if (d.totalSmellsDelta >= 0) "+" else ""
+                " (vs baseline `${d.baselineCommitSha.take(9)}`, `${d.snapshotCount}` snapshots: " +
+                    "BAS `$basSign${String.format(Locale.US, "%.4f", d.balancedScoreDelta)}`, smells `$smellSign${d.totalSmellsDelta}`)"
+            } ?: ""
+            appendLine("- **Commit**: `$shortSha` · **Workflow**: [#${arcadeHealth.workflowRunId}](${arcadeHealth.workflowRunUrl}) · **Analyzed (UTC)**: `${arcadeHealth.analyzedAt}`$deltaNote")
+            appendLine()
+            appendLine("| Metric | Value |")
+            appendLine("|---|---:|")
+            appendLine("| BalancedArchitectureScore | `$basFmt` |")
+            appendLine("| PrincipleAlignmentScore | `$pasFmt` |")
+            appendLine("| DependencyHealth | `$depFmt` |")
+            appendLine("| RCI / TurboMQ | `$rciFmt` / `$tmqFmt` |")
+            appendLine("| TwoWayPairRatio (cycles) | `$twpFmt` (`${arcadeHealth.cyclicDependencies}` cyclic smells) |")
+            appendLine("| Components / Entities / Edges | `${arcadeHealth.components}` / `${arcadeHealth.entities}` / `${arcadeHealth.edges}` |")
+            val breakdown = arcadeHealth.smellCountsByType.entries.joinToString(", ") { "${escapeCell(it.key)}: ${it.value}" }
+            val smellSummary = if (breakdown.isNotBlank()) "`${arcadeHealth.totalSmells}` ($breakdown)" else "`${arcadeHealth.totalSmells}`"
+            appendLine("| Total ARCADE Smells | $smellSummary |")
+        }
         if (telemetry != null) {
             appendLine()
             appendLine("## Runtime & Cache Efficiency (`M-OPS-EFFICIENCY`)")
@@ -214,6 +249,8 @@ object TriageReportFormatter {
         coveredByForkPr: Map<Int, ForkPrSummary> = emptyMap(),
         nextFixPlan: FixPlan? = null,
         telemetry: RunTelemetry? = null,
+        arcadeHealth: ArcadeHealthSnapshot? = null,
+        arcadeDelta: ArcadeBenchmarkDelta? = null,
     ): String {
         val effectiveSync = syncLag ?: forkHealth?.syncLag
         val payload = linkedMapOf<String, Any?>(
@@ -314,6 +351,37 @@ object TriageReportFormatter {
                             "freeTierVcpuPercent" to r.freeTierVcpuPercent,
                             "freeTierGibPercent" to r.freeTierGibPercent,
                             "budgetWarning" to r.budgetWarning,
+                        )
+                    },
+                )
+            },
+            "arcadeHealth" to arcadeHealth?.let { a ->
+                linkedMapOf(
+                    "repo" to a.repo.fullName,
+                    "commitSha" to a.commitSha,
+                    "workflowRunId" to a.workflowRunId,
+                    "workflowRunUrl" to a.workflowRunUrl,
+                    "analyzedAt" to a.analyzedAt.toString(),
+                    "components" to a.components,
+                    "entities" to a.entities,
+                    "edges" to a.edges,
+                    "balancedArchitectureScore" to a.balancedArchitectureScore,
+                    "principleAlignmentScore" to a.principleAlignmentScore,
+                    "dependencyHealth" to a.dependencyHealth,
+                    "rci" to a.rci,
+                    "turboMq" to a.turboMq,
+                    "twoWayPairRatio" to a.twoWayPairRatio,
+                    "totalSmells" to a.totalSmells,
+                    "cyclicDependencies" to a.cyclicDependencies,
+                    "smellCountsByType" to a.smellCountsByType,
+                    "delta" to arcadeDelta?.let { d ->
+                        linkedMapOf(
+                            "baselineCommitSha" to d.baselineCommitSha,
+                            "snapshotCount" to d.snapshotCount,
+                            "balancedScoreDelta" to d.balancedScoreDelta,
+                            "principleAlignmentDelta" to d.principleAlignmentDelta,
+                            "totalSmellsDelta" to d.totalSmellsDelta,
+                            "cyclicDependenciesDelta" to d.cyclicDependenciesDelta,
                         )
                     },
                 )

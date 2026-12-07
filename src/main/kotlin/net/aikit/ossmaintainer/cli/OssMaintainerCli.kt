@@ -34,11 +34,13 @@ import net.aikit.ossmaintainer.guard.OutboundGate
 import net.aikit.ossmaintainer.guard.Redactor
 import net.aikit.ossmaintainer.guard.WriteGuard
 import net.aikit.ossmaintainer.llm.FreeLlmProviders
+import net.aikit.ossmaintainer.triage.ArcadeBenchmarkTracker
 import net.aikit.ossmaintainer.triage.FixPlanCache
 import net.aikit.ossmaintainer.triage.FixPlanner
 import net.aikit.ossmaintainer.triage.ForkWorkDeduplicator
 import net.aikit.ossmaintainer.triage.RollingOpsAggregator
 import net.aikit.ossmaintainer.triage.SemanticTriageClassifier
+import net.aikit.ossmaintainer.triage.StoredArcadeBenchmarkState
 import net.aikit.ossmaintainer.triage.TriageClassificationCache
 import net.aikit.ossmaintainer.triage.UpstreamTriageAgent
 import java.nio.charset.StandardCharsets
@@ -269,6 +271,8 @@ object OssMaintainerCli {
         var remoteFixPlanCacheSha: String? = null
         var remoteRunsHistory: RemoteStateFile? = null
         var remoteRunsLoaded = false
+        var remoteArcadeSha: String? = null
+        var arcadeState: StoredArcadeBenchmarkState? = null
         if (stateStore != null) {
             try {
                 val remoteCache = stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.CACHE_FILE_PATH)
@@ -311,6 +315,20 @@ object OssMaintainerCli {
                         Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160),
                 )
             }
+            try {
+                val remoteArcade = stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.ARCADE_LATEST_PATH)
+                if (remoteArcade != null) {
+                    remoteArcadeSha = remoteArcade.sha
+                    arcadeState = ArcadeBenchmarkTracker.parseStoredState(remoteArcade.content)
+                }
+            } catch (e: KillSwitchEngaged) {
+                throw e
+            } catch (e: Exception) {
+                System.err.println(
+                    "Warning: could not load remote ARCADE benchmark state from $stateBranch: " +
+                        Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160),
+                )
+            }
         }
         val guardedGitHub = GuardedGitHubReadPort(
             GitHubRestReadPort(
@@ -335,10 +353,45 @@ object OssMaintainerCli {
             ForkHealthSnapshot(
                 fork = options.fork,
                 syncLag = syncLag,
-                recentCiRuns = guardedGitHub.recentWorkflowRuns(options.fork, limit = 5),
+                recentCiRuns = guardedGitHub.recentWorkflowRuns(options.fork, limit = 10),
                 pullRequests = guardedGitHub.pullRequests(options.fork, limit = options.forkPrLimit),
                 checkedAt = clock.instant(),
             )
+        }
+        var arcadeUpdated = false
+        val latestArcadeRun = forkHealth?.recentCiRuns?.firstOrNull {
+            it.conclusion.equals("success", ignoreCase = true) &&
+                it.workflowName.contains("arcade", ignoreCase = true)
+        }
+        if (latestArcadeRun != null && arcadeState?.latest?.workflowRunId != latestArcadeRun.id) {
+            try {
+                val rawArcadeJson = guardedGitHub.downloadWorkflowArtifactJson(
+                    repo = options.fork,
+                    workflowRunId = latestArcadeRun.id,
+                    artifactNames = ArcadeBenchmarkTracker.PREFERRED_ARTIFACT_NAMES,
+                    jsonEntryNames = ArcadeBenchmarkTracker.PREFERRED_JSON_ENTRIES,
+                )
+                val parsed = rawArcadeJson?.let {
+                    ArcadeBenchmarkTracker.parseArcadeAnalysisJson(
+                        rawJson = it,
+                        repo = options.fork,
+                        workflowRunId = latestArcadeRun.id,
+                        workflowRunUrl = latestArcadeRun.url,
+                    )
+                }
+                if (parsed != null) {
+                    arcadeState = ArcadeBenchmarkTracker.updateState(arcadeState, parsed)
+                    arcadeUpdated = true
+                    println("Collected ARCADE snapshot for ${options.fork.fullName}@${parsed.commitSha.take(9)} (run #${parsed.workflowRunId})")
+                }
+            } catch (e: KillSwitchEngaged) {
+                throw e
+            } catch (e: Exception) {
+                System.err.println(
+                    "Warning: could not download ARCADE artifact for run #${latestArcadeRun.id}: " +
+                        Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160),
+                )
+            }
         }
         val backlog = agent.readBacklog(UpstreamTriageRequest(options.upstream, options.limit))
         val ranking = agent.rank(backlog)
@@ -373,8 +426,14 @@ object OssMaintainerCli {
         }
         val telemetry = baseTelemetry.copy(rolling30d = rolling30d)
 
-        val markdown = TriageReportFormatter.toMarkdown(ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan, telemetry)
-        val jsonReport = TriageReportFormatter.toJson(ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan, telemetry)
+        val arcadeHealth = arcadeState?.latest
+        val arcadeDelta = arcadeState?.toDelta()
+        val markdown = TriageReportFormatter.toMarkdown(
+            ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan, telemetry, arcadeHealth, arcadeDelta,
+        )
+        val jsonReport = TriageReportFormatter.toJson(
+            ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan, telemetry, arcadeHealth, arcadeDelta,
+        )
         val rendered = when (options.format) {
             OutputFormat.MARKDOWN -> markdown
             OutputFormat.JSON -> jsonReport
@@ -459,6 +518,23 @@ object OssMaintainerCli {
                 existingFile = remoteRunsHistory,
                 existingFileLoaded = remoteRunsLoaded,
             )
+            if (arcadeUpdated && arcadeState != null) {
+                val snapshot = arcadeState.latest
+                stateStore.writeFile(
+                    target = RepoRef.AGENT_REPO,
+                    path = GitHubStateBranchStore.ARCADE_LATEST_PATH,
+                    content = ArcadeBenchmarkTracker.serializeStoredState(arcadeState),
+                    commitMessage = "chore(benchmarks): record ARCADE snapshot (${snapshot.commitSha.take(9)}, smells=${snapshot.totalSmells})",
+                    existingSha = remoteArcadeSha,
+                )
+                stateStore.appendJsonLine(
+                    target = RepoRef.AGENT_REPO,
+                    path = GitHubStateBranchStore.ARCADE_HISTORY_PATH,
+                    jsonLine = ArcadeBenchmarkTracker.toHistoryJsonLine(snapshot),
+                    commitMessage = "chore(benchmarks): append ARCADE history (${snapshot.commitSha.take(9)})",
+                )
+                println("Persisted ARCADE benchmark snapshot to ${RepoRef.AGENT_REPO.fullName}@$stateBranch")
+            }
             println("Persisted triage history to ${RepoRef.AGENT_REPO.fullName}@$stateBranch")
         }
     }

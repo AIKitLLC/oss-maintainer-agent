@@ -280,7 +280,7 @@ class GitHubStateBranchStore(
 
     private fun validatePath(path: String) {
         require(ALLOWED_PATH_REGEX.matches(path) && !path.contains("..")) {
-            "State branch path must live under cache/ or history/ without traversal: '$path'"
+            "State branch path must live under cache/, history/, or benchmarks/ without traversal: '$path'"
         }
     }
 
@@ -291,10 +291,12 @@ class GitHubStateBranchStore(
         const val FIXPLAN_CACHE_FILE_PATH = "cache/fixplans.json"
         const val LATEST_HISTORY_PATH = "history/latest.json"
         const val RUNS_HISTORY_PATH = "history/runs.jsonl"
+        const val ARCADE_LATEST_PATH = "benchmarks/latest.json"
+        const val ARCADE_HISTORY_PATH = "benchmarks/arcade-history.jsonl"
         const val MAX_FILE_BYTES = 512 * 1024 // 512 KiB safety cap
         const val DEFAULT_MAX_HISTORY_LINES = 500
         const val HARD_MAX_HISTORY_LINES = 2_000
 
-        private val ALLOWED_PATH_REGEX = Regex("^(cache|history)/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$")
+        private val ALLOWED_PATH_REGEX = Regex("^(cache|history|benchmarks)/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$")
     }
 }

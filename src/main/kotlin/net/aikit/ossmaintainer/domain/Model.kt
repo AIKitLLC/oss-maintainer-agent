@@ -184,3 +184,34 @@ data class RunTelemetry(
     val cacheHitRate: Double
         get() = if (cacheLookups == 0) 0.0 else cacheHits.toDouble() / cacheLookups
 }
+
+/** Deterministic ARCADE architectural health snapshot (`M-ARCADE-BENCH`, docs/DESIGN.md WHY §2). */
+data class ArcadeHealthSnapshot(
+    val repo: RepoRef,
+    val commitSha: String,
+    val workflowRunId: Long,
+    val workflowRunUrl: String,
+    val analyzedAt: Instant,
+    val components: Int,
+    val entities: Int,
+    val edges: Int,
+    val balancedArchitectureScore: Double,
+    val principleAlignmentScore: Double,
+    val dependencyHealth: Double,
+    val rci: Double,
+    val turboMq: Double,
+    val twoWayPairRatio: Double,
+    val totalSmells: Int,
+    val cyclicDependencies: Int,
+    val smellCountsByType: Map<String, Int> = emptyMap(),
+)
+
+/** Longitudinal ARCADE delta vs earliest recorded baseline on `triage-state/benchmarks/`. */
+data class ArcadeBenchmarkDelta(
+    val baselineCommitSha: String,
+    val snapshotCount: Int,
+    val balancedScoreDelta: Double,
+    val principleAlignmentDelta: Double,
+    val totalSmellsDelta: Int,
+    val cyclicDependenciesDelta: Int,
+)
