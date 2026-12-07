@@ -1,0 +1,14 @@
+{
+  "embabel/embabel-agent#2175@2026-12-07T17:01:59Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2175,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2175",
+    "issueTitleExcerpt" : "Anthropic: send `thinking: between_tools` for `withoutThinking()` on Claude Sonnet 5.5",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2175-anthropic-send-thinking-between-tool",
+    "summary" : "Send `thinking: between_tools` for `withoutThinking()` on Claude Sonnet 5.5 by bumping anthropic-java and updating `AnthropicOptionsConverter`.",
+    "suspectedScope" : "embabel-agent-anthropic, AnthropicOptionsConverter",
+    "testFirstSteps" : [ "Write unit test expecting `between_tools` thinking configuration for Sonnet 5.5 when `withoutThinking()` is requested.", "Bump anthropic-java dependency version and update `AnthropicOptionsConverter` to map Sonnet 5.5 opt-out to `between_tools`.", "Verify with Anthropic integration tests and check architecture score delta." ],
+    "riskNotes" : [ "Binary compatibility of spring-ai-anthropic with newer anthropic-java versions.", "Handling effort level limits for `between_tools` to avoid HTTP 400 errors." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  }
+}
