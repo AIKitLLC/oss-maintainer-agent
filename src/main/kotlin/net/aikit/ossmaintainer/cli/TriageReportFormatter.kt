@@ -139,10 +139,33 @@ object TriageReportFormatter {
             appendLine("- **Completed (UTC)**: `${telemetry.completedAt}`")
             appendLine("- **Run duration**: `$durationSec` (`${telemetry.durationMs} ms`)")
             appendLine("- **Classification cache**: `${telemetry.cacheHits}` hits / `${telemetry.cacheLookups}` lookups (`$hitPct` hit rate; `${telemetry.cacheEntries}` cached entries)")
+            appendLine("- **FixPlan cache**: `${if (telemetry.fixPlanCacheHit) "hit (0 LLM calls)" else "miss"}`")
             appendLine("- **LLM calls used**: `${telemetry.llmCallsUsed}` / `${telemetry.maxLlmCallsPerDay}` daily cap")
             appendLine("- **Auth mode**: `${Redactor.excerpt(telemetry.authMode, 40)}`")
+            if (!telemetry.installationScope.isNullOrBlank()) {
+                val scopeLabel = if (telemetry.installationScope == "selected") {
+                    "`selected` (least-privilege)"
+                } else {
+                    "`${Redactor.excerpt(telemetry.installationScope, 30)}` (recommend tightening installation to `selected` repos: `AIKitLLC/oss-maintainer-agent`, `AIKitLLC/embabel-agent`)"
+                }
+                appendLine("- **GitHub App installation scope**: $scopeLabel")
+            }
             if (!telemetry.stateBranch.isNullOrBlank()) {
                 appendLine("- **State branch**: `${Redactor.excerpt(telemetry.stateBranch, 40)}`")
+            }
+            telemetry.rolling30d?.let { r ->
+                val p50Sec = String.format(Locale.US, "%.2fs", r.p50DurationMs / 1000.0)
+                val p95Sec = String.format(Locale.US, "%.2fs", r.p95DurationMs / 1000.0)
+                val avgHit = String.format(Locale.US, "%.1f%%", r.avgCacheHitRate * 100.0)
+                val vcpuPct = String.format(Locale.US, "%.1f%%", r.freeTierVcpuPercent)
+                val gibPct = String.format(Locale.US, "%.1f%%", r.freeTierGibPercent)
+                val statusTag = if (r.budgetWarning) "WARNING (>80% Free Tier)" else "OK"
+                appendLine(
+                    "- **Rolling ${r.windowDays}d ops & Free Tier budget (`$statusTag`)**: `${r.runCount}` runs, " +
+                        "p50 `$p50Sec` / p95 `$p95Sec`, avg cache hit `$avgHit`, LLM calls saved `${r.totalLlmCallsSaved}` (used `${r.totalLlmCallsUsed}`), " +
+                        "projected `${r.projectedRunsPerMonth} runs/mo` = `${r.projectedMonthlyVcpuSeconds.toInt()} vCPU-s` (`$vcpuPct` of 180k Free Tier) / " +
+                        "`${r.projectedMonthlyGibSeconds.toInt()} GiB-s` (`$gibPct` of 360k Free Tier)",
+                )
             }
         }
     }
@@ -274,6 +297,25 @@ object TriageReportFormatter {
                     "maxLlmCallsPerDay" to t.maxLlmCallsPerDay,
                     "authMode" to Redactor.excerpt(t.authMode, 40),
                     "stateBranch" to t.stateBranch?.let { Redactor.excerpt(it, 40) },
+                    "fixPlanCacheHit" to t.fixPlanCacheHit,
+                    "installationScope" to t.installationScope?.let { Redactor.excerpt(it, 30) },
+                    "rolling30d" to t.rolling30d?.let { r ->
+                        linkedMapOf(
+                            "windowDays" to r.windowDays,
+                            "runCount" to r.runCount,
+                            "p50DurationMs" to r.p50DurationMs,
+                            "p95DurationMs" to r.p95DurationMs,
+                            "avgCacheHitRate" to r.avgCacheHitRate,
+                            "totalLlmCallsUsed" to r.totalLlmCallsUsed,
+                            "totalLlmCallsSaved" to r.totalLlmCallsSaved,
+                            "projectedRunsPerMonth" to r.projectedRunsPerMonth,
+                            "projectedMonthlyVcpuSeconds" to r.projectedMonthlyVcpuSeconds,
+                            "projectedMonthlyGibSeconds" to r.projectedMonthlyGibSeconds,
+                            "freeTierVcpuPercent" to r.freeTierVcpuPercent,
+                            "freeTierGibPercent" to r.freeTierGibPercent,
+                            "budgetWarning" to r.budgetWarning,
+                        )
+                    },
                 )
             },
         )
@@ -302,6 +344,7 @@ object TriageReportFormatter {
             "cacheHitRate" to telemetry.cacheHitRate,
             "cacheEntries" to telemetry.cacheEntries,
             "llmCallsUsed" to telemetry.llmCallsUsed,
+            "fixPlanCacheHit" to telemetry.fixPlanCacheHit,
             "authMode" to Redactor.excerpt(telemetry.authMode, 40),
             "syncAhead" to effectiveSync?.ahead,
             "syncBehind" to effectiveSync?.behind,

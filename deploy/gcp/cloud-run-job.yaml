@@ -68,6 +68,8 @@ spec:
                 #   value: "true"
                 # - name: OSM_STATE_BRANCH
                 #   value: "triage-state"
+                # - name: OSM_PROJECTED_RUNS_PER_MONTH
+                #   value: "1440"
                 # - name: OSM_GITHUB_APP_ID
                 #   valueFrom:
                 #     secretKeyRef:

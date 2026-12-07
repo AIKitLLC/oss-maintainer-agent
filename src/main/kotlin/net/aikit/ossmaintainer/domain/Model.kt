@@ -148,6 +148,23 @@ data class FixPlan(
     val dryRun: Boolean = true,
 )
 
+/** Rolling 30-day operational & GCP Always Free budget summary derived from `triage-state/history/runs.jsonl`. */
+data class RollingOpsSummary(
+    val windowDays: Int,
+    val runCount: Int,
+    val p50DurationMs: Long,
+    val p95DurationMs: Long,
+    val avgCacheHitRate: Double,
+    val totalLlmCallsUsed: Int,
+    val totalLlmCallsSaved: Int,
+    val projectedRunsPerMonth: Int,
+    val projectedMonthlyVcpuSeconds: Double,
+    val projectedMonthlyGibSeconds: Double,
+    val freeTierVcpuPercent: Double,
+    val freeTierGibPercent: Double,
+    val budgetWarning: Boolean,
+)
+
 /** Operational telemetry for a single triage run (`M-OPS-EFFICIENCY`). */
 data class RunTelemetry(
     val completedAt: Instant,
@@ -159,6 +176,9 @@ data class RunTelemetry(
     val maxLlmCallsPerDay: Int,
     val authMode: String,
     val stateBranch: String? = null,
+    val fixPlanCacheHit: Boolean = false,
+    val installationScope: String? = null,
+    val rolling30d: RollingOpsSummary? = null,
 ) {
     val cacheLookups: Int get() = cacheHits + cacheMisses
     val cacheHitRate: Double

@@ -23,6 +23,7 @@ import net.aikit.ossmaintainer.domain.ForkPrSummary
 import net.aikit.ossmaintainer.domain.RankedItem
 import net.aikit.ossmaintainer.domain.RepoRef
 import net.aikit.ossmaintainer.domain.TriageRanking
+import net.aikit.ossmaintainer.domain.UpstreamItem
 import net.aikit.ossmaintainer.domain.WorkKind
 import net.aikit.ossmaintainer.guard.DailyBudgetExceeded
 import net.aikit.ossmaintainer.guard.KillSwitchEngaged
@@ -32,6 +33,151 @@ import net.aikit.ossmaintainer.llm.FreeLlmPort
 import net.aikit.ossmaintainer.llm.LlmCompletionRequest
 import net.aikit.ossmaintainer.llm.LlmProviderException
 import tools.jackson.databind.json.JsonMapper
+
+/**
+ * Bounded LRU cache for LLM-generated [FixPlan] drafts keyed by `repo#number@updatedAt->targetFork`
+ * so steady-state warm runs consume `0` LLM calls when the top candidate issue has not changed.
+ */
+class FixPlanCache(private val maxEntries: Int = DEFAULT_MAX_ENTRIES) {
+    private val mapper: JsonMapper = JsonMapper.builder().build()
+    private val entries: MutableMap<String, FixPlan> = LinkedHashMap(16, 0.75f, true)
+    private var hitCount: Int = 0
+    private var missCount: Int = 0
+    private var dirty: Boolean = false
+
+    init {
+        require(maxEntries in 1..HARD_MAX_ENTRIES) { "maxEntries must be 1..$HARD_MAX_ENTRIES" }
+    }
+
+    @Synchronized
+    fun get(sourceRepo: RepoRef, item: UpstreamItem, targetRepo: RepoRef): FixPlan? {
+        val found = entries[cacheKey(sourceRepo, item, targetRepo)]
+        if (found != null) {
+            hitCount++
+        } else {
+            missCount++
+        }
+        return found
+    }
+
+    @Synchronized
+    fun put(sourceRepo: RepoRef, item: UpstreamItem, plan: FixPlan) {
+        val key = cacheKey(sourceRepo, item, plan.targetRepo)
+        val previous = entries.put(key, plan)
+        evictIfNeeded()
+        if (previous != plan) {
+            dirty = true
+        }
+    }
+
+    @Synchronized
+    fun size(): Int = entries.size
+
+    @Synchronized
+    fun hits(): Int = hitCount
+
+    @Synchronized
+    fun misses(): Int = missCount
+
+    @Synchronized
+    fun isDirty(): Boolean = dirty
+
+    @Synchronized
+    fun markClean() {
+        dirty = false
+    }
+
+    /** Loads cached plans from JSON (`triage-state/cache/fixplans.json`). Does not mark dirty. */
+    @Synchronized
+    fun loadFromJson(rawJson: String): Int {
+        if (rawJson.isBlank()) return 0
+        var loaded = 0
+        try {
+            val root = mapper.readTree(rawJson)
+            if (!root.isObject) return 0
+            for ((key, node) in root.properties()) {
+                val issueNumber = node.path("issueNumber").asInt(0)
+                val issueUrl = node.path("issueUrl").asString("")
+                val summary = Redactor.excerpt(node.path("summary").asString(""), 220)
+                val targetRaw = node.path("targetRepo").asString("")
+                val targetRepo = try {
+                    if (targetRaw.isNotBlank()) RepoRef.parse(targetRaw) else RepoRef.FORK
+                } catch (_: Exception) {
+                    continue
+                }
+                val steps = extractStrings(node.path("testFirstSteps"), 5)
+                val risks = extractStrings(node.path("riskNotes"), 4)
+                if (issueNumber <= 0 || issueUrl.isBlank() || summary.isBlank() || steps.isEmpty()) continue
+                entries[key] = FixPlan(
+                    issueNumber = issueNumber,
+                    issueUrl = issueUrl,
+                    issueTitleExcerpt = Redactor.excerpt(node.path("issueTitleExcerpt").asString(""), 120),
+                    targetRepo = targetRepo,
+                    proposedBranch = Redactor.excerpt(node.path("proposedBranch").asString("fix/issue-$issueNumber"), 80),
+                    summary = summary,
+                    suspectedScope = Redactor.excerpt(node.path("suspectedScope").asString(""), 160),
+                    testFirstSteps = steps,
+                    riskNotes = risks,
+                    generatedBy = Redactor.excerpt(node.path("generatedBy").asString("cached"), 80),
+                    dryRun = true,
+                )
+                loaded++
+            }
+            evictIfNeeded()
+        } catch (_: Exception) {
+            // Corrupt cache JSON is ignored safely; fresh plans overwrite it.
+        }
+        return loaded
+    }
+
+    /** Exports redacted FixPlan entries as pretty-printed JSON. */
+    @Synchronized
+    fun exportToJson(): String {
+        val serialized = linkedMapOf<String, Map<String, Any>>()
+        for ((k, p) in entries) {
+            serialized[k] = linkedMapOf(
+                "issueNumber" to p.issueNumber,
+                "issueUrl" to p.issueUrl,
+                "issueTitleExcerpt" to Redactor.excerpt(p.issueTitleExcerpt, 120),
+                "targetRepo" to p.targetRepo.fullName,
+                "proposedBranch" to Redactor.excerpt(p.proposedBranch, 80),
+                "summary" to Redactor.excerpt(p.summary, 220),
+                "suspectedScope" to Redactor.excerpt(p.suspectedScope, 160),
+                "testFirstSteps" to p.testFirstSteps.map { Redactor.excerpt(it, 160) },
+                "riskNotes" to p.riskNotes.map { Redactor.excerpt(it, 160) },
+                "generatedBy" to Redactor.excerpt(p.generatedBy, 80),
+            )
+        }
+        return mapper.writerWithDefaultPrettyPrinter().writeValueAsString(serialized)
+    }
+
+    private fun extractStrings(node: tools.jackson.databind.JsonNode, maxItems: Int): List<String> =
+        buildList {
+            if (node.isArray) {
+                for (el in node) {
+                    val v = Redactor.excerpt(el.asString(""), 160)
+                    if (v.isNotBlank()) add(v)
+                    if (size >= maxItems) break
+                }
+            }
+        }
+
+    private fun evictIfNeeded() {
+        val iter = entries.entries.iterator()
+        while (entries.size > maxEntries && iter.hasNext()) {
+            iter.next()
+            iter.remove()
+        }
+    }
+
+    private fun cacheKey(sourceRepo: RepoRef, item: UpstreamItem, targetRepo: RepoRef): String =
+        "${sourceRepo.fullName}#${item.number}@${item.updatedAt}->${targetRepo.fullName}"
+
+    companion object {
+        const val DEFAULT_MAX_ENTRIES = 50
+        const val HARD_MAX_ENTRIES = 200
+    }
+}
 
 /**
  * Read-only autonomous fix-planning stage (`RankedItem -> FixPlan`, `docs/DESIGN.md §3`).
@@ -49,6 +195,7 @@ import tools.jackson.databind.json.JsonMapper
 class FixPlanner(
     private val llm: FreeLlmPort? = null,
     private val maxBodyChars: Int = 4000,
+    private val cache: FixPlanCache? = null,
 ) {
     private val mapper: JsonMapper = JsonMapper.builder().build()
 
@@ -69,15 +216,23 @@ class FixPlanner(
         candidate: RankedItem,
         targetRepo: RepoRef = RepoRef.FORK,
         dryRun: Boolean = true,
+        sourceRepo: RepoRef = RepoRef.UPSTREAM,
     ): FixPlan {
         require(!candidate.injectionSuspected) {
             "Refusing to plan fix for injection-suspected issue #${candidate.item.number}; human review required"
+        }
+        cache?.get(sourceRepo, candidate.item, targetRepo)?.let { cached ->
+            return cached.copy(dryRun = dryRun)
         }
         val branch = buildBranchName(candidate.item.number, candidate.item.title)
         val titleExcerpt = Redactor.excerpt(candidate.item.title, 120)
 
         val llmPlan = if (llm != null) tryPlanWithLlm(candidate, targetRepo, branch, titleExcerpt, dryRun) else null
-        return llmPlan ?: deterministicPlan(candidate, targetRepo, branch, titleExcerpt, dryRun)
+        if (llmPlan != null) {
+            cache?.put(sourceRepo, candidate.item, llmPlan)
+            return llmPlan
+        }
+        return deterministicPlan(candidate, targetRepo, branch, titleExcerpt, dryRun)
     }
 
     private fun tryPlanWithLlm(
