@@ -6,11 +6,11 @@
     "ahead" : 30,
     "behind" : 0,
     "inSync" : true,
-    "checkedAt" : "2026-12-07T21:18:46.221926780Z"
+    "checkedAt" : "2026-12-07T22:00:59.798567657Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-07T21:18:46.928083624Z",
+    "checkedAt" : "2026-12-07T22:01:00.590297244Z",
     "recentCiRuns" : [ {
       "id" : 47897886113,
       "workflowName" : "Deploy Snapshots",
@@ -241,7 +241,7 @@
       "url" : "https://github.com/AIKitLLC/embabel-agent/pull/2"
     } ]
   },
-  "triagedCount" : 56,
+  "triagedCount" : 55,
   "items" : [ {
     "rank" : 1,
     "number" : 2175,
@@ -618,17 +618,6 @@
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a library replacement and architecture upgrade proposal.)", "updated 3 day(s) ago" ]
   }, {
     "rank" : 35,
-    "number" : 978,
-    "url" : "https://github.com/embabel/embabel-agent/issues/978",
-    "kind" : "OTHER",
-    "score" : 0.3364705882352942,
-    "commentCount" : 42,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Add validation mechanism that does not require JSR-380 annotations",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes a new programmatic validation mechanism, which is a significant feature r", "updated 4 day(s) ago" ]
-  }, {
-    "rank" : 36,
     "number" : 2144,
     "url" : "https://github.com/embabel/embabel-agent/issues/2144",
     "kind" : "OTHER",
@@ -638,6 +627,17 @@
     "coveredByForkPr" : null,
     "titleExcerpt" : "Upgrade to A2A 1.0 with A2A Java SDK org.a2aproject.sdk 1.4.0.Final",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a library upgrade and feature migration request to adopt a new major versi", "updated 4 day(s) ago" ]
+  }, {
+    "rank" : 36,
+    "number" : 978,
+    "url" : "https://github.com/embabel/embabel-agent/issues/978",
+    "kind" : "OTHER",
+    "score" : 0.33142857142857146,
+    "commentCount" : 42,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "Add validation mechanism that does not require JSR-380 annotations",
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes a new programmatic validation mechanism, which is a significant feature r", "updated 5 day(s) ago" ]
   }, {
     "rank" : 37,
     "number" : 2054,
@@ -838,17 +838,6 @@
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Request for a new feature to add a veto plan checker interface.)", "updated 71 day(s) ago" ]
   }, {
     "rank" : 55,
-    "number" : 64,
-    "url" : "https://github.com/embabel/embabel-agent/issues/64",
-    "kind" : "OTHER",
-    "score" : 0.2140540540540541,
-    "commentCount" : 2,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Kotlin DSL improvements",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Request for architectural improvements and feature parity in Kotlin DSL.)", "updated 81 day(s) ago" ]
-  }, {
-    "rank" : 56,
     "number" : 2208,
     "url" : "https://github.com/embabel/embabel-agent/issues/2208",
     "kind" : "OTHER",
@@ -864,23 +853,40 @@
     "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2175",
     "targetRepo" : "AIKitLLC/embabel-agent",
     "proposedBranch" : "fix/issue-2175-anthropic-send-thinking-between-tool",
-    "summary" : "Send `thinking: between_tools` via AnthropicOptionsConverter for Claude Sonnet 5.5 when withoutThinking() is requested.",
+    "summary" : "Send `thinking: between_tools` for `withoutThinking()` on Claude Sonnet 5.5 by bumping anthropic-java and updating `AnthropicOptionsConverter`.",
     "suspectedScope" : "embabel-agent-anthropic, AnthropicOptionsConverter",
-    "testFirstSteps" : [ "Write a failing unit test asserting AnthropicOptionsConverter produces `between_tools` thinking mode for Sonnet 5.5 with withoutThinking().", "Update AnthropicOptionsConverter to map Sonnet 5.5 opt-out to `between_tools` and verify version/compatibility requirements.", "Run Anthropic integration tests and check that architecture score remains unchanged." ],
-    "riskNotes" : [ "Ensure binary compatibility of the bumped anthropic-java version with spring-ai-anthropic.", "Verify that effort limits are properly clamped to avoid 400 errors with between_tools." ],
+    "testFirstSteps" : [ "Write unit test expecting `between_tools` thinking configuration for Sonnet 5.5 when `withoutThinking()` is requested.", "Bump anthropic-java dependency version and update `AnthropicOptionsConverter` to map Sonnet 5.5 opt-out to `between_tools`.", "Verify with Anthropic integration tests and check architecture score delta." ],
+    "riskNotes" : [ "Binary compatibility of spring-ai-anthropic with newer anthropic-java versions.", "Handling effort level limits for `between_tools` to avoid HTTP 400 errors." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite",
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-07T21:18:49.546773321Z",
-    "durationMs" : 8192,
-    "cacheHits" : 50,
+    "completedAt" : "2026-12-07T22:01:02.313037949Z",
+    "durationMs" : 7045,
+    "cacheHits" : 49,
     "cacheMisses" : 0,
     "cacheHitRate" : 1.0,
     "cacheEntries" : 50,
-    "llmCallsUsed" : 1,
+    "llmCallsUsed" : 0,
     "maxLlmCallsPerDay" : 100,
     "authMode" : "github-app",
-    "stateBranch" : "triage-state"
+    "stateBranch" : "triage-state",
+    "fixPlanCacheHit" : true,
+    "installationScope" : "all",
+    "rolling30d" : {
+      "windowDays" : 30,
+      "runCount" : 5,
+      "p50DurationMs" : 8192,
+      "p95DurationMs" : 189602,
+      "avgCacheHitRate" : 0.7991967871485943,
+      "totalLlmCallsUsed" : 53,
+      "totalLlmCallsSaved" : 201,
+      "projectedRunsPerMonth" : 1440,
+      "projectedMonthlyVcpuSeconds" : 24756.48,
+      "projectedMonthlyGibSeconds" : 12378.24,
+      "freeTierVcpuPercent" : 13.753599999999999,
+      "freeTierGibPercent" : 3.4383999999999997,
+      "budgetWarning" : false
+    }
   }
 }
