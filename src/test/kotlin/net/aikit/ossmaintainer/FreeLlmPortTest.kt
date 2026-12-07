@@ -278,4 +278,98 @@ class FreeLlmPortTest {
         assertNotNull(chain)
         assertEquals("google-gemini-free>openrouter-free>nvidia-nim-free", chain!!.providerName)
     }
+
+    @Test
+    fun `ColabNinfer sends Bearer auth, supports both v1 base and full completions URL, and parses JSON`() {
+        val seenAuth = AtomicReference<String?>()
+        val seenBody = AtomicReference<String?>()
+        server.createContext("/v1/chat/completions") { ex ->
+            seenAuth.set(ex.requestHeaders.getFirst("Authorization"))
+            seenBody.set(ex.requestBody.readBytes().toString(StandardCharsets.UTF_8))
+            val body = """{"choices":[{"message":{"content":"{\"kind\":\"BUG\",\"confidence\":0.96,\"rationale\":\"3x child query\"}"}}]}"""
+                .toByteArray(StandardCharsets.UTF_8)
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+
+        val portFromBase = OpenAiCompatibleFreeLlmPort(
+            endpoint = LlmProviderEndpoint.ColabNinfer(baseUrl = "$baseUrl/v1"),
+            apiKeySupplier = { "colab-secret-token-xyz-987654" },
+        )
+        val res1 = portFromBase.complete(sampleReq)
+        assertEquals("Bearer colab-secret-token-xyz-987654", seenAuth.get())
+        assertEquals("colab-ninfer", res1.provider)
+        assertEquals("Qwen4-35B-A3B", res1.model)
+        assertTrue(seenBody.get()!!.contains("\"Qwen4-35B-A3B\""))
+        assertTrue(res1.text.contains("BUG"))
+
+        val portFromFullUrl = OpenAiCompatibleFreeLlmPort(
+            endpoint = LlmProviderEndpoint.ColabNinfer(baseUrl = "$baseUrl/v1/chat/completions", model = "Qwen4-35B-A3B"),
+            apiKeySupplier = { "colab-secret-token-xyz-987654" },
+        )
+        val res2 = portFromFullUrl.complete(sampleReq)
+        assertEquals("colab-ninfer", res2.provider)
+        assertTrue(res2.text.contains("BUG"))
+    }
+
+    @Test
+    fun `ColabNinfer redacts Bearer secret on HTTP 5xx and falls back cleanly on 5xx or timeout`() {
+        val secret = "colab-custom-bearer-secret-99999"
+        server.createContext("/v1/chat/completions") { ex ->
+            val body = "upstream error echoing $secret".toByteArray(StandardCharsets.UTF_8)
+            ex.sendResponseHeaders(502, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.createContext("/slow/chat/completions") { ex ->
+            Thread.sleep(400)
+            val body = """{"choices":[{"message":{"content":"{}"}}]}""".toByteArray(StandardCharsets.UTF_8)
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+
+        val colab502 = OpenAiCompatibleFreeLlmPort(
+            endpoint = LlmProviderEndpoint.ColabNinfer(baseUrl = "$baseUrl/v1"),
+            apiKeySupplier = { secret },
+        )
+        val ex502 = assertThrows<LlmProviderException> { colab502.complete(sampleReq) }
+        assertEquals(502, ex502.statusCode)
+        assertFalse(ex502.message!!.contains(secret))
+        assertTrue(ex502.message!!.contains("[REDACTED]"))
+
+        val colabTimeout = OpenAiCompatibleFreeLlmPort(
+            endpoint = LlmProviderEndpoint.ColabNinfer(baseUrl = "$baseUrl/slow"),
+            apiKeySupplier = { secret },
+            requestTimeout = Duration.ofMillis(100),
+        )
+        val geminiFallback = object : FreeLlmPort {
+            override val providerName = "google-gemini-free"
+            override val modelName = "gemini-3.5-flash-lite"
+            override fun complete(request: LlmCompletionRequest) =
+                LlmCompletionResponse("""{"kind":"BUG","confidence":0.9}""", providerName, modelName)
+        }
+
+        assertEquals("google-gemini-free", FallbackFreeLlmPort(listOf(colab502, geminiFallback)).complete(sampleReq).provider)
+        assertEquals("google-gemini-free", FallbackFreeLlmPort(listOf(colabTimeout, geminiFallback)).complete(sampleReq).provider)
+    }
+
+    @Test
+    fun `FreeLlmProviders wires colab-ninfer first when OSM_COLAB_LLM_URL and API key are set`() {
+        val off = KillSwitch(OssMaintainerSettings(), env = { null }, fileExists = { false })
+        val gate = OutboundGate.from(OssMaintainerSettings(), off)
+        val chain = FreeLlmProviders.fromEnv(
+            gate = gate,
+            env = {
+                when (it) {
+                    "OSM_COLAB_LLM_URL" -> "https://llm.example.invalid/v1/chat/completions"
+                    "OSM_COLAB_LLM_API_KEY" -> "colab-bearer-token-12345"
+                    "OSM_COLAB_LLM_MODEL" -> "Qwen4-35B-A3B"
+                    "GOOGLE_API_KEY" -> "AIzaSyA12345678901234567890123456789012"
+                    else -> null
+                }
+            },
+        )
+        assertNotNull(chain)
+        assertEquals("colab-ninfer>google-gemini-free", chain!!.providerName)
+        assertEquals("Qwen4-35B-A3B", chain.modelName)
+    }
 }

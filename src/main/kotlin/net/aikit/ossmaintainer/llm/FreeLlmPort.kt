@@ -232,6 +232,35 @@ sealed interface LlmProviderEndpoint {
             const val DEFAULT_BASE_URL = "https://api.groq.com/openai/v1"
         }
     }
+
+    /**
+     * Self-hosted OpenAI-compatible Colab/NInfer endpoint (e.g., Qwen4-35B-A3B behind
+     * Caddy + FRP tunnel). Accepts either a `/v1` base URL or a full `/v1/chat/completions` URL.
+     */
+    data class ColabNinfer(
+        val baseUrl: String,
+        override val model: String = DEFAULT_MODEL,
+    ) : LlmProviderEndpoint {
+        override val providerName: String = "colab-ninfer"
+
+        init {
+            require(model.isNotBlank() && !model.contains("..")) { "Invalid Colab/NInfer model: $model" }
+            validateHttpUrl("baseUrl", baseUrl)
+        }
+
+        fun resolvedChatCompletionsUri(): URI {
+            val normalized = baseUrl.trimEnd('/')
+            return if (normalized.endsWith("/chat/completions")) {
+                URI.create(normalized)
+            } else {
+                URI.create("$normalized/chat/completions")
+            }
+        }
+
+        companion object {
+            const val DEFAULT_MODEL = "Qwen4-35B-A3B"
+        }
+    }
 }
 
 private val SAFE_ID_PATTERN = Regex("^[A-Za-z0-9._-]+$")
@@ -342,20 +371,22 @@ class GoogleGenAiRestLlmPort(
         val response = try {
             httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream())
         } catch (e: Exception) {
+            val safeError = Redactor.redact((e.message ?: e.javaClass.simpleName).replace(credential, "[REDACTED]"))
             throw LlmProviderException(
                 providerName,
                 null,
-                "$providerName HTTP request failed: ${Redactor.redact(e.message ?: e.javaClass.simpleName)}",
+                "$providerName HTTP request failed: $safeError",
                 e,
             )
         }
 
         val responseText = response.body().use { readBoundedResponse(it, providerName) }
         if (response.statusCode() !in 200..299) {
+            val safeBody = Redactor.excerpt(responseText.replace(credential, "[REDACTED]"), 160)
             throw LlmProviderException(
                 providerName,
                 response.statusCode(),
-                "$providerName returned HTTP ${response.statusCode()}: ${Redactor.excerpt(responseText, 160)}",
+                "$providerName returned HTTP ${response.statusCode()}: $safeBody",
             )
         }
 
@@ -392,12 +423,13 @@ class OpenAiCompatibleFreeLlmPort(
 
     private val mapper: JsonMapper = JsonMapper.builder().build()
 
-    private val baseUrl: String = when (endpoint) {
-        is LlmProviderEndpoint.OpenRouterFree -> endpoint.baseUrl.trimEnd('/')
-        is LlmProviderEndpoint.NvidiaNimFree -> endpoint.baseUrl.trimEnd('/')
-        is LlmProviderEndpoint.GroqFree -> endpoint.baseUrl.trimEnd('/')
+    private val completionsUri: URI = when (endpoint) {
+        is LlmProviderEndpoint.OpenRouterFree -> URI.create("${endpoint.baseUrl.trimEnd('/')}/chat/completions")
+        is LlmProviderEndpoint.NvidiaNimFree -> URI.create("${endpoint.baseUrl.trimEnd('/')}/chat/completions")
+        is LlmProviderEndpoint.GroqFree -> URI.create("${endpoint.baseUrl.trimEnd('/')}/chat/completions")
+        is LlmProviderEndpoint.ColabNinfer -> endpoint.resolvedChatCompletionsUri()
         else -> throw IllegalArgumentException(
-            "OpenAiCompatibleFreeLlmPort only supports OpenRouterFree, NvidiaNimFree, or GroqFree",
+            "OpenAiCompatibleFreeLlmPort only supports OpenRouterFree, NvidiaNimFree, GroqFree, or ColabNinfer",
         )
     }
 
@@ -408,7 +440,7 @@ class OpenAiCompatibleFreeLlmPort(
         val apiKey = apiKeySupplier()?.takeIf { it.isNotBlank() }
             ?: throw LlmProviderException(providerName, null, "$providerName API key is not configured")
 
-        val uri = URI.create("$baseUrl/chat/completions")
+        val uri = completionsUri
         val payload = linkedMapOf(
             "model" to endpoint.model,
             "temperature" to request.temperature,
@@ -436,20 +468,22 @@ class OpenAiCompatibleFreeLlmPort(
         val response = try {
             httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream())
         } catch (e: Exception) {
+            val safeError = Redactor.redact((e.message ?: e.javaClass.simpleName).replace(apiKey, "[REDACTED]"))
             throw LlmProviderException(
                 providerName,
                 null,
-                "$providerName HTTP request failed: ${Redactor.redact(e.message ?: e.javaClass.simpleName)}",
+                "$providerName HTTP request failed: $safeError",
                 e,
             )
         }
 
         val responseText = response.body().use { readBoundedResponse(it, providerName) }
         if (response.statusCode() !in 200..299) {
+            val safeBody = Redactor.excerpt(responseText.replace(apiKey, "[REDACTED]"), 160)
             throw LlmProviderException(
                 providerName,
                 response.statusCode(),
-                "$providerName returned HTTP ${response.statusCode()}: ${Redactor.excerpt(responseText, 160)}",
+                "$providerName returned HTTP ${response.statusCode()}: $safeBody",
             )
         }
 
@@ -469,7 +503,10 @@ class OpenAiCompatibleFreeLlmPort(
 /** Builds a guarded, ordered free-tier provider chain solely from runtime environment variables. */
 object FreeLlmProviders {
 
-    val DEFAULT_ORDER = listOf("gemini", "vertex", "openrouter", "nvidia", "groq")
+    val DEFAULT_ORDER = listOf("colab", "gemini", "vertex", "openrouter", "nvidia", "groq")
+
+    private val COLAB_CONNECT_TIMEOUT: Duration = Duration.ofSeconds(3)
+    private val COLAB_REQUEST_TIMEOUT: Duration = Duration.ofSeconds(15)
 
     fun fromEnv(
         gate: OutboundGate,
@@ -486,6 +523,24 @@ object FreeLlmProviders {
         val ports = mutableListOf<FreeLlmPort>()
         for (name in order) {
             when (name) {
+                "colab" -> {
+                    val url = nonBlank(env, "OSM_COLAB_LLM_URL")
+                    val key = nonBlank(env, "OSM_COLAB_LLM_API_KEY")
+                    if (url != null && key != null) {
+                        val model = nonBlank(env, "OSM_COLAB_LLM_MODEL") ?: LlmProviderEndpoint.ColabNinfer.DEFAULT_MODEL
+                        val fastClient = HttpClient.newBuilder()
+                            .connectTimeout(COLAB_CONNECT_TIMEOUT)
+                            .followRedirects(HttpClient.Redirect.NEVER)
+                            .build()
+                        val raw = OpenAiCompatibleFreeLlmPort(
+                            endpoint = LlmProviderEndpoint.ColabNinfer(baseUrl = url, model = model),
+                            apiKeySupplier = { nonBlank(env, "OSM_COLAB_LLM_API_KEY") },
+                            httpClient = fastClient,
+                            requestTimeout = COLAB_REQUEST_TIMEOUT,
+                        )
+                        ports += GuardedLlmPort(raw, gate, dailyBudget)
+                    }
+                }
                 "gemini" -> {
                     val key = nonBlank(env, "GOOGLE_API_KEY") ?: nonBlank(env, "GEMINI_API_KEY")
                     if (key != null) {

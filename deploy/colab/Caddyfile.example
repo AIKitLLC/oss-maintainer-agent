@@ -1,0 +1,28 @@
+# Example Caddyfile on your VPS terminating HTTPS in front of the FRP tunnel to Colab NInfer (127.0.0.1:18080).
+# Never commit real tokens. Provide OSM_COLAB_LLM_API_KEY via Caddy's environment.
+
+llm.example.com {
+    # Block internal NInfer metrics from public exposure
+    @metrics path /metrics /metrics/*
+    respond @metrics 403
+
+    # Require static Bearer token for OpenAI-compatible /v1/* endpoints
+    @api path /v1/*
+    @unauthorized {
+        path /v1/*
+        not header Authorization "Bearer {$OSM_COLAB_LLM_API_KEY}"
+    }
+    respond @unauthorized 401
+
+    handle @api {
+        reverse_proxy 127.0.0.1:18080 {
+            flush_interval -1
+            transport http {
+                dial_timeout 5s
+                response_header_timeout 60s
+            }
+        }
+    }
+
+    respond 404
+}
