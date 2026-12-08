@@ -185,6 +185,23 @@ data class RunTelemetry(
         get() = if (cacheLookups == 0) 0.0 else cacheHits.toDouble() / cacheLookups
 }
 
+/** Compact historical run record rendered in the `#13` Recent Runs table. */
+data class RecentRunEntry(
+    val completedAt: Instant,
+    val durationMs: Long,
+    val cacheHits: Int,
+    val cacheMisses: Int,
+    val fixPlanCacheHit: Boolean,
+    val llmCallsUsed: Int,
+    val triagedCount: Int,
+    val syncAhead: Int?,
+    val syncBehind: Int?,
+) {
+    val cacheLookups: Int get() = cacheHits + cacheMisses
+    val cacheHitRate: Double
+        get() = if (cacheLookups == 0) 0.0 else cacheHits.toDouble() / cacheLookups
+}
+
 /** Deterministic ARCADE architectural health snapshot (`M-ARCADE-BENCH`, docs/DESIGN.md WHY §2). */
 data class ArcadeHealthSnapshot(
     val repo: RepoRef,
@@ -204,6 +221,11 @@ data class ArcadeHealthSnapshot(
     val totalSmells: Int,
     val cyclicDependencies: Int,
     val smellCountsByType: Map<String, Int> = emptyMap(),
+    val level1HighSmells: Int? = null,
+    val level2TotalSmells: Int? = null,
+    val level2HighSmells: Int? = null,
+    val level2CyclicDependencies: Int? = null,
+    val level2CleanModules: Int? = null,
 )
 
 /** Longitudinal ARCADE delta vs earliest recorded baseline on `triage-state/benchmarks/`. */

@@ -128,11 +128,75 @@ class ArcadeBenchmarkTrackerTest {
         assertTrue(md.contains("M-ARCADE-BENCH"))
         assertTrue(md.contains("7ec616a16"))
         assertTrue(md.contains("0.4122"))
-        assertTrue(md.contains("smells `-1`"))
+        assertTrue(md.contains("L1 smells `-1`"))
 
-        val json = mapper.readTree(TriageReportFormatter.toJson(ranking, arcadeHealth = snap2, arcadeDelta = delta))
+        // Enrich with Level-2 FQN spec report + render head-to-head Fork vs Upstream table + Recent Runs
+        val specJson = """
+            {
+              "inter_module": {"high_smells": 8},
+              "per_module_smells_total": 120,
+              "per_module_high_smells": 65,
+              "per_module": [
+                {"module": "a", "smells": [{"type": "Dependency Cycle"}, {"type": "Concern Overload"}]},
+                {"module": "b", "smells": []}
+              ]
+            }
+        """.trimIndent()
+        val enrichedFork = ArcadeBenchmarkTracker.enrichWithSpecReport(snap2, specJson)
+        assertEquals(8, enrichedFork.level1HighSmells)
+        assertEquals(120, enrichedFork.level2TotalSmells)
+        assertEquals(65, enrichedFork.level2HighSmells)
+        assertEquals(1, enrichedFork.level2CyclicDependencies)
+        assertEquals(1, enrichedFork.level2CleanModules)
+
+        val upstreamBaseline = enrichedFork.copy(
+            repo = RepoRef.UPSTREAM,
+            commitSha = "8f83653d20000000000000000000000000000000",
+            level2TotalSmells = 122,
+            level2CyclicDependencies = 3,
+        )
+        val upstreamRoundTrip = ArcadeBenchmarkTracker.parseSnapshot(ArcadeBenchmarkTracker.serializeSnapshot(upstreamBaseline))
+        assertEquals(122, upstreamRoundTrip!!.level2TotalSmells)
+
+        val recent = listOf(
+            net.aikit.ossmaintainer.domain.RecentRunEntry(
+                completedAt = now,
+                durationMs = 7427L,
+                cacheHits = 49,
+                cacheMisses = 0,
+                fixPlanCacheHit = true,
+                llmCallsUsed = 0,
+                triagedCount = 55,
+                syncAhead = 30,
+                syncBehind = 0,
+            ),
+        )
+        val headToHeadMd = TriageReportFormatter.toMarkdown(
+            ranking,
+            arcadeHealth = enrichedFork,
+            arcadeDelta = delta,
+            upstreamArcade = upstreamRoundTrip,
+            recentRuns = recent,
+        )
+        assertTrue(headToHeadMd.contains("vs Upstream `embabel/embabel-agent`"))
+        assertTrue(headToHeadMd.contains("Level-2 Per-Module FQN Smells"))
+        assertTrue(headToHeadMd.contains("**`-2`** (better)"))
+        assertTrue(headToHeadMd.contains("Recent Autonomous Runs (last 1"))
+        assertTrue(headToHeadMd.contains("7.43s"))
+
+        val json = mapper.readTree(
+            TriageReportFormatter.toJson(
+                ranking,
+                arcadeHealth = enrichedFork,
+                arcadeDelta = delta,
+                upstreamArcade = upstreamRoundTrip,
+                recentRuns = recent,
+            ),
+        )
         assertEquals(2, json.path("arcadeHealth").path("totalSmells").asInt())
-        assertEquals(-1, json.path("arcadeHealth").path("delta").path("totalSmellsDelta").asInt())
+        assertEquals(120, json.path("arcadeHealth").path("level2TotalSmells").asInt())
+        assertEquals(122, json.path("arcadeHealth").path("upstreamBaseline").path("level2TotalSmells").asInt())
+        assertEquals(1, json.path("recentRunsCount").asInt())
     }
 
     @Test
