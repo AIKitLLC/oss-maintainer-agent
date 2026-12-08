@@ -1,0 +1,28 @@
+{
+  "repo" : "embabel/embabel-agent",
+  "commitSha" : "8f83653d21182c0be9393101217f62a2dfed7994",
+  "workflowRunId" : 0,
+  "workflowRunUrl" : "https://github.com/embabel/embabel-agent/commit/8f83653d21182c0be9393101217f62a2dfed7994",
+  "analyzedAt" : "2026-12-08T01:05:45Z",
+  "components" : 52,
+  "entities" : 7148,
+  "edges" : 43286,
+  "balancedArchitectureScore" : 0.4122,
+  "principleAlignmentScore" : 0.6507,
+  "dependencyHealth" : 0.9931,
+  "rci" : 0.6963,
+  "turboMq" : 10.0167,
+  "twoWayPairRatio" : 0.0,
+  "totalSmells" : 30,
+  "cyclicDependencies" : 0,
+  "smellCountsByType" : {
+    "Concern Overload" : 16,
+    "Link/Upstream Overload" : 2,
+    "Scattered Parasitic Functionality" : 12
+  },
+  "level1HighSmells" : 8,
+  "level2TotalSmells" : 122,
+  "level2HighSmells" : 65,
+  "level2CyclicDependencies" : 9,
+  "level2CleanModules" : 32
+}
