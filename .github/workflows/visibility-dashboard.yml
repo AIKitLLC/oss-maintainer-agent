@@ -57,6 +57,9 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      - name: Install pinned AIKitLLC/embabel-agent fork modules
+        if: steps.kill.outputs.engaged != 'true'
+        run: bash scripts/install-fork-embabel.sh
       - name: Compile and resolve classpath
         if: steps.kill.outputs.engaged != 'true'
         run: mvn -q -B -ntp -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/cp.txt
