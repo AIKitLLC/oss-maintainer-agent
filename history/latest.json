@@ -4,13 +4,13 @@
   "dryRun" : false,
   "syncLag" : {
     "ahead" : 30,
-    "behind" : 0,
-    "inSync" : true,
-    "checkedAt" : "2026-12-08T01:12:28.922115456Z"
+    "behind" : 1,
+    "inSync" : false,
+    "checkedAt" : "2026-12-08T02:41:11.057966560Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-08T01:12:29.599105047Z",
+    "checkedAt" : "2026-12-08T02:41:11.840863361Z",
     "recentCiRuns" : [ {
       "id" : 47897886113,
       "workflowName" : "Deploy Snapshots",
@@ -469,12 +469,12 @@
     "number" : 617,
     "url" : "https://github.com/embabel/embabel-agent/issues/617",
     "kind" : "BUG",
-    "score" : 0.8759493670886076,
+    "score" : 0.875,
     "commentCount" : 5,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Action pruning fails to consider alternative paths",
-    "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 49 day(s) ago" ]
+    "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 50 day(s) ago" ]
   }, {
     "rank" : 19,
     "number" : 1834,
@@ -733,12 +733,12 @@
     "number" : 1585,
     "url" : "https://github.com/embabel/embabel-agent/issues/1585",
     "kind" : "OTHER",
-    "score" : 0.30285714285714294,
+    "score" : 0.2995348837209303,
     "commentCount" : 17,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Design: Capability-based model abstraction",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=1.00: This issue proposes a large architectural design and refactoring for capability-ba", "updated 12 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=1.00: This issue proposes a large architectural design and refactoring for capability-ba", "updated 13 day(s) ago" ]
   }, {
     "rank" : 43,
     "number" : 2271,
@@ -799,23 +799,23 @@
     "number" : 2190,
     "url" : "https://github.com/embabel/embabel-agent/issues/2190",
     "kind" : "OTHER",
-    "score" : 0.24000000000000005,
+    "score" : 0.23894736842105269,
     "commentCount" : 0,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Declare each model's capabilities in the provider catalog and check them at startup",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This is a feature proposal for architectural changes regarding model capabilities.", "updated 45 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This is a feature proposal for architectural changes regarding model capabilities.", "updated 46 day(s) ago" ]
   }, {
     "rank" : 49,
     "number" : 2191,
     "url" : "https://github.com/embabel/embabel-agent/issues/2191",
     "kind" : "OTHER",
-    "score" : 0.24000000000000005,
+    "score" : 0.23894736842105269,
     "commentCount" : 0,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "A per-call selection context with a credential for more than one provider",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a feature request and architectural proposal to support multiple credentia", "updated 45 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a feature request and architectural proposal to support multiple credentia", "updated 46 day(s) ago" ]
   }, {
     "rank" : 50,
     "number" : 2129,
@@ -832,23 +832,23 @@
     "number" : 179,
     "url" : "https://github.com/embabel/embabel-agent/issues/179",
     "kind" : "OTHER",
-    "score" : 0.23594936708860764,
+    "score" : 0.23500000000000004,
     "commentCount" : 1,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "StuckHandler that can look at potential next steps",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.80: The issue proposes a new feature/enhancement for a StuckHandler.)", "updated 49 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.80: The issue proposes a new feature/enhancement for a StuckHandler.)", "updated 50 day(s) ago" ]
   }, {
     "rank" : 52,
     "number" : 302,
     "url" : "https://github.com/embabel/embabel-agent/issues/302",
     "kind" : "OTHER",
-    "score" : 0.23594936708860764,
+    "score" : 0.23500000000000004,
     "commentCount" : 1,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Semantic validation of FormSubmission",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes a new feature involving semantic validation using an LLM.)", "updated 49 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes a new feature involving semantic validation using an LLM.)", "updated 50 day(s) ago" ]
   }, {
     "rank" : 53,
     "number" : 42,
@@ -907,13 +907,13 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-08T01:12:33.003149454Z",
-    "durationMs" : 8646,
-    "cacheHits" : 49,
-    "cacheMisses" : 1,
-    "cacheHitRate" : 0.98,
+    "completedAt" : "2026-12-08T02:41:13.252377316Z",
+    "durationMs" : 7370,
+    "cacheHits" : 50,
+    "cacheMisses" : 0,
+    "cacheHitRate" : 1.0,
     "cacheEntries" : 51,
-    "llmCallsUsed" : 1,
+    "llmCallsUsed" : 0,
     "maxLlmCallsPerDay" : 100,
     "authMode" : "github-app",
     "stateBranch" : "triage-state",
@@ -921,17 +921,17 @@
     "installationScope" : "all",
     "rolling30d" : {
       "windowDays" : 30,
-      "runCount" : 13,
+      "runCount" : 17,
       "p50DurationMs" : 8031,
       "p95DurationMs" : 189602,
-      "avgCacheHitRate" : 0.9205607476635514,
+      "avgCacheHitRate" : 0.9394299287410927,
       "totalLlmCallsUsed" : 54,
-      "totalLlmCallsSaved" : 601,
-      "projectedRunsPerMonth" : 1440,
-      "projectedMonthlyVcpuSeconds" : 24524.64,
-      "projectedMonthlyGibSeconds" : 12262.32,
-      "freeTierVcpuPercent" : 13.6248,
-      "freeTierGibPercent" : 3.4062,
+      "totalLlmCallsSaved" : 805,
+      "projectedRunsPerMonth" : 2160,
+      "projectedMonthlyVcpuSeconds" : 36786.96,
+      "projectedMonthlyGibSeconds" : 18393.48,
+      "freeTierVcpuPercent" : 20.4372,
+      "freeTierGibPercent" : 5.1093,
       "budgetWarning" : false
     }
   },
