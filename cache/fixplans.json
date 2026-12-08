@@ -10,5 +10,17 @@
     "testFirstSteps" : [ "Write unit test expecting `between_tools` thinking configuration for Sonnet 5.5 when `withoutThinking()` is requested.", "Bump anthropic-java dependency version and update `AnthropicOptionsConverter` to map Sonnet 5.5 opt-out to `between_tools`.", "Verify with Anthropic integration tests and check architecture score delta." ],
     "riskNotes" : [ "Binary compatibility of spring-ai-anthropic with newer anthropic-java versions.", "Handling effort level limits for `between_tools` to avoid HTTP 400 errors." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2227@2026-12-07T17:06:56Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2227,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2227",
+    "issueTitleExcerpt" : "LuceneSearchOperations opened over an existing index misses stored content until a search runs",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2227-lucenesearchoperations-opened-over-a",
+    "summary" : "Ensure LuceneSearchOperations eagerly calls ensureChunksLoaded() or checks lazy loading in non-search operations so existing indexes are not seen as empty.",
+    "suspectedScope" : "LuceneSearchOperations",
+    "testFirstSteps" : [ "Write a failing test verifying that `existsRootWithUri` or `findById` on a newly opened `LuceneSearchOperations` over an existing index returns correct results ", "Add a call to `ensureChunksLoaded()` across all relevant methods in `LuceneSearchOperations` that read the in-memory map directly.", "Run tests and verify ARCADE FQN architecture score compliance." ],
+    "riskNotes" : [ "Potential performance impact on startup/first access if eager loading happens too early, though consistent with `buildAndLoadChunks()` expectations." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
