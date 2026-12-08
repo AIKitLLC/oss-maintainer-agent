@@ -6,11 +6,11 @@
     "ahead" : 34,
     "behind" : 0,
     "inSync" : true,
-    "checkedAt" : "2026-12-08T05:41:12.221503335Z"
+    "checkedAt" : "2026-12-08T10:21:34.337133385Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-08T05:41:12.942312225Z",
+    "checkedAt" : "2026-12-08T10:21:35.252662790Z",
     "recentCiRuns" : [ {
       "id" : 47993710283,
       "workflowName" : "Deploy Snapshots",
@@ -300,7 +300,7 @@
       "url" : "https://github.com/AIKitLLC/embabel-agent/pull/2"
     } ]
   },
-  "triagedCount" : 57,
+  "triagedCount" : 56,
   "items" : [ {
     "rank" : 1,
     "number" : 2175,
@@ -908,17 +908,6 @@
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=1.00: Proposes a major new architectural feature and API for Evolving Mode.)", "updated 71 day(s) ago" ]
   }, {
     "rank" : 56,
-    "number" : 2039,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2039",
-    "kind" : "OTHER",
-    "score" : 0.21940594059405943,
-    "commentCount" : 0,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Agent \"veto\" Plan checker interface",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Request for a new feature to add a veto plan checker interface.)", "updated 71 day(s) ago" ]
-  }, {
-    "rank" : 57,
     "number" : 2208,
     "url" : "https://github.com/embabel/embabel-agent/issues/2208",
     "kind" : "OTHER",
@@ -942,9 +931,9 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-08T05:41:15.707750890Z",
-    "durationMs" : 8437,
-    "cacheHits" : 51,
+    "completedAt" : "2026-12-08T10:21:36.762401024Z",
+    "durationMs" : 7523,
+    "cacheHits" : 50,
     "cacheMisses" : 0,
     "cacheHitRate" : 1.0,
     "cacheEntries" : 52,
@@ -957,17 +946,17 @@
     "runtimeEmbabelVersion" : "embabel-agent-api 1.5.6-SNAPSHOT (fork AIKitLLC/embabel-agent@d0c5cbc5e)",
     "rolling30d" : {
       "windowDays" : 30,
-      "runCount" : 27,
-      "p50DurationMs" : 8077,
-      "p95DurationMs" : 14128,
-      "avgCacheHitRate" : 0.9614814814814815,
+      "runCount" : 42,
+      "p50DurationMs" : 8031,
+      "p95DurationMs" : 13705,
+      "avgCacheHitRate" : 0.9754020813623463,
       "totalLlmCallsUsed" : 55,
-      "totalLlmCallsSaved" : 1322,
+      "totalLlmCallsSaved" : 2101,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 36886.31999999999,
-      "projectedMonthlyGibSeconds" : 18443.159999999996,
-      "freeTierVcpuPercent" : 20.492399999999996,
-      "freeTierGibPercent" : 5.123099999999999,
+      "projectedMonthlyVcpuSeconds" : 36786.96,
+      "projectedMonthlyGibSeconds" : 18393.48,
+      "freeTierVcpuPercent" : 20.4372,
+      "freeTierGibPercent" : 5.1093,
       "budgetWarning" : false
     }
   },
