@@ -6,12 +6,47 @@
     "ahead" : 33,
     "behind" : 0,
     "inSync" : true,
-    "checkedAt" : "2026-12-08T03:41:19.174147337Z"
+    "checkedAt" : "2026-12-08T05:21:38.414377281Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-08T03:41:19.929842751Z",
+    "checkedAt" : "2026-12-08T05:21:39.293317187Z",
     "recentCiRuns" : [ {
+      "id" : 47991963252,
+      "workflowName" : "Build",
+      "status" : "completed",
+      "conclusion" : "skipped",
+      "createdAt" : "2026-12-08T05:08:58Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47991963252"
+    }, {
+      "id" : 47991962074,
+      "workflowName" : "CI (full)",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-08T05:08:57Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47991962074"
+    }, {
+      "id" : 47991961910,
+      "workflowName" : "Arcade Architecture Analysis",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-08T05:08:57Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47991961910"
+    }, {
+      "id" : 47991961904,
+      "workflowName" : "Redteam Doctrine Gate",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-08T05:08:57Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47991961904"
+    }, {
+      "id" : 47991918249,
+      "workflowName" : "Build",
+      "status" : "completed",
+      "conclusion" : "skipped",
+      "createdAt" : "2026-12-08T05:08:38Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47991918249"
+    }, {
       "id" : 47977805985,
       "workflowName" : "Deploy Snapshots",
       "status" : "completed",
@@ -46,43 +81,16 @@
       "conclusion" : "success",
       "createdAt" : "2026-12-08T03:18:28Z",
       "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47977773332"
-    }, {
-      "id" : 47977773271,
-      "workflowName" : "CI (full)",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-08T03:18:28Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47977773271"
-    }, {
-      "id" : 47977765602,
-      "workflowName" : "Build",
-      "status" : "completed",
-      "conclusion" : "skipped",
-      "createdAt" : "2026-12-08T03:18:24Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47977765602"
-    }, {
-      "id" : 47977764204,
-      "workflowName" : "Publish Docs",
-      "status" : "completed",
-      "conclusion" : "skipped",
-      "createdAt" : "2026-12-08T03:18:24Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47977764204"
-    }, {
-      "id" : 47977764066,
-      "workflowName" : "Arcade Architecture Analysis",
-      "status" : "completed",
-      "conclusion" : "cancelled",
-      "createdAt" : "2026-12-08T03:18:24Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47977764066"
-    }, {
-      "id" : 47977763935,
-      "workflowName" : "CI (full)",
-      "status" : "completed",
-      "conclusion" : "cancelled",
-      "createdAt" : "2026-12-08T03:18:24Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47977763935"
     } ],
     "pullRequests" : [ {
+      "number" : 27,
+      "state" : "open",
+      "merged" : false,
+      "headBranch" : "refactor/arcade-rag-pipeline-break-level2-cycle",
+      "updatedAt" : "2026-12-08T05:09:35Z",
+      "titleExcerpt" : "refactor(rag-pipeline): break Level-2 FQN package cycle (event <-> rag.service <-> rag.tools)",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/pull/27"
+    }, {
       "number" : 26,
       "state" : "closed",
       "merged" : true,
@@ -738,23 +746,23 @@
     "number" : 2037,
     "url" : "https://github.com/embabel/embabel-agent/issues/2037",
     "kind" : "OTHER",
-    "score" : 0.3063414634146342,
+    "score" : 0.30285714285714294,
     "commentCount" : 4,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Embabel Evaluation Framework",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes a new evaluation framework feature and architecture design.)", "updated 11 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes a new evaluation framework feature and architecture design.)", "updated 12 day(s) ago" ]
   }, {
     "rank" : 42,
     "number" : 2292,
     "url" : "https://github.com/embabel/embabel-agent/issues/2292",
     "kind" : "OTHER",
-    "score" : 0.3063414634146342,
+    "score" : 0.30285714285714294,
     "commentCount" : 2,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Interactive Embabel agents for 2.0 with AG-UI, A2UI, and MCP Apps",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This issue proposes a large feature architecture for interactive Embabel agents in", "updated 11 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This issue proposes a large feature architecture for interactive Embabel agents in", "updated 12 day(s) ago" ]
   }, {
     "rank" : 43,
     "number" : 1585,
@@ -771,12 +779,12 @@
     "number" : 2271,
     "url" : "https://github.com/embabel/embabel-agent/issues/2271",
     "kind" : "OTHER",
-    "score" : 0.28765957446808516,
+    "score" : 0.28500000000000003,
     "commentCount" : 0,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Make thinking() and streaming() on PromptRunner say what they do, before 2.0.0",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes API improvements and design changes for PromptRunner before version 2.0.0", "updated 17 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes API improvements and design changes for PromptRunner before version 2.0.0", "updated 18 day(s) ago" ]
   }, {
     "rank" : 45,
     "number" : 2211,
@@ -934,26 +942,27 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-08T03:41:21.691207173Z",
-    "durationMs" : 6998,
-    "cacheHits" : 50,
-    "cacheMisses" : 1,
-    "cacheHitRate" : 0.9803921568627451,
+    "completedAt" : "2026-12-08T05:21:42.199661135Z",
+    "durationMs" : 8339,
+    "cacheHits" : 51,
+    "cacheMisses" : 0,
+    "cacheHitRate" : 1.0,
     "cacheEntries" : 52,
-    "llmCallsUsed" : 1,
+    "llmCallsUsed" : 0,
     "maxLlmCallsPerDay" : 100,
     "authMode" : "github-app",
     "stateBranch" : "triage-state",
     "fixPlanCacheHit" : true,
     "installationScope" : "all",
+    "runtimeEmbabelVersion" : "embabel-agent-api 1.5.6-SNAPSHOT (fork AIKitLLC/embabel-agent@d0c5cbc5e)",
     "rolling30d" : {
       "windowDays" : 30,
-      "runCount" : 20,
+      "runCount" : 26,
       "p50DurationMs" : 8031,
       "p95DurationMs" : 14128,
-      "avgCacheHitRate" : 0.9476334340382678,
+      "avgCacheHitRate" : 0.9599692070823711,
       "totalLlmCallsUsed" : 55,
-      "totalLlmCallsSaved" : 958,
+      "totalLlmCallsSaved" : 1270,
       "projectedRunsPerMonth" : 2160,
       "projectedMonthlyVcpuSeconds" : 36786.96,
       "projectedMonthlyGibSeconds" : 18393.48,
@@ -964,17 +973,17 @@
   },
   "arcadeHealth" : {
     "repo" : "AIKitLLC/embabel-agent",
-    "commitSha" : "d0c5cbc5e628145374133a29b5665eed4b3a04b9",
-    "workflowRunId" : 47977773368,
-    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47977773368",
-    "analyzedAt" : "2026-12-08T03:18:54.031015Z",
+    "commitSha" : "77b23affe56058c84e837b8f00df72aa9f93a878",
+    "workflowRunId" : 47991961910,
+    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47991961910",
+    "analyzedAt" : "2026-12-08T05:09:13.958611Z",
     "components" : 52,
     "entities" : 7156,
-    "edges" : 43303,
-    "balancedArchitectureScore" : 0.4121,
+    "edges" : 43300,
+    "balancedArchitectureScore" : 0.4122,
     "principleAlignmentScore" : 0.6507,
     "dependencyHealth" : 0.9931,
-    "rci" : 0.6963,
+    "rci" : 0.6964,
     "turboMq" : 10.0074,
     "twoWayPairRatio" : 0.0,
     "totalSmells" : 30,
@@ -987,12 +996,12 @@
     "level1HighSmells" : 8,
     "level2TotalSmells" : 119,
     "level2HighSmells" : 65,
-    "level2CyclicDependencies" : 6,
+    "level2CyclicDependencies" : 5,
     "level2CleanModules" : 32,
     "delta" : {
       "baselineCommitSha" : "7ec616a16272d5930683bafa90fe9faf3a425b90",
-      "snapshotCount" : 2,
-      "balancedScoreDelta" : -9.999999999998899E-5,
+      "snapshotCount" : 3,
+      "balancedScoreDelta" : 0.0,
       "principleAlignmentDelta" : 0.0,
       "totalSmellsDelta" : 0,
       "cyclicDependenciesDelta" : 0
