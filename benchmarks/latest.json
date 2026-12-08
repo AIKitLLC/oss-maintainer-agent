@@ -26,6 +26,11 @@
       "Concern Overload" : 16,
       "Scattered Parasitic Functionality" : 12,
       "Link/Upstream Overload" : 2
-    }
+    },
+    "level1HighSmells" : 8,
+    "level2TotalSmells" : 120,
+    "level2HighSmells" : 65,
+    "level2CyclicDependencies" : 7,
+    "level2CleanModules" : 32
   }
 }
