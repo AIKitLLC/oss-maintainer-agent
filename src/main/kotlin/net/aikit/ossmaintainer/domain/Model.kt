@@ -179,6 +179,7 @@ data class RunTelemetry(
     val fixPlanCacheHit: Boolean = false,
     val installationScope: String? = null,
     val rolling30d: RollingOpsSummary? = null,
+    val runtimeEmbabelVersion: String? = null,
 ) {
     val cacheLookups: Int get() = cacheHits + cacheMisses
     val cacheHitRate: Double

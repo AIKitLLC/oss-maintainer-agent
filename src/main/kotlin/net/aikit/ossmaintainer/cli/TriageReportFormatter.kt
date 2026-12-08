@@ -229,6 +229,9 @@ object TriageReportFormatter {
             if (!telemetry.stateBranch.isNullOrBlank()) {
                 appendLine("- **State branch**: `${Redactor.excerpt(telemetry.stateBranch, 40)}`")
             }
+            if (!telemetry.runtimeEmbabelVersion.isNullOrBlank()) {
+                appendLine("- **Embabel runtime**: `${Redactor.excerpt(telemetry.runtimeEmbabelVersion, 80)}`")
+            }
             telemetry.rolling30d?.let { r ->
                 val p50Sec = String.format(Locale.US, "%.2fs", r.p50DurationMs / 1000.0)
                 val p95Sec = String.format(Locale.US, "%.2fs", r.p95DurationMs / 1000.0)
@@ -398,6 +401,7 @@ object TriageReportFormatter {
                     "stateBranch" to t.stateBranch?.let { Redactor.excerpt(it, 40) },
                     "fixPlanCacheHit" to t.fixPlanCacheHit,
                     "installationScope" to t.installationScope?.let { Redactor.excerpt(it, 30) },
+                    "runtimeEmbabelVersion" to t.runtimeEmbabelVersion?.let { Redactor.excerpt(it, 80) },
                     "rolling30d" to t.rolling30d?.let { r ->
                         linkedMapOf(
                             "windowDays" to r.windowDays,

@@ -28,5 +28,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Install pinned AIKitLLC/embabel-agent fork modules
+        run: bash scripts/install-fork-embabel.sh
       - name: Build and test
         run: mvn -B -ntp verify

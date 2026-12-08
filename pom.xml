@@ -27,11 +27,26 @@
     </licenses>
 
     <properties>
-        <!-- JDK 21: same as embabel-build-parent 2.0.4 (java.version=21, maven.compiler.source/target=21) -->
+        <!-- JDK 21: same as embabel-build-parent 2.0.6-SNAPSHOT (java.version=21, maven.compiler.source/target=21) -->
         <java.version>21</java.version>
         <kotlin.version>2.2.21</kotlin.version>
-        <embabel-agent.version>1.5.4</embabel-agent.version>
+        <!-- Dogfoods AIKitLLC/embabel-agent fork (pinned via scripts/install-fork-embabel.sh) -->
+        <embabel-agent.version>1.5.6-SNAPSHOT</embabel-agent.version>
     </properties>
+
+    <repositories>
+        <!-- Required only to resolve embabel-build-parent:2.0.6-SNAPSHOT metadata when using local fork 1.5.6-SNAPSHOT -->
+        <repository>
+            <id>embabel-snapshots</id>
+            <url>https://repo.embabel.com/artifactory/libs-snapshot</url>
+            <releases>
+                <enabled>false</enabled>
+            </releases>
+            <snapshots>
+                <enabled>true</enabled>
+            </snapshots>
+        </repository>
+    </repositories>
 
     <dependencies>
         <!-- OSS only (Apache-2.0, Maven Central). Never Embabel Worlds / Me / appliance / publisher. -->
@@ -40,7 +55,7 @@
             <artifactId>embabel-agent-api</artifactId>
             <version>${embabel-agent.version}</version>
         </dependency>
-        <!-- Persistence: JdbcAgentProcessSnapshotStore (+ schema.sql) from embabel-agent-jdbc 1.5.4, Maven Central. -->
+        <!-- Persistence: JdbcAgentProcessSnapshotStore (+ schema.sql) from AIKitLLC/embabel-agent fork. -->
         <dependency>
             <groupId>com.embabel.agent</groupId>
             <artifactId>embabel-agent-jdbc</artifactId>

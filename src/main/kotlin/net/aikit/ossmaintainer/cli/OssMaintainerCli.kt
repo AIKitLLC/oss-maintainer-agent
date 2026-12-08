@@ -438,6 +438,7 @@ object OssMaintainerCli {
             stateBranch = stateBranch,
             fixPlanCacheHit = fixPlanCache.hits() > 0,
             installationScope = installationScope,
+            runtimeEmbabelVersion = detectRuntimeEmbabelVersion(),
         )
         val rolling30d = if (stateStore != null) {
             RollingOpsAggregator.summarize(
@@ -571,6 +572,22 @@ object OssMaintainerCli {
                 println("Persisted ARCADE benchmark snapshot to ${RepoRef.AGENT_REPO.fullName}@$stateBranch")
             }
             println("Persisted triage history to ${RepoRef.AGENT_REPO.fullName}@$stateBranch")
+        }
+    }
+
+    private fun detectRuntimeEmbabelVersion(env: (String) -> String? = System::getenv): String {
+        val pkgVersion = com.embabel.agent.api.annotation.Agent::class.java.`package`?.implementationVersion
+        val jarVersion = com.embabel.agent.api.annotation.Agent::class.java.protectionDomain?.codeSource?.location?.path
+            ?.substringAfterLast('/')
+            ?.removePrefix("embabel-agent-api-")
+            ?.removeSuffix(".jar")
+            ?.takeIf { it.isNotBlank() && it != "classes" }
+        val version = pkgVersion?.takeIf { it.isNotBlank() } ?: jarVersion ?: "unknown"
+        val forkSha = env("OSM_EMBABEL_FORK_SHA")?.trim()?.takeIf { it.isNotEmpty() }?.take(9)
+        return if (forkSha != null) {
+            "embabel-agent-api $version (fork ${RepoRef.FORK.fullName}@$forkSha)"
+        } else {
+            "embabel-agent-api $version"
         }
     }
 }
