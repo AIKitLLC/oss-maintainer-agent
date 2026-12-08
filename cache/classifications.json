@@ -6,6 +6,13 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#2334@2026-12-08T03:27:19Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "The issue discusses a new feature request for sending periodic status messages to an LLM.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2333@2026-12-08T01:04:42Z" : {
     "kind" : "BUG",
     "confidence" : 0.95,
