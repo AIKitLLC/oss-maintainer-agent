@@ -34,6 +34,13 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#2337@2026-12-08T16:48:51Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Feature discussion and architectural preference for API parameter configuration.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2334@2026-12-08T03:27:19Z" : {
     "kind" : "OTHER",
     "confidence" : 0.9,
