@@ -1,0 +1,317 @@
+/*
+ * Copyright 2026 AI Kit LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package net.aikit.ossmaintainer
+
+import com.embabel.agent.api.annotation.Agent
+import net.aikit.ossmaintainer.cli.CliOptions
+import net.aikit.ossmaintainer.config.OssMaintainerSettings
+import net.aikit.ossmaintainer.domain.RepoRef
+import net.aikit.ossmaintainer.github.ForkCiJob
+import net.aikit.ossmaintainer.github.ForkPrDetail
+import net.aikit.ossmaintainer.github.ForkPrFile
+import net.aikit.ossmaintainer.github.GitHubForkPrPort
+import net.aikit.ossmaintainer.guard.KillSwitch
+import net.aikit.ossmaintainer.guard.WriteBlocked
+import net.aikit.ossmaintainer.guard.WriteGuard
+import net.aikit.ossmaintainer.guard.WriteOp
+import net.aikit.ossmaintainer.llm.FreeLlmPort
+import net.aikit.ossmaintainer.llm.LlmCompletionRequest
+import net.aikit.ossmaintainer.llm.LlmCompletionResponse
+import net.aikit.ossmaintainer.triage.ForkPrAuditStatus
+import net.aikit.ossmaintainer.triage.ForkPrExecutionAction
+import net.aikit.ossmaintainer.triage.ForkPrReviewMergeAgent
+import net.aikit.ossmaintainer.triage.ForkPrReviewRequest
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertDoesNotThrow
+import org.junit.jupiter.api.assertThrows
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+
+class ForkPrReviewMergeAgentTest {
+
+    private val fixedClock = Clock.fixed(Instant.parse("2026-12-08T16:30:00Z"), ZoneOffset.UTC)
+    private val killOff = KillSwitch(OssMaintainerSettings(), env = { null }, fileExists = { false })
+
+    private class FakeForkPrPort(
+        val prs: MutableList<ForkPrDetail> = mutableListOf(),
+        val filesByPr: MutableMap<Int, List<ForkPrFile>> = mutableMapOf(),
+        val jobsBySha: MutableMap<String, List<ForkCiJob>> = mutableMapOf(),
+        val markersByPr: MutableMap<Int, Set<String>> = mutableMapOf(),
+    ) : GitHubForkPrPort {
+        val postedReviews = mutableListOf<Triple<Int, Boolean, String>>()
+        val markedReadyNodeIds = mutableListOf<String>()
+        val mergedPrs = mutableListOf<Pair<Int, String>>()
+        val deletedBranches = mutableListOf<String>()
+
+        override fun listOpenPullRequests(repo: RepoRef, limit: Int): List<ForkPrDetail> = prs.take(limit)
+        override fun pullRequestDetail(repo: RepoRef, prNumber: Int): ForkPrDetail =
+            prs.first { it.number == prNumber }
+        override fun pullRequestFiles(repo: RepoRef, prNumber: Int): List<ForkPrFile> =
+            filesByPr[prNumber].orEmpty()
+        override fun workflowJobsForHeadSha(repo: RepoRef, headSha: String): List<ForkCiJob> =
+            jobsBySha[headSha].orEmpty()
+        override fun existingAuditCommentMarkers(repo: RepoRef, prNumber: Int): Set<String> =
+            markersByPr[prNumber].orEmpty()
+        override fun postPrReview(repo: RepoRef, prNumber: Int, headSha: String, body: String, approve: Boolean) {
+            postedReviews += Triple(prNumber, approve, body)
+        }
+        override fun markPrReadyForReview(repo: RepoRef, prNodeId: String) {
+            markedReadyNodeIds += prNodeId
+        }
+        override fun squashMergePr(repo: RepoRef, prNumber: Int, headSha: String, commitTitle: String) {
+            mergedPrs += prNumber to headSha
+        }
+        override fun deleteBranch(repo: RepoRef, branchName: String, allowedPrefix: String) {
+            deletedBranches += branchName
+        }
+    }
+
+    private fun samplePr(
+        number: Int = 28,
+        draft: Boolean = true,
+        headRef: String = "auto/arcade-rollout-code-cycle1-domain-git",
+        headSha: String = "e0e8f7ec2abcdef1234567890",
+        headRepoFullName: String = RepoRef.FORK.fullName,
+        baseRef: String = "main",
+        authorLogin: String = "tuannx",
+        mergeable: Boolean? = true,
+        mergeableState: String? = "clean",
+    ) = ForkPrDetail(
+        number = number,
+        nodeId = "PR_kwDO_test_$number",
+        title = "refactor(embabel-agent-code): break Level-2 FQN cycle",
+        body = "Automated ARCADE refactor",
+        draft = draft,
+        state = "open",
+        headRef = headRef,
+        headSha = headSha,
+        headRepoFullName = headRepoFullName,
+        baseRef = baseRef,
+        authorLogin = authorLogin,
+        mergeable = mergeable,
+        mergeableState = mergeableState,
+        url = "https://github.com/AIKitLLC/embabel-agent/pull/$number",
+        updatedAt = Instant.parse("2026-12-08T16:16:00Z"),
+    )
+
+    private fun allGreenJobs(): List<ForkCiJob> =
+        ForkPrReviewRequest.DEFAULT_REQUIRED_CI_JOBS.map { name ->
+            ForkCiJob(name = name, status = "completed", conclusion = "success", workflowName = "CI", htmlUrl = "https://example.test/job")
+        }
+
+    private fun cleanKotlinFiles(): List<ForkPrFile> = listOf(
+        ForkPrFile(
+            filename = "embabel-agent-code/src/main/kotlin/com/embabel/coding/tools/git/SymbolSearch.kt",
+            status = "added",
+            additions = 46,
+            deletions = 0,
+            changes = 46,
+            patch = "@@ -0,0 +1,4 @@\n+/*\n+ * Licensed under the Apache License, Version 2.0\n+ */\n+package com.embabel.coding.tools.git\n+interface SymbolSearch",
+        ),
+        ForkPrFile(
+            filename = "embabel-agent-code/src/main/kotlin/com/embabel/agent/domain/library/code/SymbolSearch.kt",
+            status = "modified",
+            additions = 2,
+            deletions = 27,
+            changes = 29,
+            patch = "@@ -1,3 +1,2 @@\n package com.embabel.agent.domain.library.code\n+typealias SymbolSearch = com.embabel.coding.tools.git.SymbolSearch",
+        ),
+    )
+
+    @Test
+    fun `agent is annotated as Embabel Agent`() {
+        val ann = ForkPrReviewMergeAgent::class.java.getAnnotation(Agent::class.java)
+        assertNotNull(ann)
+        assertEquals("OssMaintainerForkPrReviewer", ann.name)
+    }
+
+    @Test
+    fun `happy path reviews, marks draft ready, squash-merges, and deletes branch`() {
+        val pr = samplePr()
+        val port = FakeForkPrPort(
+            prs = mutableListOf(pr),
+            filesByPr = mutableMapOf(pr.number to cleanKotlinFiles()),
+            jobsBySha = mutableMapOf(pr.headSha to allGreenJobs()),
+        )
+        val llm = object : FreeLlmPort {
+            override val providerName: String = "gemini"
+            override val modelName: String = "gemini-3.5-flash-lite"
+            override fun complete(request: LlmCompletionRequest) = LlmCompletionResponse(
+                text = """{"approve": true, "risk": "LOW", "summary": "Clean typealias refactor preserving compatibility.", "blockingIssues": []}""",
+                provider = "gemini",
+                model = "gemini-3.5-flash-lite",
+            )
+        }
+        val agent = ForkPrReviewMergeAgent(port, killOff, freeLlm = llm, clock = fixedClock)
+        val report = agent.reviewAll(ForkPrReviewRequest(autoMerge = true))
+
+        assertEquals(1, report.outcomes.size)
+        val outcome = report.outcomes.first()
+        assertEquals(ForkPrAuditStatus.APPROVED, outcome.auditStatus)
+        assertEquals(ForkPrExecutionAction.MERGED, outcome.actionTaken)
+        assertTrue(outcome.branchDeleted)
+        assertEquals(1, port.postedReviews.size)
+        assertTrue(port.postedReviews.first().second) // approve=true
+        assertEquals(listOf(pr.nodeId), port.markedReadyNodeIds)
+        assertEquals(listOf(pr.number to pr.headSha), port.mergedPrs)
+        assertEquals(listOf(pr.headRef), port.deletedBranches)
+    }
+
+    @Test
+    fun `waits without commenting or merging while any required CI job is in progress`() {
+        val pr = samplePr()
+        val jobs = allGreenJobs().map {
+            if (it.name == "Maven verify (JDK 21)") it.copy(status = "in_progress", conclusion = null) else it
+        }
+        val port = FakeForkPrPort(
+            prs = mutableListOf(pr),
+            filesByPr = mutableMapOf(pr.number to cleanKotlinFiles()),
+            jobsBySha = mutableMapOf(pr.headSha to jobs),
+        )
+        val agent = ForkPrReviewMergeAgent(port, killOff, clock = fixedClock)
+        val report = agent.reviewAll(ForkPrReviewRequest(autoMerge = true))
+
+        assertEquals(ForkPrAuditStatus.WAITING_FOR_CI, report.outcomes.first().auditStatus)
+        assertEquals(ForkPrExecutionAction.WAITING_FOR_CI, report.outcomes.first().actionTaken)
+        assertTrue(port.postedReviews.isEmpty())
+        assertTrue(port.markedReadyNodeIds.isEmpty())
+        assertTrue(port.mergedPrs.isEmpty())
+    }
+
+    @Test
+    fun `blocks external fork PR and never comments or merges`() {
+        val pr = samplePr(headRepoFullName = "attacker/embabel-agent")
+        val port = FakeForkPrPort(
+            prs = mutableListOf(pr),
+            filesByPr = mutableMapOf(pr.number to cleanKotlinFiles()),
+            jobsBySha = mutableMapOf(pr.headSha to allGreenJobs()),
+        )
+        val agent = ForkPrReviewMergeAgent(port, killOff, clock = fixedClock)
+        val report = agent.reviewAll(ForkPrReviewRequest(autoMerge = true))
+
+        assertEquals(ForkPrAuditStatus.BLOCKED_SCOPE, report.outcomes.first().auditStatus)
+        assertEquals(ForkPrExecutionAction.BLOCKED, report.outcomes.first().actionTaken)
+        assertTrue(port.postedReviews.isEmpty())
+        assertTrue(port.mergedPrs.isEmpty())
+    }
+
+    @Test
+    fun `blocks PR modifying disallowed workflow or pom files`() {
+        val pr = samplePr()
+        val badFiles = cleanKotlinFiles() + ForkPrFile(
+            filename = ".github/workflows/ci-full.yml",
+            status = "modified",
+            additions = 1,
+            deletions = 0,
+            changes = 1,
+            patch = "@@ -1 +1 @@\n+# tweak",
+        )
+        val port = FakeForkPrPort(
+            prs = mutableListOf(pr),
+            filesByPr = mutableMapOf(pr.number to badFiles),
+            jobsBySha = mutableMapOf(pr.headSha to allGreenJobs()),
+        )
+        val agent = ForkPrReviewMergeAgent(port, killOff, clock = fixedClock)
+        val report = agent.reviewAll(ForkPrReviewRequest(autoMerge = true))
+
+        assertEquals(ForkPrAuditStatus.BLOCKED_DIFF_POLICY, report.outcomes.first().auditStatus)
+        assertTrue(port.mergedPrs.isEmpty())
+        assertTrue(port.markedReadyNodeIds.isEmpty())
+    }
+
+    @Test
+    fun `blocks PR when LLM semantic reviewer flags high risk or blocking issue`() {
+        val pr = samplePr()
+        val port = FakeForkPrPort(
+            prs = mutableListOf(pr),
+            filesByPr = mutableMapOf(pr.number to cleanKotlinFiles()),
+            jobsBySha = mutableMapOf(pr.headSha to allGreenJobs()),
+        )
+        val rejectingLlm = object : FreeLlmPort {
+            override val providerName: String = "gemini"
+            override val modelName: String = "gemini-3.5-flash-lite"
+            override fun complete(request: LlmCompletionRequest) = LlmCompletionResponse(
+                text = """{"approve": false, "risk": "HIGH", "summary": "Binary break on public interface.", "blockingIssues": ["Missing typealias"]}""",
+                provider = "gemini",
+                model = "gemini-3.5-flash-lite",
+            )
+        }
+        val agent = ForkPrReviewMergeAgent(port, killOff, freeLlm = rejectingLlm, clock = fixedClock)
+        val report = agent.reviewAll(ForkPrReviewRequest(autoMerge = true))
+
+        assertEquals(ForkPrAuditStatus.BLOCKED_LLM_REVIEW, report.outcomes.first().auditStatus)
+        assertTrue(port.mergedPrs.isEmpty())
+        assertTrue(port.markedReadyNodeIds.isEmpty())
+        assertEquals(1, port.postedReviews.size)
+        assertFalse(port.postedReviews.first().second) // approve=false
+    }
+
+    @Test
+    fun `skips duplicate review comment if head sha already audited`() {
+        val pr = samplePr(draft = false)
+        val port = FakeForkPrPort(
+            prs = mutableListOf(pr),
+            filesByPr = mutableMapOf(pr.number to cleanKotlinFiles()),
+            jobsBySha = mutableMapOf(pr.headSha to allGreenJobs()),
+            markersByPr = mutableMapOf(pr.number to setOf(ForkPrReviewMergeAgent.auditMarker(pr.headSha))),
+        )
+        val agent = ForkPrReviewMergeAgent(port, killOff, clock = fixedClock)
+        val report = agent.reviewAll(ForkPrReviewRequest(autoMerge = true))
+
+        assertEquals(ForkPrExecutionAction.MERGED, report.outcomes.first().actionTaken)
+        assertTrue(port.postedReviews.isEmpty())
+        assertTrue(port.markedReadyNodeIds.isEmpty())
+        assertEquals(1, port.mergedPrs.size)
+    }
+
+    @Test
+    fun `WriteGuard strictly locks new PR ops to FORK only`() {
+        val dryGuard = WriteGuard(OssMaintainerSettings(dryRun = true), killOff)
+        val liveGuard = WriteGuard(OssMaintainerSettings(dryRun = false), killOff)
+        for (op in listOf(WriteOp.REVIEW_FORK_PR, WriteOp.MARK_FORK_PR_READY, WriteOp.MERGE_FORK_PR)) {
+            assertThrows<WriteBlocked> { dryGuard.authorize(op, RepoRef.FORK) }
+            assertThrows<WriteBlocked> { liveGuard.authorize(op, RepoRef.UPSTREAM) }
+            assertThrows<WriteBlocked> { liveGuard.authorize(op, RepoRef.AGENT_REPO) }
+            assertDoesNotThrow { liveGuard.authorize(op, RepoRef.FORK) }
+        }
+    }
+
+    @Test
+    fun `CLI options resolve auto review and auto merge flags from env and args`() {
+        val fromEnv = CliOptions.resolve(
+            emptyArray(),
+            env = {
+                when (it) {
+                    "OSM_AUTO_MERGE_FORK_PRS" -> "true"
+                    "OSM_AUTO_MERGE_BRANCH_PREFIX" -> "auto/arcade-"
+                    else -> null
+                }
+            },
+        )
+        assertTrue(fromEnv.autoReviewForkPrs)
+        assertTrue(fromEnv.autoMergeForkPrs)
+        assertEquals("auto/arcade-", fromEnv.autoMergeBranchPrefix)
+
+        val defaults = CliOptions.parse(emptyArray())
+        assertFalse(defaults.autoReviewForkPrs)
+        assertFalse(defaults.autoMergeForkPrs)
+    }
+}

@@ -22,6 +22,7 @@ import net.aikit.ossmaintainer.domain.RunTelemetry
 import net.aikit.ossmaintainer.domain.SyncCheckRequest
 import net.aikit.ossmaintainer.domain.UpstreamTriageRequest
 import net.aikit.ossmaintainer.github.GitHubAppTokenProvider
+import net.aikit.ossmaintainer.github.GitHubRestForkPrPort
 import net.aikit.ossmaintainer.github.GitHubRestReadPort
 import net.aikit.ossmaintainer.github.GitHubStateBranchStore
 import net.aikit.ossmaintainer.github.GitHubStatusIssuePublisher
@@ -37,6 +38,9 @@ import net.aikit.ossmaintainer.llm.FreeLlmProviders
 import net.aikit.ossmaintainer.triage.ArcadeBenchmarkTracker
 import net.aikit.ossmaintainer.triage.FixPlanCache
 import net.aikit.ossmaintainer.triage.FixPlanner
+import net.aikit.ossmaintainer.triage.ForkPrReviewBatchReport
+import net.aikit.ossmaintainer.triage.ForkPrReviewMergeAgent
+import net.aikit.ossmaintainer.triage.ForkPrReviewRequest
 import net.aikit.ossmaintainer.triage.ForkWorkDeduplicator
 import net.aikit.ossmaintainer.triage.RollingOpsAggregator
 import net.aikit.ossmaintainer.triage.SemanticTriageClassifier
@@ -48,6 +52,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Clock
 import java.time.Duration
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
 
 enum class OutputFormat { MARKDOWN, JSON }
 
@@ -73,6 +79,9 @@ data class CliOptions(
     val persistState: Boolean = false,
     val stateBranch: String? = null,
     val projectedRunsPerMonth: Int = RollingOpsAggregator.DEFAULT_PROJECTED_RUNS_PER_MONTH,
+    val autoReviewForkPrs: Boolean = false,
+    val autoMergeForkPrs: Boolean = false,
+    val autoMergeBranchPrefix: String = ForkPrReviewRequest.DEFAULT_BRANCH_PREFIX,
 ) {
     val effectiveStateBranch: String?
         get() = if (persistState) (stateBranch ?: GitHubStateBranchStore.DEFAULT_STATE_BRANCH) else stateBranch
@@ -109,6 +118,9 @@ data class CliOptions(
         require(projectedRunsPerMonth in 1..4_500) {
             "projectedRunsPerMonth must be 1..4500"
         }
+        require(autoMergeBranchPrefix.isNotBlank()) {
+            "autoMergeBranchPrefix must not be blank"
+        }
     }
 
     companion object {
@@ -144,6 +156,10 @@ data class CliOptions(
             var stateBranch = nonBlank(env, "OSM_STATE_BRANCH")
             var projectedRunsPerMonth = nonBlank(env, "OSM_PROJECTED_RUNS_PER_MONTH")?.toInt()
                 ?: RollingOpsAggregator.DEFAULT_PROJECTED_RUNS_PER_MONTH
+            var autoMergeForkPrs = isTruthy(nonBlank(env, "OSM_AUTO_MERGE_FORK_PRS"))
+            var autoReviewForkPrs = autoMergeForkPrs || isTruthy(nonBlank(env, "OSM_AUTO_REVIEW_FORK_PRS"))
+            var autoMergeBranchPrefix = nonBlank(env, "OSM_AUTO_MERGE_BRANCH_PREFIX")
+                ?: ForkPrReviewRequest.DEFAULT_BRANCH_PREFIX
 
             for (arg in args) {
                 when {
@@ -167,6 +183,13 @@ data class CliOptions(
                     arg == "--post-status-comment" -> postStatusComment = true
                     arg == "--persist-state" -> persistState = true
                     arg == "--skip-sync" -> skipSync = true
+                    arg == "--auto-review-fork-prs" -> autoReviewForkPrs = true
+                    arg == "--auto-merge-fork-prs" -> {
+                        autoMergeForkPrs = true
+                        autoReviewForkPrs = true
+                    }
+                    arg.startsWith("--auto-merge-branch-prefix=") ->
+                        autoMergeBranchPrefix = arg.removePrefix("--auto-merge-branch-prefix=")
                     else -> throw IllegalArgumentException("Unknown argument: $arg")
                 }
             }
@@ -190,6 +213,9 @@ data class CliOptions(
                 persistState = persistState,
                 stateBranch = stateBranch,
                 projectedRunsPerMonth = projectedRunsPerMonth,
+                autoReviewForkPrs = autoReviewForkPrs,
+                autoMergeForkPrs = autoMergeForkPrs,
+                autoMergeBranchPrefix = autoMergeBranchPrefix,
             )
         }
 
@@ -221,7 +247,7 @@ object OssMaintainerCli {
     fun main(args: Array<String>) {
         val options = CliOptions.resolve(args)
         val publishEnabled = options.publishStatus || options.postStatusComment
-        val writeEnabled = publishEnabled || options.persistState
+        val writeEnabled = publishEnabled || options.persistState || options.autoReviewForkPrs || options.autoMergeForkPrs
         val settings = OssMaintainerSettings(
             dryRun = !writeEnabled,
             maxRequestsPerMinute = options.maxRequestsPerMinute,
@@ -360,6 +386,33 @@ object OssMaintainerCli {
             semanticClassifier = classifier,
         )
 
+        // Launch independent Embabel ForkPrReviewMergeAgent in parallel with UpstreamTriageAgent
+        val parallelPrReviewFuture: CompletableFuture<ForkPrReviewBatchReport?>? = if (options.autoReviewForkPrs) {
+            val forkPrPort = GitHubRestForkPrPort(
+                writeGuard = writeGuard,
+                gate = gate,
+                readTokenProvider = appTokenProvider?.let { provider -> { provider.tokenForRead() } },
+                forkWriteTokenProvider = appTokenProvider?.let { provider -> { target -> provider.tokenForForkPr(target) } },
+            )
+            val prReviewerAgent = ForkPrReviewMergeAgent(
+                github = forkPrPort,
+                killSwitch = killSwitch,
+                freeLlm = freeLlm,
+                clock = clock,
+            )
+            val reviewRequest = ForkPrReviewRequest(
+                fork = options.fork,
+                branchPrefix = options.autoMergeBranchPrefix,
+                markReady = true,
+                autoMerge = options.autoMergeForkPrs,
+            )
+            CompletableFuture.supplyAsync {
+                prReviewerAgent.reviewAll(reviewRequest)
+            }
+        } else {
+            null
+        }
+
         val syncLag = if (options.skipSync) null else agent.assessSync(SyncCheckRequest(options.fork, options.upstream))
         val forkHealth = if (options.skipSync) {
             null
@@ -424,6 +477,34 @@ object OssMaintainerCli {
         val nextFixPlan = fixPlanner.selectNextCandidate(ranking, coveredByForkPr)?.let { candidate ->
             fixPlanner.planFix(candidate, targetRepo = options.fork, dryRun = true, sourceRepo = options.upstream)
         }
+        val forkPrReviewReport: ForkPrReviewBatchReport? = parallelPrReviewFuture?.let { future ->
+            try {
+                future.join()?.also { rep ->
+                    for (outcome in rep.outcomes) {
+                        println(
+                            "Parallel ForkPrReviewMergeAgent PR #${outcome.prNumber} (${outcome.headBranch}): " +
+                                "${outcome.auditStatus} -> ${outcome.actionTaken} (${Redactor.excerpt(outcome.summary, 120)})",
+                        )
+                    }
+                }
+            } catch (e: CompletionException) {
+                val cause = e.cause
+                if (cause is KillSwitchEngaged) throw cause
+                System.err.println(
+                    "Warning: parallel ForkPrReviewMergeAgent failed: " +
+                        Redactor.excerpt(cause?.message ?: e.message ?: e.javaClass.simpleName, 160),
+                )
+                null
+            } catch (e: KillSwitchEngaged) {
+                throw e
+            } catch (e: Exception) {
+                System.err.println(
+                    "Warning: parallel ForkPrReviewMergeAgent failed: " +
+                        Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160),
+                )
+                null
+            }
+        }
 
         val completedAt = clock.instant()
         val baseTelemetry = RunTelemetry(
@@ -465,10 +546,10 @@ object OssMaintainerCli {
             emptyList()
         }
         val markdown = TriageReportFormatter.toMarkdown(
-            ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan, telemetry, arcadeHealth, arcadeDelta, upstreamArcade, recentRuns,
+            ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan, telemetry, arcadeHealth, arcadeDelta, upstreamArcade, recentRuns, forkPrReviewReport,
         )
         val jsonReport = TriageReportFormatter.toJson(
-            ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan, telemetry, arcadeHealth, arcadeDelta, upstreamArcade, recentRuns,
+            ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan, telemetry, arcadeHealth, arcadeDelta, upstreamArcade, recentRuns, forkPrReviewReport,
         )
         val rendered = when (options.format) {
             OutputFormat.MARKDOWN -> markdown
