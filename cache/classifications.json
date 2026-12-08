@@ -41,6 +41,20 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#42@2026-10-04T16:00:01Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Multimodal output support is a large feature request for the framework.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2337@2026-12-08T17:13:59Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Discussion on API design and configuration default for storage behavior.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2334@2026-12-08T03:27:19Z" : {
     "kind" : "OTHER",
     "confidence" : 0.9,
@@ -374,13 +388,6 @@
     "kind" : "OTHER",
     "confidence" : 0.8,
     "rationale" : "The issue proposes a new feature/enhancement for a StuckHandler.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#42@2026-10-04T16:00:01Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "Multimodal output support is a large feature request for the framework.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   }
