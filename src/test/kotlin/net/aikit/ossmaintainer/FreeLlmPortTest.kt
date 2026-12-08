@@ -28,6 +28,7 @@ import net.aikit.ossmaintainer.guard.Redactor
 import net.aikit.ossmaintainer.llm.FallbackFreeLlmPort
 import net.aikit.ossmaintainer.llm.FreeLlmPort
 import net.aikit.ossmaintainer.llm.FreeLlmProviders
+import net.aikit.ossmaintainer.llm.GcpMetadataIdTokenSupplier
 import net.aikit.ossmaintainer.llm.GoogleGenAiRestLlmPort
 import net.aikit.ossmaintainer.llm.GuardedLlmPort
 import net.aikit.ossmaintainer.llm.LlmCompletionRequest
@@ -277,5 +278,90 @@ class FreeLlmPortTest {
         )
         assertNotNull(chain)
         assertEquals("google-gemini-free>openrouter-free>nvidia-nim-free", chain!!.providerName)
+    }
+
+    @Test
+    fun `CustomOpenAiCompatible supports bearer auth, keyless local endpoints, and priority ahead of Gemini`() {
+        val seenAuth = AtomicReference<String?>()
+        server.createContext("/v1/chat/completions") { ex ->
+            seenAuth.set(ex.requestHeaders.getFirst("Authorization"))
+            val body = """{"choices":[{"message":{"content":"{\"kind\":\"BUG\",\"confidence\":0.92,\"rationale\":\"custom model\"}"}}]}"""
+                .toByteArray(StandardCharsets.UTF_8)
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+
+        val off = KillSwitch(OssMaintainerSettings(), env = { null }, fileExists = { false })
+        val gate = OutboundGate.from(OssMaintainerSettings(), off)
+
+        // 1) Bearer auth + automatic priority ahead of Gemini
+        val customWithFallback = FreeLlmProviders.fromEnv(
+            gate = gate,
+            env = {
+                when (it) {
+                    "OSM_CUSTOM_LLM_BASE_URL" -> "$baseUrl/v1"
+                    "OSM_CUSTOM_LLM_MODEL" -> "custom-finetuned-v1"
+                    "OSM_CUSTOM_LLM_API_KEY" -> "custom-secret-token"
+                    "GOOGLE_API_KEY" -> "AIzaSyA12345678901234567890123456789012"
+                    else -> null
+                }
+            },
+        )
+        assertNotNull(customWithFallback)
+        assertEquals("custom-openai>google-gemini-free", customWithFallback!!.providerName)
+        val res = customWithFallback.complete(sampleReq)
+        assertEquals("custom-openai", res.provider)
+        assertEquals("custom-finetuned-v1", res.model)
+        assertEquals("Bearer custom-secret-token", seenAuth.get())
+
+        // 2) Explicit auth_mode=none omits Authorization header
+        seenAuth.set("stale")
+        val keyless = FreeLlmProviders.fromEnv(
+            gate = gate,
+            env = {
+                when (it) {
+                    "OSM_CUSTOM_LLM_BASE_URL" -> "$baseUrl/v1"
+                    "OSM_CUSTOM_LLM_MODEL" -> "local-model"
+                    "OSM_CUSTOM_LLM_AUTH_MODE" -> "none"
+                    else -> null
+                }
+            },
+        )
+        assertNotNull(keyless)
+        val res2 = keyless!!.complete(sampleReq)
+        assertEquals("custom-openai", res2.provider)
+        assertNull(seenAuth.get())
+
+        // 3) Rejects invalid URL scheme or traversal model name
+        assertThrows<IllegalArgumentException> {
+            LlmProviderEndpoint.CustomOpenAiCompatible(model = "../bad", baseUrl = "$baseUrl/v1")
+        }
+        assertThrows<IllegalArgumentException> {
+            LlmProviderEndpoint.CustomOpenAiCompatible(model = "ok-model", baseUrl = "file:///etc/passwd")
+        }
+    }
+
+    @Test
+    fun `GcpMetadataIdTokenSupplier sends Metadata-Flavor header and extracts service origin audience`() {
+        val seenFlavor = AtomicReference<String?>()
+        val seenQuery = AtomicReference<String?>()
+        server.createContext("/computeMetadata/v1/instance/service-accounts/default/identity") { ex ->
+            seenFlavor.set(ex.requestHeaders.getFirst("Metadata-Flavor"))
+            seenQuery.set(ex.requestURI.rawQuery)
+            val body = "eyJhbGciOiJSUzI1NiJ9.mock-oidc-token".toByteArray(StandardCharsets.UTF_8)
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+
+        val audience = GcpMetadataIdTokenSupplier.originOf("https://my-gpu-svc-uc.a.run.app/v1")
+        assertEquals("https://my-gpu-svc-uc.a.run.app", audience)
+
+        val supplier = GcpMetadataIdTokenSupplier(
+            audience = audience,
+            metadataBaseUrl = baseUrl,
+        )
+        assertEquals("eyJhbGciOiJSUzI1NiJ9.mock-oidc-token", supplier())
+        assertEquals("Google", seenFlavor.get())
+        assertEquals("audience=https%3A%2F%2Fmy-gpu-svc-uc.a.run.app", seenQuery.get())
     }
 }
