@@ -165,6 +165,8 @@ class GitHubRestForkPrPort(
         for (run in runs) {
             val runId = run.path("id").asLong(0L)
             if (runId <= 0L) continue
+            val runConclusion = run.path("conclusion").asString("")
+            if (runConclusion.equals("skipped", ignoreCase = true)) continue
             val wfName = run.path("name").asString("")
             val jobsUri = URI.create("$normalizedBaseUrl/repos/${repo.owner}/${repo.name}/actions/runs/$runId/jobs?per_page=100")
             val jobsRoot = getJson(jobsUri)
@@ -436,6 +438,6 @@ class GitHubRestForkPrPort(
     companion object {
         const val FORK_PR_TOKEN_ENV = "OSM_GITHUB_FORK_PR_TOKEN"
         private const val MAX_BODY_CHARS = 60_000
-        private val AUDIT_MARKER_REGEX = Regex("<!--\\s*osm-pr-audit:[a-f0-9]{7,40}\\s*-->")
+        private val AUDIT_MARKER_REGEX = Regex("<!--\\s*osm-pr-audit:[a-f0-9]{7,40}(?::[A-Z_]+)?\\s*-->")
     }
 }
