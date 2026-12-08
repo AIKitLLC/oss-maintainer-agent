@@ -25,6 +25,7 @@ import net.aikit.ossmaintainer.domain.RunTelemetry
 import net.aikit.ossmaintainer.domain.SyncLag
 import net.aikit.ossmaintainer.domain.TriageRanking
 import net.aikit.ossmaintainer.guard.Redactor
+import net.aikit.ossmaintainer.triage.ForkPrReviewBatchReport
 import tools.jackson.databind.json.JsonMapper
 import java.util.Locale
 
@@ -47,6 +48,7 @@ object TriageReportFormatter {
         arcadeDelta: ArcadeBenchmarkDelta? = null,
         upstreamArcade: ArcadeHealthSnapshot? = null,
         recentRuns: List<RecentRunEntry> = emptyList(),
+        forkPrReviewReport: ForkPrReviewBatchReport? = null,
     ): String = buildString {
         val effectiveSync = syncLag ?: forkHealth?.syncLag
         appendLine("# OSS Maintainer Agent — Upstream Triage Draft")
@@ -266,6 +268,25 @@ object TriageReportFormatter {
                 appendLine("| `$tsShort` | `$dur` | `$cacheCell` | $fpCell | `${run.llmCallsUsed}` | `${run.triagedCount}` | $syncCell |")
             }
         }
+        if (forkPrReviewReport != null) {
+            appendLine()
+            appendLine(
+                "## Parallel Fork PR Reviewer (`OssMaintainerForkPrReviewer`, prefix=`${forkPrReviewReport.branchPrefix}`, " +
+                    "autoMerge=`${forkPrReviewReport.autoMergeEnabled}`)",
+            )
+            appendLine()
+            if (forkPrReviewReport.outcomes.isEmpty()) {
+                appendLine("_Scanned ${forkPrReviewReport.scannedOpenPrs} open PR(s) in `${forkPrReviewReport.fork.fullName}`; no eligible `${forkPrReviewReport.branchPrefix}*` PRs awaiting review._")
+            } else {
+                appendLine("| PR | Branch | Commit | Audit | Action | Summary |")
+                appendLine("|---:|---|---|---|---|---|")
+                for (o in forkPrReviewReport.outcomes) {
+                    val branch = escapeCell(Redactor.excerpt(o.headBranch, 45))
+                    val summary = escapeCell(Redactor.excerpt(o.summary, 110))
+                    appendLine("| [#${o.prNumber}](${o.url}) | `$branch` | `${o.headSha.take(9)}` | `${o.auditStatus}` | `${o.actionTaken}` | $summary |")
+                }
+            }
+        }
     }
 
     fun toCompactDigestComment(
@@ -316,6 +337,7 @@ object TriageReportFormatter {
         arcadeDelta: ArcadeBenchmarkDelta? = null,
         upstreamArcade: ArcadeHealthSnapshot? = null,
         recentRuns: List<RecentRunEntry> = emptyList(),
+        forkPrReviewReport: ForkPrReviewBatchReport? = null,
     ): String {
         val effectiveSync = syncLag ?: forkHealth?.syncLag
         val payload = linkedMapOf<String, Any?>(
@@ -470,6 +492,27 @@ object TriageReportFormatter {
                 )
             },
             "recentRunsCount" to recentRuns.size,
+            "forkPrReview" to forkPrReviewReport?.let { rep ->
+                linkedMapOf(
+                    "fork" to rep.fork.fullName,
+                    "checkedAt" to rep.checkedAt.toString(),
+                    "autoMergeEnabled" to rep.autoMergeEnabled,
+                    "branchPrefix" to rep.branchPrefix,
+                    "scannedOpenPrs" to rep.scannedOpenPrs,
+                    "outcomes" to rep.outcomes.map { o ->
+                        linkedMapOf(
+                            "prNumber" to o.prNumber,
+                            "url" to o.url,
+                            "headBranch" to Redactor.excerpt(o.headBranch, 80),
+                            "headSha" to o.headSha,
+                            "auditStatus" to o.auditStatus.name,
+                            "actionTaken" to o.actionTaken.name,
+                            "branchDeleted" to o.branchDeleted,
+                            "summary" to Redactor.excerpt(o.summary, 180),
+                        )
+                    },
+                )
+            },
         )
         return mapper.writerWithDefaultPrettyPrinter().writeValueAsString(payload)
     }
