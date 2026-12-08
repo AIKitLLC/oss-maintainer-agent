@@ -313,5 +313,59 @@ class ForkPrReviewMergeAgentTest {
         val defaults = CliOptions.parse(emptyArray())
         assertFalse(defaults.autoReviewForkPrs)
         assertFalse(defaults.autoMergeForkPrs)
+
+        val multiRepo = CliOptions.resolve(
+            emptyArray(),
+            env = {
+                when (it) {
+                    "OSM_PR_REVIEW_REPOS" -> "AIKitLLC/embabel-agent,AIKitLLC/oss-maintainer-agent"
+                    "OSM_AUTO_MERGE_BRANCH_PREFIXES" -> "auto/arcade-,auto/fix-"
+                    else -> null
+                }
+            },
+        )
+        assertEquals(listOf(RepoRef.FORK, RepoRef.AGENT_REPO), multiRepo.prReviewRepos)
+        assertEquals(setOf("auto/arcade-", "auto/fix-"), multiRepo.autoMergeBranchPrefixes)
+    }
+
+    @Test
+    fun `supports multi-repo generic CI mode and multi-language source files`() {
+        val tsRepo = RepoRef("AIKitLLC", "sample-ts-app")
+        val pr = samplePr(
+            number = 12,
+            headRef = "auto/fix-issue-12",
+            headRepoFullName = tsRepo.fullName,
+        )
+        val tsFiles = listOf(
+            ForkPrFile(
+                filename = "src/service/auth.ts",
+                status = "modified",
+                additions = 8,
+                deletions = 2,
+                changes = 10,
+                patch = "@@ -1,2 +1,4 @@\n+export function verifyToken() { return true; }",
+            ),
+        )
+        val genericJobs = listOf(
+            ForkCiJob(name = "npm test", status = "completed", conclusion = "success", workflowName = "CI", htmlUrl = "https://example.test/1"),
+            ForkCiJob(name = "lint", status = "completed", conclusion = "success", workflowName = "CI", htmlUrl = "https://example.test/2"),
+        )
+        val port = FakeForkPrPort(
+            prs = mutableListOf(pr),
+            filesByPr = mutableMapOf(pr.number to tsFiles),
+            jobsBySha = mutableMapOf(pr.headSha to genericJobs),
+        )
+        val agent = ForkPrReviewMergeAgent(port, killOff, clock = fixedClock)
+        val report = agent.reviewAll(
+            ForkPrReviewRequest(
+                fork = tsRepo,
+                allowedRepos = setOf(tsRepo),
+                branchPrefixes = setOf("auto/fix-"),
+                requiredCiJobs = emptyList(), // generic ALL_REPORTED_CI_GREEN mode
+                autoMerge = true,
+            ),
+        )
+        assertEquals(ForkPrAuditStatus.APPROVED, report.outcomes.first().auditStatus)
+        assertEquals(ForkPrExecutionAction.MERGED, report.outcomes.first().actionTaken)
     }
 }

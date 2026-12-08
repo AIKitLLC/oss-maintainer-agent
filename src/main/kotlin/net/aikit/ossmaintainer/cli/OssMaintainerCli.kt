@@ -82,6 +82,8 @@ data class CliOptions(
     val autoReviewForkPrs: Boolean = false,
     val autoMergeForkPrs: Boolean = false,
     val autoMergeBranchPrefix: String = ForkPrReviewRequest.DEFAULT_BRANCH_PREFIX,
+    val autoMergeBranchPrefixes: Set<String> = setOf(autoMergeBranchPrefix),
+    val prReviewRepos: List<RepoRef> = listOf(fork),
 ) {
     val effectiveStateBranch: String?
         get() = if (persistState) (stateBranch ?: GitHubStateBranchStore.DEFAULT_STATE_BRANCH) else stateBranch
@@ -120,6 +122,12 @@ data class CliOptions(
         }
         require(autoMergeBranchPrefix.isNotBlank()) {
             "autoMergeBranchPrefix must not be blank"
+        }
+        require(autoMergeBranchPrefixes.isNotEmpty() && autoMergeBranchPrefixes.all { it.isNotBlank() }) {
+            "autoMergeBranchPrefixes must be non-empty"
+        }
+        require(prReviewRepos.isNotEmpty()) {
+            "prReviewRepos must not be empty"
         }
     }
 
@@ -160,6 +168,18 @@ data class CliOptions(
             var autoReviewForkPrs = autoMergeForkPrs || isTruthy(nonBlank(env, "OSM_AUTO_REVIEW_FORK_PRS"))
             var autoMergeBranchPrefix = nonBlank(env, "OSM_AUTO_MERGE_BRANCH_PREFIX")
                 ?: ForkPrReviewRequest.DEFAULT_BRANCH_PREFIX
+            var autoMergeBranchPrefixes = nonBlank(env, "OSM_AUTO_MERGE_BRANCH_PREFIXES")
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.toSet()
+                ?.takeIf { it.isNotEmpty() }
+            var prReviewRepos = nonBlank(env, "OSM_PR_REVIEW_REPOS")
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.map { RepoRef.parse(it) }
+                ?.takeIf { it.isNotEmpty() }
 
             for (arg in args) {
                 when {
@@ -190,6 +210,12 @@ data class CliOptions(
                     }
                     arg.startsWith("--auto-merge-branch-prefix=") ->
                         autoMergeBranchPrefix = arg.removePrefix("--auto-merge-branch-prefix=")
+                    arg.startsWith("--auto-merge-branch-prefixes=") ->
+                        autoMergeBranchPrefixes = arg.removePrefix("--auto-merge-branch-prefixes=")
+                            .split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                    arg.startsWith("--pr-review-repos=") ->
+                        prReviewRepos = arg.removePrefix("--pr-review-repos=")
+                            .split(',').map { it.trim() }.filter { it.isNotEmpty() }.map { RepoRef.parse(it) }
                     else -> throw IllegalArgumentException("Unknown argument: $arg")
                 }
             }
@@ -216,6 +242,8 @@ data class CliOptions(
                 autoReviewForkPrs = autoReviewForkPrs,
                 autoMergeForkPrs = autoMergeForkPrs,
                 autoMergeBranchPrefix = autoMergeBranchPrefix,
+                autoMergeBranchPrefixes = autoMergeBranchPrefixes ?: setOf(autoMergeBranchPrefix),
+                prReviewRepos = prReviewRepos ?: listOf(fork),
             )
         }
 
@@ -256,7 +284,8 @@ object OssMaintainerCli {
         val clock = Clock.systemUTC()
         val startedAt = clock.instant()
         val killSwitch = KillSwitch(settings)
-        val writeGuard = WriteGuard(settings, killSwitch)
+        val allowedPrRepos = options.prReviewRepos.filterNot { it == RepoRef.UPSTREAM }.toSet().ifEmpty { setOf(RepoRef.FORK) }
+        val writeGuard = WriteGuard(settings, killSwitch, allowedPrRepos = allowedPrRepos)
         val gate = OutboundGate.from(settings, killSwitch, clock)
         val dailyBudget = DailyBudgetGuard(options.maxLlmCallsPerDay, clock)
         val freeLlm = if (options.llmMode == LlmMode.AUTO) {
@@ -386,7 +415,7 @@ object OssMaintainerCli {
             semanticClassifier = classifier,
         )
 
-        // Launch independent Embabel ForkPrReviewMergeAgent in parallel with UpstreamTriageAgent
+        // Launch independent Embabel ForkPrReviewMergeAgent in parallel with UpstreamTriageAgent across all configured repos
         val parallelPrReviewFuture: CompletableFuture<ForkPrReviewBatchReport?>? = if (options.autoReviewForkPrs) {
             val forkPrPort = GitHubRestForkPrPort(
                 writeGuard = writeGuard,
@@ -400,14 +429,33 @@ object OssMaintainerCli {
                 freeLlm = freeLlm,
                 clock = clock,
             )
-            val reviewRequest = ForkPrReviewRequest(
-                fork = options.fork,
-                branchPrefix = options.autoMergeBranchPrefix,
-                markReady = true,
-                autoMerge = options.autoMergeForkPrs,
-            )
             CompletableFuture.supplyAsync {
-                prReviewerAgent.reviewAll(reviewRequest)
+                val reports = options.prReviewRepos.map { targetRepo ->
+                    val requiredJobs = if (targetRepo == RepoRef.FORK) {
+                        ForkPrReviewRequest.DEFAULT_REQUIRED_CI_JOBS
+                    } else {
+                        emptyList() // Generic ALL_REPORTED_CI_GREEN mode for other org repos
+                    }
+                    prReviewerAgent.reviewAll(
+                        ForkPrReviewRequest(
+                            fork = targetRepo,
+                            allowedRepos = allowedPrRepos,
+                            branchPrefix = options.autoMergeBranchPrefix,
+                            branchPrefixes = options.autoMergeBranchPrefixes,
+                            requiredCiJobs = requiredJobs,
+                            markReady = true,
+                            autoMerge = options.autoMergeForkPrs,
+                        ),
+                    )
+                }
+                ForkPrReviewBatchReport(
+                    fork = options.fork,
+                    checkedAt = clock.instant(),
+                    autoMergeEnabled = options.autoMergeForkPrs,
+                    branchPrefix = options.autoMergeBranchPrefixes.joinToString(","),
+                    scannedOpenPrs = reports.sumOf { it.scannedOpenPrs },
+                    outcomes = reports.flatMap { it.outcomes },
+                )
             }
         } else {
             null

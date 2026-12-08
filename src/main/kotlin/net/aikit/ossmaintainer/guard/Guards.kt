@@ -55,24 +55,42 @@ enum class WriteOp {
 class WriteBlocked(message: String) : RuntimeException(message)
 
 /** Single choke point for writes: dry-run, per-operation target lock, and kill switch are checked here. */
-class WriteGuard(private val settings: OssMaintainerSettings, private val killSwitch: KillSwitch) {
+class WriteGuard(
+    private val settings: OssMaintainerSettings,
+    private val killSwitch: KillSwitch,
+    private val allowedPrRepos: Set<RepoRef> = setOf(RepoRef.FORK),
+) {
+    init {
+        require(allowedPrRepos.isNotEmpty()) { "allowedPrRepos must not be empty" }
+        require(allowedPrRepos.none { it == RepoRef.UPSTREAM }) {
+            "Upstream repository ${RepoRef.UPSTREAM} is permanently prohibited from write allowlists"
+        }
+        require(allowedPrRepos.all { it.owner.equals(RepoRef.FORK.owner, ignoreCase = true) }) {
+            "All allowedPrRepos must belong to org '${RepoRef.FORK.owner}'"
+        }
+    }
+
     fun authorize(op: WriteOp, target: RepoRef) {
         killSwitch.check()
         if (settings.dryRun) throw WriteBlocked("dry-run: $op on $target not executed")
-        val allowedTarget = when (op) {
+        when (op) {
             WriteOp.CREATE_FORK_BRANCH,
             WriteOp.OPEN_FORK_PR,
+            -> if (target != RepoRef.FORK) {
+                throw WriteBlocked("$op is only allowed on ${RepoRef.FORK}, not $target")
+            }
             WriteOp.REVIEW_FORK_PR,
             WriteOp.MARK_FORK_PR_READY,
             WriteOp.MERGE_FORK_PR,
-            -> RepoRef.FORK
+            -> if (target !in allowedPrRepos) {
+                throw WriteBlocked("$op is only allowed on $allowedPrRepos, not $target")
+            }
             WriteOp.UPDATE_AGENT_STATUS_ISSUE,
             WriteOp.POST_AGENT_STATUS_COMMENT,
             WriteOp.UPDATE_AGENT_STATE_BRANCH,
-            -> RepoRef.AGENT_REPO
-        }
-        if (target != allowedTarget) {
-            throw WriteBlocked("$op is only allowed on $allowedTarget, not $target")
+            -> if (target != RepoRef.AGENT_REPO) {
+                throw WriteBlocked("$op is only allowed on ${RepoRef.AGENT_REPO}, not $target")
+            }
         }
     }
 }

@@ -34,9 +34,13 @@ import java.time.Instant
 
 data class ForkPrReviewRequest(
     val fork: RepoRef = RepoRef.FORK,
+    val allowedRepos: Set<RepoRef> = setOf(fork),
     val branchPrefix: String = DEFAULT_BRANCH_PREFIX,
+    val branchPrefixes: Set<String> = setOf(branchPrefix),
     val allowedAuthors: Set<String> = DEFAULT_ALLOWED_AUTHORS,
     val requiredCiJobs: List<String> = DEFAULT_REQUIRED_CI_JOBS,
+    val allowedPathPatterns: List<Regex> = DEFAULT_ALLOWED_SOURCE_PATHS,
+    val requireApacheHeaderOnNewKotlin: Boolean = true,
     val maxFiles: Int = DEFAULT_MAX_FILES,
     val maxChangedLines: Int = DEFAULT_MAX_CHANGED_LINES,
     val markReady: Boolean = true,
@@ -46,10 +50,19 @@ data class ForkPrReviewRequest(
 ) {
     init {
         require(branchPrefix.isNotBlank()) { "branchPrefix must not be blank" }
+        require(branchPrefixes.isNotEmpty() && branchPrefixes.all { it.isNotBlank() }) {
+            "branchPrefixes must be non-empty and non-blank"
+        }
+        require(allowedRepos.none { it == RepoRef.UPSTREAM }) {
+            "Upstream repository ${RepoRef.UPSTREAM} cannot be auto-merged"
+        }
         require(maxFiles in 1..50) { "maxFiles must be 1..50" }
         require(maxChangedLines in 1..2_000) { "maxChangedLines must be 1..2000" }
         require(limit in 1..50) { "limit must be 1..50" }
     }
+
+    fun matchingPrefix(headRef: String): String? =
+        branchPrefixes.firstOrNull { headRef.startsWith(it) }
 
     companion object {
         const val DEFAULT_BRANCH_PREFIX = "auto/arcade-"
@@ -65,6 +78,10 @@ data class ForkPrReviewRequest(
             "Maven verify (JDK 21)",
             "Arcade Architecture Analysis (Java + Kotlin)",
             "Redteam Doctrine Gate",
+        )
+        val DEFAULT_ALLOWED_SOURCE_PATHS = listOf(
+            Regex("^([A-Za-z0-9._-]+/)*src/(main|test)/(kotlin|java)/[A-Za-z0-9._/-]+\\.(kt|java)$"),
+            Regex("^([A-Za-z0-9._-]+/)*(src|lib|app|tests|test)/[A-Za-z0-9._/-]+\\.(ts|tsx|js|jsx|py|go|rs)$"),
         )
     }
 }
@@ -164,7 +181,7 @@ class ForkPrReviewMergeAgent(
     @Action(description = "Discover open automated fork PR candidates matching strict scope", readOnly = true)
     fun discoverCandidates(request: ForkPrReviewRequest): ForkPrCandidateBatch {
         killSwitch.check()
-        if (request.fork != RepoRef.FORK) {
+        if (request.fork == RepoRef.UPSTREAM || request.fork !in request.allowedRepos) {
             return ForkPrCandidateBatch(request.fork, emptyList(), skippedCount = 0)
         }
         val openPrs = github.listOpenPullRequests(request.fork, request.limit)
@@ -172,7 +189,7 @@ class ForkPrReviewMergeAgent(
         var skipped = 0
         for (summary in openPrs) {
             killSwitch.check()
-            if (!summary.headRef.startsWith(request.branchPrefix) || summary.baseRef != "main") {
+            if (request.matchingPrefix(summary.headRef) == null || summary.baseRef != "main") {
                 skipped++
                 continue
             }
@@ -206,14 +223,14 @@ class ForkPrReviewMergeAgent(
         }
 
         // Gate 1: Strict repository, branch, and author scope (fail-closed)
-        if (candidate.repo != RepoRef.FORK) {
-            blockers += "Target repo ${candidate.repo.fullName} is not allowed fork ${RepoRef.FORK.fullName}"
+        if (candidate.repo == RepoRef.UPSTREAM || candidate.repo !in request.allowedRepos) {
+            blockers += "Target repo ${candidate.repo.fullName} is not in allowed repo set ${request.allowedRepos}"
         }
         if (pr.baseRef != "main") {
             blockers += "Base branch '${pr.baseRef}' is not 'main'"
         }
-        if (!pr.headRef.startsWith(request.branchPrefix)) {
-            blockers += "Head branch '${pr.headRef}' does not start with '${request.branchPrefix}'"
+        if (request.matchingPrefix(pr.headRef) == null) {
+            blockers += "Head branch '${pr.headRef}' does not match allowed prefixes ${request.branchPrefixes}"
         }
         if (!pr.headRepoFullName.equals(candidate.repo.fullName, ignoreCase = true)) {
             blockers += "Cross-repository fork PR ('${pr.headRepoFullName}') is not eligible for automated merge"
@@ -257,7 +274,12 @@ class ForkPrReviewMergeAgent(
                 )
             }
             is CiEvaluation.AllGreen -> {
-                passed += "4/4 CI checks green on `${pr.headSha.take(9)}` (${request.requiredCiJobs.joinToString(", ")})"
+                val label = if (request.requiredCiJobs.isEmpty()) {
+                    "All reported CI jobs green on `${pr.headSha.take(9)}`"
+                } else {
+                    "${request.requiredCiJobs.size}/${request.requiredCiJobs.size} CI checks green on `${pr.headSha.take(9)}` (${request.requiredCiJobs.joinToString(", ")})"
+                }
+                passed += label
             }
         }
 
@@ -370,8 +392,9 @@ class ForkPrReviewMergeAgent(
                 github.squashMergePr(decision.repo, pr.number, pr.headSha, commitTitle)
                 var deleted = false
                 if (request.deleteBranchAfterMerge) {
+                    val matchedPrefix = request.matchingPrefix(pr.headRef) ?: request.branchPrefix
                     deleted = runCatching {
-                        github.deleteBranch(decision.repo, pr.headRef, request.branchPrefix)
+                        github.deleteBranch(decision.repo, pr.headRef, matchedPrefix)
                         true
                     }.getOrDefault(false)
                 }
@@ -435,6 +458,24 @@ class ForkPrReviewMergeAgent(
     }
 
     private fun evaluateCiJobs(jobs: List<ForkCiJob>, requiredJobNames: List<String>): CiEvaluation {
+        // Generic repo mode: when requiredJobNames is empty, require >= 1 non-skipped job completed with success & 0 failing/running.
+        if (requiredJobNames.isEmpty()) {
+            val active = jobs.filterNot { it.conclusion.equals("skipped", ignoreCase = true) }
+            if (active.isEmpty()) {
+                return CiEvaluation.Waiting(listOf("No CI jobs reported yet for head commit"))
+            }
+            val failed = active.filter {
+                it.status.equals("completed", ignoreCase = true) &&
+                    !it.conclusion.equals("success", ignoreCase = true) &&
+                    !it.conclusion.equals("neutral", ignoreCase = true)
+            }.map { "CI job '${it.name}' completed with conclusion='${it.conclusion ?: "unknown"}'" }
+            if (failed.isNotEmpty()) return CiEvaluation.Failed(failed)
+            val pending = active.filter { !it.status.equals("completed", ignoreCase = true) }
+                .map { "CI job '${it.name}' is still running" }
+            if (pending.isNotEmpty()) return CiEvaluation.Waiting(pending)
+            return CiEvaluation.AllGreen
+        }
+
         val waiting = mutableListOf<String>()
         val failed = mutableListOf<String>()
         for (reqName in requiredJobNames) {
@@ -475,10 +516,12 @@ class ForkPrReviewMergeAgent(
             blockers += "Total changed lines $totalChanges exceeds maxChangedLines=${request.maxChangedLines}"
         }
         for (file in files) {
-            if (!ALLOWED_KOTLIN_PATH.matches(file.filename)) {
-                blockers += "Disallowed path '${file.filename}' (only src/main/kotlin/*.kt and src/test/kotlin/*.kt permitted)"
+            if (request.allowedPathPatterns.none { it.matches(file.filename) }) {
+                blockers += "Disallowed path '${file.filename}' (outside allowed source/test paths)"
             }
-            if (file.status.equals("removed", ignoreCase = true) && file.filename.contains("/src/test/")) {
+            if (file.status.equals("removed", ignoreCase = true) &&
+                (file.filename.contains("/src/test/") || file.filename.startsWith("tests/") || file.filename.contains("/tests/"))
+            ) {
                 blockers += "Deleting test file '${file.filename}' is prohibited"
             }
             val addedLines = file.patch
@@ -488,7 +531,7 @@ class ForkPrReviewMergeAgent(
                 ?.toList()
                 .orEmpty()
 
-            if (file.status.equals("added", ignoreCase = true)) {
+            if (request.requireApacheHeaderOnNewKotlin && file.status.equals("added", ignoreCase = true) && file.filename.endsWith(".kt")) {
                 val hasApacheHeader = addedLines.any { it.contains("Apache License, Version 2.0") }
                 if (!hasApacheHeader) {
                     blockers += "New Kotlin file '${file.filename}' is missing Apache-2.0 license header"
