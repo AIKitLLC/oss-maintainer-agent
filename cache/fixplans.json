@@ -22,5 +22,17 @@
     "testFirstSteps" : [ "Write a failing test verifying that `existsRootWithUri` or `findById` on a newly opened `LuceneSearchOperations` over an existing index returns correct results ", "Add a call to `ensureChunksLoaded()` across all relevant methods in `LuceneSearchOperations` that read the in-memory map directly.", "Run tests and verify ARCADE FQN architecture score compliance." ],
     "riskNotes" : [ "Potential performance impact on startup/first access if eager loading happens too early, though consistent with `buildAndLoadChunks()` expectations." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2328@2026-12-07T20:04:44Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2328,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2328",
+    "issueTitleExcerpt" : "Retry in `createObject` re-runs tool calls that already ran",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2328-retry-in-createobject-re-runs-tool-c",
+    "summary" : "Fix createObject retry in AbstractLlmOperations to preserve executed tool calls and results instead of restarting the entire loop.",
+    "suspectedScope" : "AbstractLlmOperations.kt",
+    "testFirstSteps" : [ "Write a failing unit test in TestableToolLoopLlmOperations verifying side-effect tools run only once when a subsequent model call fails with a transient excepti", "Adjust AbstractLlmOperations.kt to retain accumulated tool calls and results across retry attempts within createObject.", "Run the new test and full test suite to ensure correct behavior and zero architecture cycle regression." ],
+    "riskNotes" : [ "Ensure message history growth does not exceed token limits across retries.", "Verify no cyclic dependencies introduced between spi and api modules." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
