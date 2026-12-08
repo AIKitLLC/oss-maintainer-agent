@@ -3,15 +3,50 @@
   "repo" : "embabel/embabel-agent",
   "dryRun" : false,
   "syncLag" : {
-    "ahead" : 33,
+    "ahead" : 34,
     "behind" : 0,
     "inSync" : true,
-    "checkedAt" : "2026-12-08T05:21:38.414377281Z"
+    "checkedAt" : "2026-12-08T05:41:12.221503335Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-08T05:21:39.293317187Z",
+    "checkedAt" : "2026-12-08T05:41:12.942312225Z",
     "recentCiRuns" : [ {
+      "id" : 47993710283,
+      "workflowName" : "Deploy Snapshots",
+      "status" : "completed",
+      "conclusion" : "skipped",
+      "createdAt" : "2026-12-08T05:22:08Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47993710283"
+    }, {
+      "id" : 47993686543,
+      "workflowName" : "Build",
+      "status" : "completed",
+      "conclusion" : "skipped",
+      "createdAt" : "2026-12-08T05:21:57Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47993686543"
+    }, {
+      "id" : 47993685806,
+      "workflowName" : "CI (full)",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-08T05:21:57Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47993685806"
+    }, {
+      "id" : 47993685756,
+      "workflowName" : "Redteam Doctrine Gate",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-08T05:21:57Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47993685756"
+    }, {
+      "id" : 47993685686,
+      "workflowName" : "Arcade Architecture Analysis",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-08T05:21:57Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47993685686"
+    }, {
       "id" : 47991963252,
       "workflowName" : "Build",
       "status" : "completed",
@@ -46,48 +81,13 @@
       "conclusion" : "skipped",
       "createdAt" : "2026-12-08T05:08:38Z",
       "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47991918249"
-    }, {
-      "id" : 47977805985,
-      "workflowName" : "Deploy Snapshots",
-      "status" : "completed",
-      "conclusion" : "skipped",
-      "createdAt" : "2026-12-08T03:18:43Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47977805985"
-    }, {
-      "id" : 47977788270,
-      "workflowName" : "Deploy Snapshots",
-      "status" : "completed",
-      "conclusion" : "skipped",
-      "createdAt" : "2026-12-08T03:18:34Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47977788270"
-    }, {
-      "id" : 47977774081,
-      "workflowName" : "Build",
-      "status" : "completed",
-      "conclusion" : "skipped",
-      "createdAt" : "2026-12-08T03:18:28Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47977774081"
-    }, {
-      "id" : 47977773368,
-      "workflowName" : "Arcade Architecture Analysis",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-08T03:18:28Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47977773368"
-    }, {
-      "id" : 47977773332,
-      "workflowName" : "Redteam Doctrine Gate",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-08T03:18:28Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47977773332"
     } ],
     "pullRequests" : [ {
       "number" : 27,
-      "state" : "open",
-      "merged" : false,
+      "state" : "closed",
+      "merged" : true,
       "headBranch" : "refactor/arcade-rag-pipeline-break-level2-cycle",
-      "updatedAt" : "2026-12-08T05:09:35Z",
+      "updatedAt" : "2026-12-08T05:21:57Z",
       "titleExcerpt" : "refactor(rag-pipeline): break Level-2 FQN package cycle (event <-> rag.service <-> rag.tools)",
       "url" : "https://github.com/AIKitLLC/embabel-agent/pull/27"
     }, {
@@ -942,8 +942,8 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-08T05:21:42.199661135Z",
-    "durationMs" : 8339,
+    "completedAt" : "2026-12-08T05:41:15.707750890Z",
+    "durationMs" : 8437,
     "cacheHits" : 51,
     "cacheMisses" : 0,
     "cacheHitRate" : 1.0,
@@ -957,26 +957,26 @@
     "runtimeEmbabelVersion" : "embabel-agent-api 1.5.6-SNAPSHOT (fork AIKitLLC/embabel-agent@d0c5cbc5e)",
     "rolling30d" : {
       "windowDays" : 30,
-      "runCount" : 26,
-      "p50DurationMs" : 8031,
+      "runCount" : 27,
+      "p50DurationMs" : 8077,
       "p95DurationMs" : 14128,
-      "avgCacheHitRate" : 0.9599692070823711,
+      "avgCacheHitRate" : 0.9614814814814815,
       "totalLlmCallsUsed" : 55,
-      "totalLlmCallsSaved" : 1270,
+      "totalLlmCallsSaved" : 1322,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 36786.96,
-      "projectedMonthlyGibSeconds" : 18393.48,
-      "freeTierVcpuPercent" : 20.4372,
-      "freeTierGibPercent" : 5.1093,
+      "projectedMonthlyVcpuSeconds" : 36886.31999999999,
+      "projectedMonthlyGibSeconds" : 18443.159999999996,
+      "freeTierVcpuPercent" : 20.492399999999996,
+      "freeTierGibPercent" : 5.123099999999999,
       "budgetWarning" : false
     }
   },
   "arcadeHealth" : {
     "repo" : "AIKitLLC/embabel-agent",
-    "commitSha" : "77b23affe56058c84e837b8f00df72aa9f93a878",
-    "workflowRunId" : 47991961910,
-    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47991961910",
-    "analyzedAt" : "2026-12-08T05:09:13.958611Z",
+    "commitSha" : "93e5393b5487f1cb908430a54512af6234dc1850",
+    "workflowRunId" : 47993685686,
+    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/47993685686",
+    "analyzedAt" : "2026-12-08T05:22:19.457844Z",
     "components" : 52,
     "entities" : 7156,
     "edges" : 43300,
@@ -1000,7 +1000,7 @@
     "level2CleanModules" : 32,
     "delta" : {
       "baselineCommitSha" : "7ec616a16272d5930683bafa90fe9faf3a425b90",
-      "snapshotCount" : 3,
+      "snapshotCount" : 4,
       "balancedScoreDelta" : 0.0,
       "principleAlignmentDelta" : 0.0,
       "totalSmellsDelta" : 0,
