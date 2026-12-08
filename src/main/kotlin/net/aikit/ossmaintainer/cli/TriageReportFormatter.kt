@@ -20,6 +20,7 @@ import net.aikit.ossmaintainer.domain.ArcadeHealthSnapshot
 import net.aikit.ossmaintainer.domain.FixPlan
 import net.aikit.ossmaintainer.domain.ForkHealthSnapshot
 import net.aikit.ossmaintainer.domain.ForkPrSummary
+import net.aikit.ossmaintainer.domain.RecentRunEntry
 import net.aikit.ossmaintainer.domain.RunTelemetry
 import net.aikit.ossmaintainer.domain.SyncLag
 import net.aikit.ossmaintainer.domain.TriageRanking
@@ -44,6 +45,8 @@ object TriageReportFormatter {
         telemetry: RunTelemetry? = null,
         arcadeHealth: ArcadeHealthSnapshot? = null,
         arcadeDelta: ArcadeBenchmarkDelta? = null,
+        upstreamArcade: ArcadeHealthSnapshot? = null,
+        recentRuns: List<RecentRunEntry> = emptyList(),
     ): String = buildString {
         val effectiveSync = syncLag ?: forkHealth?.syncLag
         appendLine("# OSS Maintainer Agent — Upstream Triage Draft")
@@ -136,34 +139,72 @@ object TriageReportFormatter {
         }
         if (arcadeHealth != null) {
             appendLine()
-            appendLine("## Architectural Health Trend (`M-ARCADE-BENCH` in `${arcadeHealth.repo.fullName}`)")
+            val headingTarget = if (upstreamArcade != null) {
+                "`${arcadeHealth.repo.fullName}` vs Upstream `${upstreamArcade.repo.fullName}`"
+            } else {
+                "`${arcadeHealth.repo.fullName}`"
+            }
+            appendLine("## Architectural Health Trend (`M-ARCADE-BENCH` — $headingTarget)")
             appendLine()
             val shortSha = arcadeHealth.commitSha.take(9)
-            val basFmt = String.format(Locale.US, "%.4f", arcadeHealth.balancedArchitectureScore)
-            val pasFmt = String.format(Locale.US, "%.4f", arcadeHealth.principleAlignmentScore)
-            val depFmt = String.format(Locale.US, "%.4f", arcadeHealth.dependencyHealth)
-            val rciFmt = String.format(Locale.US, "%.4f", arcadeHealth.rci)
-            val tmqFmt = String.format(Locale.US, "%.4f", arcadeHealth.turboMq)
-            val twpFmt = String.format(Locale.US, "%.4f", arcadeHealth.twoWayPairRatio)
             val deltaNote = arcadeDelta?.let { d ->
                 val basSign = if (d.balancedScoreDelta >= 0) "+" else ""
                 val smellSign = if (d.totalSmellsDelta >= 0) "+" else ""
-                " (vs baseline `${d.baselineCommitSha.take(9)}`, `${d.snapshotCount}` snapshots: " +
-                    "BAS `$basSign${String.format(Locale.US, "%.4f", d.balancedScoreDelta)}`, smells `$smellSign${d.totalSmellsDelta}`)"
+                " (fork history vs `${d.baselineCommitSha.take(9)}`, `${d.snapshotCount}` snapshots: " +
+                    "BAS `$basSign${String.format(Locale.US, "%.4f", d.balancedScoreDelta)}`, L1 smells `$smellSign${d.totalSmellsDelta}`)"
             } ?: ""
-            appendLine("- **Commit**: `$shortSha` · **Workflow**: [#${arcadeHealth.workflowRunId}](${arcadeHealth.workflowRunUrl}) · **Analyzed (UTC)**: `${arcadeHealth.analyzedAt}`$deltaNote")
+            appendLine("- **Fork commit**: `$shortSha` · **Workflow**: [#${arcadeHealth.workflowRunId}](${arcadeHealth.workflowRunUrl}) · **Analyzed (UTC)**: `${arcadeHealth.analyzedAt}`$deltaNote")
+            if (upstreamArcade != null) {
+                appendLine("- **Upstream baseline**: `${upstreamArcade.repo.fullName}@${upstreamArcade.commitSha.take(9)}` (measured `${upstreamArcade.analyzedAt}` with identical `arcade-agent v0.4.2` + `scripts/arcade_check.py --levels both`)")
+            }
             appendLine()
-            appendLine("| Metric | Value |")
-            appendLine("|---|---:|")
-            appendLine("| BalancedArchitectureScore | `$basFmt` |")
-            appendLine("| PrincipleAlignmentScore | `$pasFmt` |")
-            appendLine("| DependencyHealth | `$depFmt` |")
-            appendLine("| RCI / TurboMQ | `$rciFmt` / `$tmqFmt` |")
-            appendLine("| TwoWayPairRatio (cycles) | `$twpFmt` (`${arcadeHealth.cyclicDependencies}` cyclic smells) |")
-            appendLine("| Components / Entities / Edges | `${arcadeHealth.components}` / `${arcadeHealth.entities}` / `${arcadeHealth.edges}` |")
-            val breakdown = arcadeHealth.smellCountsByType.entries.joinToString(", ") { "${escapeCell(it.key)}: ${it.value}" }
-            val smellSummary = if (breakdown.isNotBlank()) "`${arcadeHealth.totalSmells}` ($breakdown)" else "`${arcadeHealth.totalSmells}`"
-            appendLine("| Total ARCADE Smells | $smellSummary |")
+            if (upstreamArcade != null) {
+                appendLine("| Metric (ARCADE 2-Level FQN) | Upstream (`${upstreamArcade.commitSha.take(9)}`) | Fork (`$shortSha`) | Delta (Fork vs Upstream) |")
+                appendLine("|---|---:|---:|---:|")
+                appendLine("| Level-1 BalancedArchitectureScore | `${fmt4(upstreamArcade.balancedArchitectureScore)}` | `${fmt4(arcadeHealth.balancedArchitectureScore)}` | `${fmtSigned4(arcadeHealth.balancedArchitectureScore - upstreamArcade.balancedArchitectureScore)}` |")
+                appendLine("| Level-1 PrincipleAlignmentScore | `${fmt4(upstreamArcade.principleAlignmentScore)}` | `${fmt4(arcadeHealth.principleAlignmentScore)}` | `${fmtSigned4(arcadeHealth.principleAlignmentScore - upstreamArcade.principleAlignmentScore)}` |")
+                appendLine("| Level-1 DependencyHealth | `${fmt4(upstreamArcade.dependencyHealth)}` | `${fmt4(arcadeHealth.dependencyHealth)}` | `${fmtSigned4(arcadeHealth.dependencyHealth - upstreamArcade.dependencyHealth)}` |")
+                appendLine("| Level-1 RCI / TurboMQ | `${fmt4(upstreamArcade.rci)}` / `${fmt4(upstreamArcade.turboMq)}` | `${fmt4(arcadeHealth.rci)}` / `${fmt4(arcadeHealth.turboMq)}` | `${fmtSigned4(arcadeHealth.rci - upstreamArcade.rci)}` / `${fmtSigned4(arcadeHealth.turboMq - upstreamArcade.turboMq)}` |")
+                appendLine("| Level-1 Inter-Module Cycles | `${upstreamArcade.cyclicDependencies}` (`${fmt4(upstreamArcade.twoWayPairRatio)}`) | `${arcadeHealth.cyclicDependencies}` (`${fmt4(arcadeHealth.twoWayPairRatio)}`) | `${fmtSignedInt(arcadeHealth.cyclicDependencies - upstreamArcade.cyclicDependencies)}` |")
+                val uL1High = upstreamArcade.level1HighSmells?.let { " ($it high)" } ?: ""
+                val fL1High = arcadeHealth.level1HighSmells?.let { " ($it high)" } ?: ""
+                appendLine("| Level-1 Inter-Module Smells | `${upstreamArcade.totalSmells}`$uL1High | `${arcadeHealth.totalSmells}`$fL1High | `${fmtSignedInt(arcadeHealth.totalSmells - upstreamArcade.totalSmells)}` |")
+                if (arcadeHealth.level2TotalSmells != null && upstreamArcade.level2TotalSmells != null) {
+                    val uL2High = upstreamArcade.level2HighSmells?.let { " ($it high)" } ?: ""
+                    val fL2High = arcadeHealth.level2HighSmells?.let { " ($it high)" } ?: ""
+                    val l2Delta = arcadeHealth.level2TotalSmells - upstreamArcade.level2TotalSmells
+                    val l2Badge = if (l2Delta < 0) " (better)" else ""
+                    appendLine("| **Level-2 Per-Module FQN Smells** | `${upstreamArcade.level2TotalSmells}`$uL2High | **`${arcadeHealth.level2TotalSmells}`**$fL2High | **`${fmtSignedInt(l2Delta)}`**$l2Badge |")
+                }
+                if (arcadeHealth.level2CyclicDependencies != null && upstreamArcade.level2CyclicDependencies != null) {
+                    val cycDelta = arcadeHealth.level2CyclicDependencies - upstreamArcade.level2CyclicDependencies
+                    val cycBadge = if (cycDelta < 0) " (better)" else ""
+                    appendLine("| **Level-2 Dependency Cycles** | `${upstreamArcade.level2CyclicDependencies}` | **`${arcadeHealth.level2CyclicDependencies}`** | **`${fmtSignedInt(cycDelta)}`**$cycBadge |")
+                }
+                if (arcadeHealth.level2CleanModules != null && upstreamArcade.level2CleanModules != null) {
+                    val cleanDelta = arcadeHealth.level2CleanModules - upstreamArcade.level2CleanModules
+                    appendLine("| Level-2 Clean Modules (0 smells) | `${upstreamArcade.level2CleanModules}/${upstreamArcade.components}` | `${arcadeHealth.level2CleanModules}/${arcadeHealth.components}` | `${fmtSignedInt(cleanDelta)}` |")
+                }
+            } else {
+                appendLine("| Metric | Value |")
+                appendLine("|---|---:|")
+                appendLine("| BalancedArchitectureScore | `${fmt4(arcadeHealth.balancedArchitectureScore)}` |")
+                appendLine("| PrincipleAlignmentScore | `${fmt4(arcadeHealth.principleAlignmentScore)}` |")
+                appendLine("| DependencyHealth | `${fmt4(arcadeHealth.dependencyHealth)}` |")
+                appendLine("| RCI / TurboMQ | `${fmt4(arcadeHealth.rci)}` / `${fmt4(arcadeHealth.turboMq)}` |")
+                appendLine("| TwoWayPairRatio (cycles) | `${fmt4(arcadeHealth.twoWayPairRatio)}` (`${arcadeHealth.cyclicDependencies}` cyclic smells) |")
+                appendLine("| Components / Entities / Edges | `${arcadeHealth.components}` / `${arcadeHealth.entities}` / `${arcadeHealth.edges}` |")
+                val breakdown = arcadeHealth.smellCountsByType.entries.joinToString(", ") { "${escapeCell(it.key)}: ${it.value}" }
+                val smellSummary = if (breakdown.isNotBlank()) "`${arcadeHealth.totalSmells}` ($breakdown)" else "`${arcadeHealth.totalSmells}`"
+                appendLine("| Level-1 ARCADE Smells | $smellSummary |")
+                arcadeHealth.level2TotalSmells?.let { l2 ->
+                    val high = arcadeHealth.level2HighSmells?.let { " ($it high)" } ?: ""
+                    appendLine("| Level-2 Per-Module FQN Smells | `$l2`$high |")
+                }
+                arcadeHealth.level2CyclicDependencies?.let { cyc ->
+                    appendLine("| Level-2 Dependency Cycles | `$cyc` |")
+                }
+            }
         }
         if (telemetry != null) {
             appendLine()
@@ -201,6 +242,25 @@ object TriageReportFormatter {
                         "projected `${r.projectedRunsPerMonth} runs/mo` = `${r.projectedMonthlyVcpuSeconds.toInt()} vCPU-s` (`$vcpuPct` of 180k Free Tier) / " +
                         "`${r.projectedMonthlyGibSeconds.toInt()} GiB-s` (`$gibPct` of 360k Free Tier)",
                 )
+            }
+        }
+        if (recentRuns.isNotEmpty()) {
+            appendLine()
+            appendLine("## Recent Autonomous Runs (last ${recentRuns.size} from `triage-state/history/runs.jsonl`)")
+            appendLine()
+            appendLine("| Completed (UTC) | In-App Time | Cache Hits | FixPlan | LLM Calls | Triaged | Sync (Ahead / Behind) |")
+            appendLine("|---|---:|---:|---|---:|---:|---|")
+            for (run in recentRuns) {
+                val dur = String.format(Locale.US, "%.2fs", run.durationMs / 1000.0)
+                val cacheCell = "${run.cacheHits}/${run.cacheLookups} (${String.format(Locale.US, "%.0f%%", run.cacheHitRate * 100.0)})"
+                val fpCell = if (run.fixPlanCacheHit) "`hit`" else "`miss`"
+                val syncCell = if (run.syncAhead != null && run.syncBehind != null) {
+                    "`+${run.syncAhead}` / `-${run.syncBehind}`"
+                } else {
+                    "—"
+                }
+                val tsShort = run.completedAt.toString().replace(Regex("\\.\\d+Z$"), "Z")
+                appendLine("| `$tsShort` | `$dur` | `$cacheCell` | $fpCell | `${run.llmCallsUsed}` | `${run.triagedCount}` | $syncCell |")
             }
         }
     }
@@ -251,6 +311,8 @@ object TriageReportFormatter {
         telemetry: RunTelemetry? = null,
         arcadeHealth: ArcadeHealthSnapshot? = null,
         arcadeDelta: ArcadeBenchmarkDelta? = null,
+        upstreamArcade: ArcadeHealthSnapshot? = null,
+        recentRuns: List<RecentRunEntry> = emptyList(),
     ): String {
         val effectiveSync = syncLag ?: forkHealth?.syncLag
         val payload = linkedMapOf<String, Any?>(
@@ -374,6 +436,11 @@ object TriageReportFormatter {
                     "totalSmells" to a.totalSmells,
                     "cyclicDependencies" to a.cyclicDependencies,
                     "smellCountsByType" to a.smellCountsByType,
+                    "level1HighSmells" to a.level1HighSmells,
+                    "level2TotalSmells" to a.level2TotalSmells,
+                    "level2HighSmells" to a.level2HighSmells,
+                    "level2CyclicDependencies" to a.level2CyclicDependencies,
+                    "level2CleanModules" to a.level2CleanModules,
                     "delta" to arcadeDelta?.let { d ->
                         linkedMapOf(
                             "baselineCommitSha" to d.baselineCommitSha,
@@ -384,11 +451,31 @@ object TriageReportFormatter {
                             "cyclicDependenciesDelta" to d.cyclicDependenciesDelta,
                         )
                     },
+                    "upstreamBaseline" to upstreamArcade?.let { u ->
+                        linkedMapOf(
+                            "repo" to u.repo.fullName,
+                            "commitSha" to u.commitSha,
+                            "balancedArchitectureScore" to u.balancedArchitectureScore,
+                            "principleAlignmentScore" to u.principleAlignmentScore,
+                            "totalSmells" to u.totalSmells,
+                            "level2TotalSmells" to u.level2TotalSmells,
+                            "level2CyclicDependencies" to u.level2CyclicDependencies,
+                            "level2CleanModules" to u.level2CleanModules,
+                        )
+                    },
                 )
             },
+            "recentRunsCount" to recentRuns.size,
         )
         return mapper.writerWithDefaultPrettyPrinter().writeValueAsString(payload)
     }
+
+    private fun fmt4(v: Double): String = String.format(Locale.US, "%.4f", v)
+
+    private fun fmtSigned4(v: Double): String =
+        (if (v >= 0.0) "+" else "") + String.format(Locale.US, "%.4f", v)
+
+    private fun fmtSignedInt(v: Int): String = if (v >= 0) "+$v" else "$v"
 
     /** Formats a compact single-line JSON record for `triage-state/history/runs.jsonl`. */
     fun toHistoryJsonLine(

@@ -17,6 +17,7 @@ package net.aikit.ossmaintainer.triage
 
 import net.aikit.ossmaintainer.domain.FixPlan
 import net.aikit.ossmaintainer.domain.ForkHealthSnapshot
+import net.aikit.ossmaintainer.domain.RecentRunEntry
 import net.aikit.ossmaintainer.domain.RollingOpsSummary
 import net.aikit.ossmaintainer.domain.RunTelemetry
 import net.aikit.ossmaintainer.domain.SyncLag
@@ -181,6 +182,55 @@ object RollingOpsAggregator {
         } catch (_: Exception) {
             null
         }
+    }
+
+    /** Returns newest-first recent run records (current run + trailing entries from `runs.jsonl`). */
+    fun recentRuns(
+        runsJsonl: String?,
+        currentRun: RunTelemetry,
+        ranking: TriageRanking,
+        syncLag: SyncLag?,
+        limit: Int = 10,
+    ): List<RecentRunEntry> {
+        require(limit > 0) { "limit must be positive" }
+        val historical = mutableListOf<RecentRunEntry>()
+        if (!runsJsonl.isNullOrBlank()) {
+            for (line in runsJsonl.lineSequence()) {
+                val trimmed = line.trim()
+                if (trimmed.isEmpty()) continue
+                parseRecentEntry(trimmed)?.let { historical += it }
+            }
+        }
+        val current = RecentRunEntry(
+            completedAt = currentRun.completedAt,
+            durationMs = currentRun.durationMs,
+            cacheHits = currentRun.cacheHits,
+            cacheMisses = currentRun.cacheMisses,
+            fixPlanCacheHit = currentRun.fixPlanCacheHit,
+            llmCallsUsed = currentRun.llmCallsUsed,
+            triagedCount = ranking.items.size,
+            syncAhead = syncLag?.ahead,
+            syncBehind = syncLag?.behind,
+        )
+        return (historical + current).takeLast(limit).asReversed()
+    }
+
+    private fun parseRecentEntry(line: String): RecentRunEntry? = try {
+        val node = mapper.readTree(line)
+        val completedAt = Instant.parse(node.path("completedAt").asString(""))
+        RecentRunEntry(
+            completedAt = completedAt,
+            durationMs = node.path("durationMs").asLong(0L).coerceAtLeast(0L),
+            cacheHits = node.path("cacheHits").asInt(0).coerceAtLeast(0),
+            cacheMisses = node.path("cacheMisses").asInt(0).coerceAtLeast(0),
+            fixPlanCacheHit = node.path("fixPlanCacheHit").asBoolean(false),
+            llmCallsUsed = node.path("llmCallsUsed").asInt(0).coerceAtLeast(0),
+            triagedCount = node.path("triagedCount").asInt(0).coerceAtLeast(0),
+            syncAhead = if (node.path("syncAhead").isMissingNode || node.path("syncAhead").isNull) null else node.path("syncAhead").asInt(),
+            syncBehind = if (node.path("syncBehind").isMissingNode || node.path("syncBehind").isNull) null else node.path("syncBehind").asInt(),
+        )
+    } catch (_: Exception) {
+        null
     }
 
     private fun intOrNullString(node: JsonNode): String =

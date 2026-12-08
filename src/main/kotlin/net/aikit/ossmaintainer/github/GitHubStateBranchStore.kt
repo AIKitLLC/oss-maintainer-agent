@@ -292,6 +292,7 @@ class GitHubStateBranchStore(
         const val LATEST_HISTORY_PATH = "history/latest.json"
         const val RUNS_HISTORY_PATH = "history/runs.jsonl"
         const val ARCADE_LATEST_PATH = "benchmarks/latest.json"
+        const val ARCADE_UPSTREAM_BASELINE_PATH = "benchmarks/upstream-baseline.json"
         const val ARCADE_HISTORY_PATH = "benchmarks/arcade-history.jsonl"
         const val MAX_FILE_BYTES = 512 * 1024 // 512 KiB safety cap
         const val DEFAULT_MAX_HISTORY_LINES = 500

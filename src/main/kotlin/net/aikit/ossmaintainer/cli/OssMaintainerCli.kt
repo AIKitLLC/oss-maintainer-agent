@@ -273,6 +273,7 @@ object OssMaintainerCli {
         var remoteRunsLoaded = false
         var remoteArcadeSha: String? = null
         var arcadeState: StoredArcadeBenchmarkState? = null
+        var upstreamArcade: net.aikit.ossmaintainer.domain.ArcadeHealthSnapshot? = null
         if (stateStore != null) {
             try {
                 val remoteCache = stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.CACHE_FILE_PATH)
@@ -329,6 +330,19 @@ object OssMaintainerCli {
                         Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160),
                 )
             }
+            try {
+                val remoteUpstreamArcade = stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.ARCADE_UPSTREAM_BASELINE_PATH)
+                if (remoteUpstreamArcade != null) {
+                    upstreamArcade = ArcadeBenchmarkTracker.parseSnapshot(remoteUpstreamArcade.content)
+                }
+            } catch (e: KillSwitchEngaged) {
+                throw e
+            } catch (e: Exception) {
+                System.err.println(
+                    "Warning: could not load upstream ARCADE baseline from $stateBranch: " +
+                        Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160),
+                )
+            }
         }
         val guardedGitHub = GuardedGitHubReadPort(
             GitHubRestReadPort(
@@ -363,13 +377,21 @@ object OssMaintainerCli {
             it.conclusion.equals("success", ignoreCase = true) &&
                 it.workflowName.contains("arcade", ignoreCase = true)
         }
-        if (latestArcadeRun != null && arcadeState?.latest?.workflowRunId != latestArcadeRun.id) {
+        if (latestArcadeRun != null &&
+            (arcadeState?.latest?.workflowRunId != latestArcadeRun.id || arcadeState?.latest?.level2TotalSmells == null)
+        ) {
             try {
                 val rawArcadeJson = guardedGitHub.downloadWorkflowArtifactJson(
                     repo = options.fork,
                     workflowRunId = latestArcadeRun.id,
                     artifactNames = ArcadeBenchmarkTracker.PREFERRED_ARTIFACT_NAMES,
                     jsonEntryNames = ArcadeBenchmarkTracker.PREFERRED_JSON_ENTRIES,
+                )
+                val rawSpecJson = guardedGitHub.downloadWorkflowArtifactJson(
+                    repo = options.fork,
+                    workflowRunId = latestArcadeRun.id,
+                    artifactNames = ArcadeBenchmarkTracker.SPEC_ARTIFACT_NAMES,
+                    jsonEntryNames = ArcadeBenchmarkTracker.SPEC_JSON_ENTRIES,
                 )
                 val parsed = rawArcadeJson?.let {
                     ArcadeBenchmarkTracker.parseArcadeAnalysisJson(
@@ -378,11 +400,13 @@ object OssMaintainerCli {
                         workflowRunId = latestArcadeRun.id,
                         workflowRunUrl = latestArcadeRun.url,
                     )
+                }?.let { snap ->
+                    ArcadeBenchmarkTracker.enrichWithSpecReport(snap, rawSpecJson)
                 }
                 if (parsed != null) {
                     arcadeState = ArcadeBenchmarkTracker.updateState(arcadeState, parsed)
                     arcadeUpdated = true
-                    println("Collected ARCADE snapshot for ${options.fork.fullName}@${parsed.commitSha.take(9)} (run #${parsed.workflowRunId})")
+                    println("Collected 2-level ARCADE snapshot for ${options.fork.fullName}@${parsed.commitSha.take(9)} (run #${parsed.workflowRunId}, L2 smells=${parsed.level2TotalSmells})")
                 }
             } catch (e: KillSwitchEngaged) {
                 throw e
@@ -428,11 +452,22 @@ object OssMaintainerCli {
 
         val arcadeHealth = arcadeState?.latest
         val arcadeDelta = arcadeState?.toDelta()
+        val recentRuns = if (stateStore != null) {
+            RollingOpsAggregator.recentRuns(
+                runsJsonl = remoteRunsHistory?.content,
+                currentRun = telemetry,
+                ranking = ranking,
+                syncLag = syncLag,
+                limit = 10,
+            )
+        } else {
+            emptyList()
+        }
         val markdown = TriageReportFormatter.toMarkdown(
-            ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan, telemetry, arcadeHealth, arcadeDelta,
+            ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan, telemetry, arcadeHealth, arcadeDelta, upstreamArcade, recentRuns,
         )
         val jsonReport = TriageReportFormatter.toJson(
-            ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan, telemetry, arcadeHealth, arcadeDelta,
+            ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan, telemetry, arcadeHealth, arcadeDelta, upstreamArcade, recentRuns,
         )
         val rendered = when (options.format) {
             OutputFormat.MARKDOWN -> markdown
