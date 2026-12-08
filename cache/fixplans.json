@@ -34,5 +34,17 @@
     "testFirstSteps" : [ "Write a failing unit test in TestableToolLoopLlmOperations verifying side-effect tools run only once when a subsequent model call fails with a transient excepti", "Adjust AbstractLlmOperations.kt to retain accumulated tool calls and results across retry attempts within createObject.", "Run the new test and full test suite to ensure correct behavior and zero architecture cycle regression." ],
     "riskNotes" : [ "Ensure message history growth does not exceed token limits across retries.", "Verify no cyclic dependencies introduced between spi and api modules." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2333@2026-12-08T01:04:42Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2333,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2333",
+    "issueTitleExcerpt" : "LM Studio: baseUrl ending in /v1 or /api breaks model discovery or chat requests",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2333-lm-studio-baseurl-ending-in-v1-or-ap",
+    "summary" : "Normalize LM Studio baseUrl by stripping trailing /v1, /api, or /api/v1 suffixes once, ensuring consistent URL derivation for both model discovery and chat requests.",
+    "suspectedScope" : "LmStudioModelsConfig",
+    "testFirstSteps" : [ "Write unit tests verifying chatBaseUrl and loadModelsFromUrl resolve correctly regardless of whether baseUrl ends in root, /v1, /api, or /api/v1.", "Implement base URL normalization in LmStudioModelsConfig to strip trailing /api/v1, /api, or /v1.", "Run tests and verify architectural ARCADE score remains intact with no cycles." ],
+    "riskNotes" : [ "Ensure existing configurations pointing directly to server root without suffixes continue to function identically.", "Verify no new cross-module dependencies are introduced." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
