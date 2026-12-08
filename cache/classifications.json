@@ -1,4 +1,18 @@
 {
+  "embabel/embabel-agent#64@2026-09-17T00:55:44Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Request for architectural improvements and feature parity in Kotlin DSL.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2333@2026-12-08T01:04:42Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Inconsistent URL normalization causes 404 errors for chat and model discovery requests.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2328@2026-12-07T20:04:44Z" : {
     "kind" : "BUG",
     "confidence" : 0.95,
@@ -339,13 +353,6 @@
     "kind" : "OTHER",
     "confidence" : 0.9,
     "rationale" : "Request for a new feature to add a veto plan checker interface.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#64@2026-09-17T00:55:44Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "Request for architectural improvements and feature parity in Kotlin DSL.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   }
