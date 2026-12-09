@@ -62,6 +62,13 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#2337@2026-12-09T03:33:11Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Request for architectural design decision on API behavior and configuration options.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2334@2026-12-08T03:27:19Z" : {
     "kind" : "OTHER",
     "confidence" : 0.9,
