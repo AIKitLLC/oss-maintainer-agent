@@ -6,11 +6,11 @@
     "ahead" : 35,
     "behind" : 0,
     "inSync" : true,
-    "checkedAt" : "2026-12-08T20:21:32.680042951Z"
+    "checkedAt" : "2026-12-09T01:21:31.758283732Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-08T20:21:33.651708634Z",
+    "checkedAt" : "2026-12-09T01:21:32.558974347Z",
     "recentCiRuns" : [ {
       "id" : 48111371130,
       "workflowName" : "Deploy Snapshots",
@@ -311,17 +311,6 @@
   "triagedCount" : 55,
   "items" : [ {
     "rank" : 1,
-    "number" : 2333,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2333",
-    "kind" : "BUG",
-    "score" : 1.0,
-    "commentCount" : 0,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "LM Studio: baseUrl ending in /v1 or /api breaks model discovery or chat requests",
-    "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: Inconsistent URL normalization causes 404 errors for chat and model discovery reques", "updated 0 day(s) ago" ]
-  }, {
-    "rank" : 2,
     "number" : 2175,
     "url" : "https://github.com/embabel/embabel-agent/issues/2175",
     "kind" : "BUG",
@@ -332,7 +321,7 @@
     "titleExcerpt" : "Anthropic: send `thinking: between_tools` for `withoutThinking()` on Claude Sonnet 5.5",
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: withoutThinking() has no effect on Claude Sonnet 5.5 and requires a specific paramet", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 3,
+    "rank" : 2,
     "number" : 2227,
     "url" : "https://github.com/embabel/embabel-agent/issues/2227",
     "kind" : "BUG",
@@ -343,7 +332,7 @@
     "titleExcerpt" : "LuceneSearchOperations opened over an existing index misses stored content until a search runs",
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: Lazy loading in LuceneSearchOperations causes methods to miss stored content until s", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 4,
+    "rank" : 3,
     "number" : 2229,
     "url" : "https://github.com/embabel/embabel-agent/issues/2229",
     "kind" : "BUG",
@@ -354,7 +343,7 @@
     "titleExcerpt" : "A2A tasks/resubscribe always returns 500, and replay re-records task events",
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=1.00: Resubscribe always returns 500 due to type check issues and incorrectly re-records e", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 5,
+    "rank" : 4,
     "number" : 2241,
     "url" : "https://github.com/embabel/embabel-agent/issues/2241",
     "kind" : "BUG",
@@ -365,7 +354,7 @@
     "titleExcerpt" : "Follow-ups from #2235 review (reasoning effort)",
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Addresses incorrect API behavior, bug fixes, edge cases, and missing tests from a me", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 6,
+    "rank" : 5,
     "number" : 2247,
     "url" : "https://github.com/embabel/embabel-agent/issues/2247",
     "kind" : "BUG",
@@ -376,7 +365,7 @@
     "titleExcerpt" : "A2A streams are keyed by the client's JSON-RPC id, so concurrent streams with the same id get each other's events",
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: Concurrent streams share keys due to client-chosen IDs, causing crossed events.)", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 7,
+    "rank" : 6,
     "number" : 2290,
     "url" : "https://github.com/embabel/embabel-agent/issues/2290",
     "kind" : "BUG",
@@ -387,7 +376,7 @@
     "titleExcerpt" : "Re-calling an UnfoldingTool facade after it unfolds is 'not found' and can exhaust retries",
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Tool recall exhaustion after unfolding causes failures and incorrect behavior.)", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 8,
+    "rank" : 7,
     "number" : 2307,
     "url" : "https://github.com/embabel/embabel-agent/issues/2307",
     "kind" : "BUG",
@@ -398,7 +387,7 @@
     "titleExcerpt" : "Parallel tool batches swallow ToolNotFoundException from the ToolNotFoundPolicy",
     "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 9,
+    "rank" : 8,
     "number" : 2309,
     "url" : "https://github.com/embabel/embabel-agent/issues/2309",
     "kind" : "BUG",
@@ -409,7 +398,7 @@
     "titleExcerpt" : "Streaming tool loop skips the remaining tool calls after a returnDirect tool",
     "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 10,
+    "rank" : 9,
     "number" : 2312,
     "url" : "https://github.com/embabel/embabel-agent/issues/2312",
     "kind" : "BUG",
@@ -420,7 +409,7 @@
     "titleExcerpt" : "A process rebuilt from a snapshot forgets what it already spent, so its cost limit starts again at $0",
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: A rebuilt process forgets previous spending and resets its cost limit, causing incor", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 11,
+    "rank" : 10,
     "number" : 2318,
     "url" : "https://github.com/embabel/embabel-agent/issues/2318",
     "kind" : "BUG",
@@ -431,7 +420,7 @@
     "titleExcerpt" : "Data-binding retry ignores NonRetryable: a failure marked not-retryable is sent max-attempts times",
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: Data-binding retry ignores NonRetryable exceptions and incorrectly retries up to max", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 12,
+    "rank" : 11,
     "number" : 2320,
     "url" : "https://github.com/embabel/embabel-agent/issues/2320",
     "kind" : "BUG",
@@ -442,7 +431,7 @@
     "titleExcerpt" : "Blank provider API key env var is used instead of the configured api-key",
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: Empty environment variables override configured API keys causing authentication fail", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 13,
+    "rank" : 12,
     "number" : 2328,
     "url" : "https://github.com/embabel/embabel-agent/issues/2328",
     "kind" : "BUG",
@@ -452,6 +441,17 @@
     "coveredByForkPr" : null,
     "titleExcerpt" : "Retry in `createObject` re-runs tool calls that already ran",
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: Tool calls are incorrectly re-run on retry causing duplicate side effects due to wro", "updated 1 day(s) ago" ]
+  }, {
+    "rank" : 13,
+    "number" : 2333,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2333",
+    "kind" : "BUG",
+    "score" : 0.9935483870967743,
+    "commentCount" : 0,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "LM Studio: baseUrl ending in /v1 or /api breaks model discovery or chat requests",
+    "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: Inconsistent URL normalization causes 404 errors for chat and model discovery reques", "updated 1 day(s) ago" ]
   }, {
     "rank" : 14,
     "number" : 2315,
@@ -512,23 +512,23 @@
     "number" : 1834,
     "url" : "https://github.com/embabel/embabel-agent/issues/1834",
     "kind" : "BUG",
-    "score" : 0.8722891566265061,
+    "score" : 0.8714285714285714,
     "commentCount" : 12,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Two agents using the same goal name: one goal is silently dropped",
-    "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 53 day(s) ago" ]
+    "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 54 day(s) ago" ]
   }, {
     "rank" : 20,
     "number" : 1990,
     "url" : "https://github.com/embabel/embabel-agent/issues/1990",
     "kind" : "BUG",
-    "score" : 0.8722891566265061,
+    "score" : 0.8714285714285714,
     "commentCount" : 0,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Apply FQN naming strategy to published tools",
-    "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 53 day(s) ago" ]
+    "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 54 day(s) ago" ]
   }, {
     "rank" : 21,
     "number" : 2334,
@@ -597,39 +597,6 @@
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is an architectural refactoring proposal for vendor-neutrality.)", "updated 1 day(s) ago" ]
   }, {
     "rank" : 27,
-    "number" : 2130,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2130",
-    "kind" : "OTHER",
-    "score" : 0.3535483870967742,
-    "commentCount" : 2,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Default the decision and classification families to a prompted LLM service when no decision provider is configured",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: Proposes a new auto-configuration feature for default decision and classification ", "updated 1 day(s) ago" ]
-  }, {
-    "rank" : 28,
-    "number" : 2165,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2165",
-    "kind" : "OTHER",
-    "score" : 0.3535483870967742,
-    "commentCount" : 1,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Register Cloudflare chat and embedding models alongside its decision models",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This is a feature request to extend the Cloudflare starter with new chat and embed", "updated 1 day(s) ago" ]
-  }, {
-    "rank" : 29,
-    "number" : 2168,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2168",
-    "kind" : "OTHER",
-    "score" : 0.3535483870967742,
-    "commentCount" : 2,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Resolve decision and classification roles per call, like LLM roles",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a feature request to add a new per-call role resolution mechanism for deci", "updated 1 day(s) ago" ]
-  }, {
-    "rank" : 30,
     "number" : 47,
     "url" : "https://github.com/embabel/embabel-agent/issues/47",
     "kind" : "OTHER",
@@ -640,7 +607,7 @@
     "titleExcerpt" : "Support more than one unknown condition",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This is a feature request and architectural discussion to support multiple unknown", "updated 2 day(s) ago" ]
   }, {
-    "rank" : 31,
+    "rank" : 28,
     "number" : 325,
     "url" : "https://github.com/embabel/embabel-agent/issues/325",
     "kind" : "OTHER",
@@ -651,7 +618,7 @@
     "titleExcerpt" : "Add FileToolStats",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: The issue requests a new feature to add FileToolStats.)", "updated 2 day(s) ago" ]
   }, {
-    "rank" : 32,
+    "rank" : 29,
     "number" : 1739,
     "url" : "https://github.com/embabel/embabel-agent/issues/1739",
     "kind" : "OTHER",
@@ -662,7 +629,7 @@
     "titleExcerpt" : "Add Oracle RAG Module / Project",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: The issue proposes adding a new Oracle RAG module, which is a large feature reques", "updated 2 day(s) ago" ]
   }, {
-    "rank" : 33,
+    "rank" : 30,
     "number" : 1920,
     "url" : "https://github.com/embabel/embabel-agent/issues/1920",
     "kind" : "OTHER",
@@ -673,7 +640,7 @@
     "titleExcerpt" : "Fuse vector and full-text results by rank instead of asking the model to choose",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes a major architectural change replacing tool routing with rank fusion.)", "updated 2 day(s) ago" ]
   }, {
-    "rank" : 34,
+    "rank" : 31,
     "number" : 2091,
     "url" : "https://github.com/embabel/embabel-agent/issues/2091",
     "kind" : "OTHER",
@@ -683,6 +650,39 @@
     "coveredByForkPr" : null,
     "titleExcerpt" : "Resilient ingestion: pending embeddings are completed automatically, the same way in every store",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a feature proposal for unified resilient embedding ingestion across multip", "updated 2 day(s) ago" ]
+  }, {
+    "rank" : 32,
+    "number" : 2130,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2130",
+    "kind" : "OTHER",
+    "score" : 0.34750000000000003,
+    "commentCount" : 2,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "Default the decision and classification families to a prompted LLM service when no decision provider is configured",
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: Proposes a new auto-configuration feature for default decision and classification ", "updated 2 day(s) ago" ]
+  }, {
+    "rank" : 33,
+    "number" : 2165,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2165",
+    "kind" : "OTHER",
+    "score" : 0.34750000000000003,
+    "commentCount" : 1,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "Register Cloudflare chat and embedding models alongside its decision models",
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This is a feature request to extend the Cloudflare starter with new chat and embed", "updated 2 day(s) ago" ]
+  }, {
+    "rank" : 34,
+    "number" : 2168,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2168",
+    "kind" : "OTHER",
+    "score" : 0.34750000000000003,
+    "commentCount" : 2,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "Resolve decision and classification roles per call, like LLM roles",
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a feature request to add a new per-call role resolution mechanism for deci", "updated 2 day(s) ago" ]
   }, {
     "rank" : 35,
     "number" : 2192,
@@ -710,45 +710,45 @@
     "number" : 2144,
     "url" : "https://github.com/embabel/embabel-agent/issues/2144",
     "kind" : "OTHER",
-    "score" : 0.3364705882352942,
+    "score" : 0.33142857142857146,
     "commentCount" : 0,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Upgrade to A2A 1.0 with A2A Java SDK org.a2aproject.sdk 1.4.0.Final",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a library upgrade and feature migration request to adopt a new major versi", "updated 4 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a library upgrade and feature migration request to adopt a new major versi", "updated 5 day(s) ago" ]
   }, {
     "rank" : 38,
     "number" : 2314,
     "url" : "https://github.com/embabel/embabel-agent/issues/2314",
     "kind" : "OTHER",
-    "score" : 0.3364705882352942,
+    "score" : 0.33142857142857146,
     "commentCount" : 0,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Use Fornax for ONNX embeddings",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a library replacement and architecture upgrade proposal.)", "updated 4 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a library replacement and architecture upgrade proposal.)", "updated 5 day(s) ago" ]
   }, {
     "rank" : 39,
     "number" : 978,
     "url" : "https://github.com/embabel/embabel-agent/issues/978",
     "kind" : "OTHER",
-    "score" : 0.33142857142857146,
+    "score" : 0.3266666666666667,
     "commentCount" : 42,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Add validation mechanism that does not require JSR-380 annotations",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes a new programmatic validation mechanism, which is a significant feature r", "updated 5 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes a new programmatic validation mechanism, which is a significant feature r", "updated 6 day(s) ago" ]
   }, {
     "rank" : 40,
     "number" : 2054,
     "url" : "https://github.com/embabel/embabel-agent/issues/2054",
     "kind" : "OTHER",
-    "score" : 0.3138461538461539,
+    "score" : 0.31000000000000005,
     "commentCount" : 5,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Update to 2026-07-28 MCP Spec",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: The issue requests a major spec update and new architecture implementation.)", "updated 9 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: The issue requests a major spec update and new architecture implementation.)", "updated 10 day(s) ago" ]
   }, {
     "rank" : 41,
     "number" : 1479,
@@ -831,12 +831,12 @@
     "number" : 580,
     "url" : "https://github.com/embabel/embabel-agent/issues/580",
     "kind" : "OTHER",
-    "score" : 0.2690909090909091,
+    "score" : 0.2671428571428572,
     "commentCount" : 4,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Conform to new A2A TCK",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Conforming to a new project specification is a large feature and compliance task.)", "updated 25 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Conforming to a new project specification is a large feature and compliance task.)", "updated 26 day(s) ago" ]
   }, {
     "rank" : 49,
     "number" : 2193,
@@ -916,44 +916,44 @@
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=1.00: This is a feature request proposing a new local inference provider module.)", "updated 22 day(s) ago", "untrusted text contains agent-directed instructions; human review required" ]
   } ],
   "nextFixPlan" : {
-    "issueNumber" : 2333,
-    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2333",
+    "issueNumber" : 2175,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2175",
     "targetRepo" : "AIKitLLC/embabel-agent",
-    "proposedBranch" : "fix/issue-2333-lm-studio-baseurl-ending-in-v1-or-ap",
-    "summary" : "Normalize LM Studio baseUrl by stripping trailing /v1, /api, or /api/v1 suffixes once, ensuring consistent URL derivation for both model discovery and chat requests.",
-    "suspectedScope" : "LmStudioModelsConfig",
-    "testFirstSteps" : [ "Write unit tests verifying chatBaseUrl and loadModelsFromUrl resolve correctly regardless of whether baseUrl ends in root, /v1, /api, or /api/v1.", "Implement base URL normalization in LmStudioModelsConfig to strip trailing /api/v1, /api, or /v1.", "Run tests and verify architectural ARCADE score remains intact with no cycles." ],
-    "riskNotes" : [ "Ensure existing configurations pointing directly to server root without suffixes continue to function identically.", "Verify no new cross-module dependencies are introduced." ],
+    "proposedBranch" : "fix/issue-2175-anthropic-send-thinking-between-tool",
+    "summary" : "Send `thinking: between_tools` for `withoutThinking()` on Claude Sonnet 5.5 by bumping anthropic-java and updating `AnthropicOptionsConverter`.",
+    "suspectedScope" : "embabel-agent-anthropic, AnthropicOptionsConverter",
+    "testFirstSteps" : [ "Write unit test expecting `between_tools` thinking configuration for Sonnet 5.5 when `withoutThinking()` is requested.", "Bump anthropic-java dependency version and update `AnthropicOptionsConverter` to map Sonnet 5.5 opt-out to `between_tools`.", "Verify with Anthropic integration tests and check architecture score delta." ],
+    "riskNotes" : [ "Binary compatibility of spring-ai-anthropic with newer anthropic-java versions.", "Handling effort level limits for `between_tools` to avoid HTTP 400 errors." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite",
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-08T20:21:36.284487501Z",
-    "durationMs" : 9537,
+    "completedAt" : "2026-12-09T01:21:33.953182694Z",
+    "durationMs" : 7843,
     "cacheHits" : 49,
     "cacheMisses" : 0,
     "cacheHitRate" : 1.0,
     "cacheEntries" : 56,
-    "llmCallsUsed" : 1,
+    "llmCallsUsed" : 0,
     "maxLlmCallsPerDay" : 100,
     "authMode" : "github-app",
     "stateBranch" : "triage-state",
-    "fixPlanCacheHit" : false,
+    "fixPlanCacheHit" : true,
     "installationScope" : "all",
     "runtimeEmbabelVersion" : "embabel-agent-api 1.5.6-SNAPSHOT (fork AIKitLLC/embabel-agent@93e5393b5)",
     "rolling30d" : {
       "windowDays" : 30,
-      "runCount" : 74,
-      "p50DurationMs" : 8335,
-      "p95DurationMs" : 64420,
-      "avgCacheHitRate" : 0.9848812095032398,
+      "runCount" : 89,
+      "p50DurationMs" : 8207,
+      "p95DurationMs" : 21041,
+      "avgCacheHitRate" : 0.9873845460689344,
       "totalLlmCallsUsed" : 65,
-      "totalLlmCallsSaved" : 3716,
+      "totalLlmCallsSaved" : 4466,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 37443.6,
-      "projectedMonthlyGibSeconds" : 18721.8,
-      "freeTierVcpuPercent" : 20.802,
-      "freeTierGibPercent" : 5.2005,
+      "projectedMonthlyVcpuSeconds" : 37167.12,
+      "projectedMonthlyGibSeconds" : 18583.56,
+      "freeTierVcpuPercent" : 20.6484,
+      "freeTierGibPercent" : 5.1621,
       "budgetWarning" : false
     }
   },
@@ -1006,7 +1006,7 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-08T20:21:32.231748679Z",
+    "checkedAt" : "2026-12-09T01:21:31.186179557Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-",
     "scannedOpenPrs" : 2,
