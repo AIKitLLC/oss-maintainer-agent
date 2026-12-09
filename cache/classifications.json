@@ -6,20 +6,6 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
-  "embabel/embabel-agent#1756@2026-09-27T16:22:06Z" : {
-    "kind" : "OTHER",
-    "confidence" : 1.0,
-    "rationale" : "Proposes a major new architectural feature and API for Evolving Mode.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2039@2026-09-27T16:18:58Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "Request for a new feature to add a veto plan checker interface.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
   "embabel/embabel-agent#2337@2026-12-08T10:35:27Z" : {
     "kind" : "OTHER",
     "confidence" : 0.9,
@@ -41,13 +27,6 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
-  "embabel/embabel-agent#42@2026-10-04T16:00:01Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "Multimodal output support is a large feature request for the framework.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
   "embabel/embabel-agent#2337@2026-12-08T17:13:59Z" : {
     "kind" : "OTHER",
     "confidence" : 0.9,
@@ -66,6 +45,13 @@
     "kind" : "OTHER",
     "confidence" : 0.9,
     "rationale" : "Request for architectural design decision on API behavior and configuration options.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2337@2026-12-09T12:37:43Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Design question about API configuration defaults and feature behavior.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
@@ -402,6 +388,27 @@
     "kind" : "OTHER",
     "confidence" : 0.8,
     "rationale" : "The issue proposes a new feature/enhancement for a StuckHandler.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#42@2026-10-04T16:00:01Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Multimodal output support is a large feature request for the framework.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#1756@2026-09-27T16:22:06Z" : {
+    "kind" : "OTHER",
+    "confidence" : 1.0,
+    "rationale" : "Proposes a major new architectural feature and API for Evolving Mode.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2039@2026-09-27T16:18:58Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Request for a new feature to add a veto plan checker interface.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   }
