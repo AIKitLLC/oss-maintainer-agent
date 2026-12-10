@@ -55,45 +55,10 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
-  "embabel/embabel-agent#2037@2026-12-10T00:35:46Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "Proposes a new agent evaluation framework feature for the architecture.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2337@2026-12-09T12:37:43Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "Design question about API configuration defaults and feature behavior.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2334@2026-12-08T03:27:19Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "The issue discusses a new feature request for sending periodic status messages to an LLM.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
   "embabel/embabel-agent#2333@2026-12-08T01:04:42Z" : {
     "kind" : "BUG",
     "confidence" : 0.95,
     "rationale" : "Inconsistent URL normalization causes 404 errors for chat and model discovery requests.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2328@2026-12-07T20:04:44Z" : {
-    "kind" : "BUG",
-    "confidence" : 0.95,
-    "rationale" : "Tool calls are incorrectly re-run on retry causing duplicate side effects due to wrong loop wrapping.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#1716@2026-12-07T17:19:21Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "It requests expanding thinking-content support across multiple APIs and providers, which is a major feature.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
@@ -118,13 +83,6 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
-  "embabel/embabel-agent#2290@2026-12-07T17:04:45Z" : {
-    "kind" : "BUG",
-    "confidence" : 0.9,
-    "rationale" : "Tool recall exhaustion after unfolding causes failures and incorrect behavior.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
   "embabel/embabel-agent#2312@2026-12-07T17:04:28Z" : {
     "kind" : "BUG",
     "confidence" : 0.95,
@@ -146,17 +104,157 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
-  "embabel/embabel-agent#2241@2026-12-07T17:02:36Z" : {
-    "kind" : "BUG",
-    "confidence" : 0.9,
-    "rationale" : "Addresses incorrect API behavior, bug fixes, edge cases, and missing tests from a merged PR.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
   "embabel/embabel-agent#2175@2026-12-07T17:01:59Z" : {
     "kind" : "BUG",
     "confidence" : 0.9,
     "rationale" : "withoutThinking() has no effect on Claude Sonnet 5.5 and requires a specific parameter update to fix.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2260@2026-12-06T18:53:02Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Large design/implementation task for token accounting and cost calculation across providers.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#1739@2026-12-06T17:35:12Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "The issue proposes adding a new Oracle RAG module, which is a large feature request.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2097@2026-11-14T18:29:33Z" : {
+    "kind" : "OTHER",
+    "confidence" : 1.0,
+    "rationale" : "Proposes a new architecture feature (ToolCallGate hook) with a design and API proposal.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2333@2026-12-10T02:29:30Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Inconsistent URL normalization causes 404 errors for model discovery and chat requests.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2097@2026-12-10T02:28:27Z" : {
+    "kind" : "OTHER",
+    "confidence" : 1.0,
+    "rationale" : "Proposes a new architectural feature and API design for mutating tool calls.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#1739@2026-12-10T02:28:04Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Proposing a new module or project addition is an architectural feature request.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2175@2026-12-10T02:26:40Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Proposes a library version bump and new feature handling for a specific Anthropic model.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2227@2026-12-10T02:26:31Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.99,
+    "rationale" : "Lazy loading causes operations to miss existing index content until a search runs.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2229@2026-12-10T02:25:45Z" : {
+    "kind" : "BUG",
+    "confidence" : 1.0,
+    "rationale" : "Resubscribe always returns 500 due to type checking and re-records replayed events incorrectly.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2260@2026-12-10T02:25:33Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Large design and implementation task for a new token accounting mechanism.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2247@2026-12-10T02:25:22Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Concurrent streams share keys due to client IDs, causing mixed events.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2312@2026-12-10T02:24:16Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Processes restored from snapshots lose tracked spend and bypass cost limits.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2318@2026-12-10T02:23:49Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Data-binding retry ignores the NonRetryable exception marker, causing incorrect retry behavior.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2320@2026-12-10T02:21:39Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Empty environment variables override configured API keys causing authentication failures.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2037@2026-12-10T00:35:46Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Proposes a new agent evaluation framework feature for the architecture.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2337@2026-12-09T12:37:43Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Design question about API configuration defaults and feature behavior.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2334@2026-12-08T03:27:19Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "The issue discusses a new feature request for sending periodic status messages to an LLM.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2328@2026-12-07T20:04:44Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Tool calls are incorrectly re-run on retry causing duplicate side effects due to wrong loop wrapping.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#1716@2026-12-07T17:19:21Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "It requests expanding thinking-content support across multiple APIs and providers, which is a major feature.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2290@2026-12-07T17:04:45Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.9,
+    "rationale" : "Tool recall exhaustion after unfolding causes failures and incorrect behavior.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2241@2026-12-07T17:02:36Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.9,
+    "rationale" : "Addresses incorrect API behavior, bug fixes, edge cases, and missing tests from a merged PR.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
@@ -223,13 +321,6 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
-  "embabel/embabel-agent#2260@2026-12-06T18:53:02Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "Large design/implementation task for token accounting and cost calculation across providers.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
   "embabel/embabel-agent#47@2026-12-06T17:37:11Z" : {
     "kind" : "OTHER",
     "confidence" : 0.9,
@@ -241,13 +332,6 @@
     "kind" : "OTHER",
     "confidence" : 0.9,
     "rationale" : "The issue requests a new feature to add FileToolStats.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#1739@2026-12-06T17:35:12Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "The issue proposes adding a new Oracle RAG module, which is a large feature request.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
@@ -339,13 +423,6 @@
     "kind" : "OTHER",
     "confidence" : 1.0,
     "rationale" : "This is a feature request proposing a new local inference provider module.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2097@2026-11-14T18:29:33Z" : {
-    "kind" : "OTHER",
-    "confidence" : 1.0,
-    "rationale" : "Proposes a new architecture feature (ToolCallGate hook) with a design and API proposal.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
