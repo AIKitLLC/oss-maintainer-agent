@@ -4,13 +4,13 @@
   "dryRun" : false,
   "syncLag" : {
     "ahead" : 37,
-    "behind" : 1,
+    "behind" : 2,
     "inSync" : false,
-    "checkedAt" : "2026-12-10T01:40:31.928892903Z"
+    "checkedAt" : "2026-12-10T02:01:54.986183141Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-10T01:40:32.587963587Z",
+    "checkedAt" : "2026-12-10T02:01:55.885489028Z",
     "recentCiRuns" : [ {
       "id" : 48449114532,
       "workflowName" : "Deploy Snapshots",
@@ -28,8 +28,8 @@
     }, {
       "id" : 48449103680,
       "workflowName" : "CI (full)",
-      "status" : "in_progress",
-      "conclusion" : null,
+      "status" : "completed",
+      "conclusion" : "success",
       "createdAt" : "2026-12-10T01:31:29Z",
       "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/48449103680"
     }, {
@@ -509,12 +509,12 @@
     "number" : 617,
     "url" : "https://github.com/embabel/embabel-agent/issues/617",
     "kind" : "BUG",
-    "score" : 0.8740740740740741,
+    "score" : 0.8731707317073171,
     "commentCount" : 5,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Action pruning fails to consider alternative paths",
-    "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 51 day(s) ago" ]
+    "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 52 day(s) ago" ]
   }, {
     "rank" : 19,
     "number" : 1834,
@@ -891,17 +891,6 @@
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a feature proposal to add a new model provider integration.)", "updated 49 day(s) ago" ]
   }, {
     "rank" : 53,
-    "number" : 179,
-    "url" : "https://github.com/embabel/embabel-agent/issues/179",
-    "kind" : "OTHER",
-    "score" : 0.2340740740740741,
-    "commentCount" : 1,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "StuckHandler that can look at potential next steps",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.80: The issue proposes a new feature/enhancement for a StuckHandler.)", "updated 51 day(s) ago" ]
-  }, {
-    "rank" : 54,
     "number" : 302,
     "url" : "https://github.com/embabel/embabel-agent/issues/302",
     "kind" : "OTHER",
@@ -911,6 +900,17 @@
     "coveredByForkPr" : null,
     "titleExcerpt" : "Semantic validation of FormSubmission",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes a new feature involving semantic validation using an LLM.)", "updated 51 day(s) ago" ]
+  }, {
+    "rank" : 54,
+    "number" : 179,
+    "url" : "https://github.com/embabel/embabel-agent/issues/179",
+    "kind" : "OTHER",
+    "score" : 0.2331707317073171,
+    "commentCount" : 1,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "StuckHandler that can look at potential next steps",
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.80: The issue proposes a new feature/enhancement for a StuckHandler.)", "updated 52 day(s) ago" ]
   }, {
     "rank" : 55,
     "number" : 42,
@@ -969,8 +969,8 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-10T01:40:35.425685605Z",
-    "durationMs" : 9261,
+    "completedAt" : "2026-12-10T02:01:57.371856631Z",
+    "durationMs" : 10902,
     "cacheHits" : 52,
     "cacheMisses" : 0,
     "cacheHitRate" : 1.0,
@@ -984,17 +984,17 @@
     "runtimeEmbabelVersion" : "embabel-agent-api 1.5.6-SNAPSHOT (fork AIKitLLC/embabel-agent@93e5393b5)",
     "rolling30d" : {
       "windowDays" : 30,
-      "runCount" : 162,
-      "p50DurationMs" : 8315,
+      "runCount" : 163,
+      "p50DurationMs" : 8335,
       "p95DurationMs" : 15434,
-      "avgCacheHitRate" : 0.9926371333906001,
+      "avgCacheHitRate" : 0.9926838190464577,
       "totalLlmCallsUsed" : 69,
-      "totalLlmCallsSaved" : 8245,
+      "totalLlmCallsSaved" : 8298,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 37400.399999999994,
-      "projectedMonthlyGibSeconds" : 18700.199999999997,
-      "freeTierVcpuPercent" : 20.777999999999995,
-      "freeTierGibPercent" : 5.194499999999999,
+      "projectedMonthlyVcpuSeconds" : 37443.6,
+      "projectedMonthlyGibSeconds" : 18721.8,
+      "freeTierVcpuPercent" : 20.802,
+      "freeTierGibPercent" : 5.2005,
       "budgetWarning" : false
     }
   },
@@ -1047,7 +1047,7 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-10T01:40:32.964476173Z",
+    "checkedAt" : "2026-12-10T02:01:56.244521743Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-",
     "scannedOpenPrs" : 1,
