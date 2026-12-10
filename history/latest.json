@@ -6,11 +6,11 @@
     "ahead" : 37,
     "behind" : 2,
     "inSync" : false,
-    "checkedAt" : "2026-12-10T02:40:37.974033095Z"
+    "checkedAt" : "2026-12-10T03:40:42.193437215Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-10T02:40:38.670840288Z",
+    "checkedAt" : "2026-12-10T03:40:43.005446401Z",
     "recentCiRuns" : [ {
       "id" : 48449114532,
       "workflowName" : "Deploy Snapshots",
@@ -316,7 +316,7 @@
       "url" : "https://github.com/AIKitLLC/embabel-agent/pull/2"
     } ]
   },
-  "triagedCount" : 58,
+  "triagedCount" : 57,
   "items" : [ {
     "rank" : 1,
     "number" : 2227,
@@ -594,17 +594,6 @@
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Design question about API configuration defaults and feature behavior.)", "updated 0 day(s) ago" ]
   }, {
     "rank" : 26,
-    "number" : 2334,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2334",
-    "kind" : "OTHER",
-    "score" : 0.3535483870967742,
-    "commentCount" : 0,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Sending periodic status messages to the calling LLM while an @Agent or multi-@Agent process runs",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: The issue discusses a new feature request for sending periodic status messages to ", "updated 1 day(s) ago" ]
-  }, {
-    "rank" : 27,
     "number" : 1033,
     "url" : "https://github.com/embabel/embabel-agent/issues/1033",
     "kind" : "OTHER",
@@ -615,7 +604,7 @@
     "titleExcerpt" : "Create GitHub Action to automate Maven Central deployment",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Automating deployment via a new GitHub Action is an infrastructure and tooling tas", "updated 2 day(s) ago" ]
   }, {
-    "rank" : 28,
+    "rank" : 27,
     "number" : 1716,
     "url" : "https://github.com/embabel/embabel-agent/issues/1716",
     "kind" : "OTHER",
@@ -626,7 +615,7 @@
     "titleExcerpt" : "Make NATIVE thinking-content available in both blocking and streaming calls through ThinkingResponse/StreamingEvent",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: It requests expanding thinking-content support across multiple APIs and providers,", "updated 2 day(s) ago" ]
   }, {
-    "rank" : 29,
+    "rank" : 28,
     "number" : 1822,
     "url" : "https://github.com/embabel/embabel-agent/issues/1822",
     "kind" : "OTHER",
@@ -637,7 +626,7 @@
     "titleExcerpt" : "ScriptTool cannot execute model-authored source",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This is an architectural proposal for a new feature to support model-authored code", "updated 2 day(s) ago" ]
   }, {
-    "rank" : 30,
+    "rank" : 29,
     "number" : 2029,
     "url" : "https://github.com/embabel/embabel-agent/issues/2029",
     "kind" : "OTHER",
@@ -647,6 +636,17 @@
     "coveredByForkPr" : null,
     "titleExcerpt" : "OpenAiCompatibleModelFactory dependencies review and refactoring",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is an architectural refactoring proposal for vendor-neutrality.)", "updated 2 day(s) ago" ]
+  }, {
+    "rank" : 30,
+    "number" : 2334,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2334",
+    "kind" : "OTHER",
+    "score" : 0.34750000000000003,
+    "commentCount" : 0,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "Sending periodic status messages to the calling LLM while an @Agent or multi-@Agent process runs",
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: The issue discusses a new feature request for sending periodic status messages to ", "updated 2 day(s) ago" ]
   }, {
     "rank" : 31,
     "number" : 47,
@@ -935,17 +935,6 @@
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=1.00: Proposes a major new architectural feature and API for Evolving Mode.)", "updated 73 day(s) ago" ]
   }, {
     "rank" : 57,
-    "number" : 2039,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2039",
-    "kind" : "OTHER",
-    "score" : 0.21825242718446605,
-    "commentCount" : 0,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Agent \"veto\" Plan checker interface",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Request for a new feature to add a veto plan checker interface.)", "updated 73 day(s) ago" ]
-  }, {
-    "rank" : 58,
     "number" : 2208,
     "url" : "https://github.com/embabel/embabel-agent/issues/2208",
     "kind" : "OTHER",
@@ -969,27 +958,27 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-10T02:41:40.920245050Z",
-    "durationMs" : 68819,
-    "cacheHits" : 41,
-    "cacheMisses" : 11,
-    "cacheHitRate" : 0.7884615384615384,
+    "completedAt" : "2026-12-10T03:40:44.274486051Z",
+    "durationMs" : 8367,
+    "cacheHits" : 51,
+    "cacheMisses" : 0,
+    "cacheHitRate" : 1.0,
     "cacheEntries" : 71,
-    "llmCallsUsed" : 12,
+    "llmCallsUsed" : 0,
     "maxLlmCallsPerDay" : 100,
     "authMode" : "github-app",
     "stateBranch" : "triage-state",
-    "fixPlanCacheHit" : false,
+    "fixPlanCacheHit" : true,
     "installationScope" : "all",
     "runtimeEmbabelVersion" : "embabel-agent-api 1.5.6-SNAPSHOT (fork AIKitLLC/embabel-agent@93e5393b5)",
     "rolling30d" : {
       "windowDays" : 30,
-      "runCount" : 165,
+      "runCount" : 168,
       "p50DurationMs" : 8335,
-      "p95DurationMs" : 15892,
-      "avgCacheHitRate" : 0.9914509331727874,
+      "p95DurationMs" : 17489,
+      "avgCacheHitRate" : 0.9916075650118203,
       "totalLlmCallsUsed" : 81,
-      "totalLlmCallsSaved" : 8392,
+      "totalLlmCallsSaved" : 8550,
       "projectedRunsPerMonth" : 2160,
       "projectedMonthlyVcpuSeconds" : 37443.6,
       "projectedMonthlyGibSeconds" : 18721.8,
@@ -1047,7 +1036,7 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-10T02:40:39.206101047Z",
+    "checkedAt" : "2026-12-10T03:40:43.510593145Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-",
     "scannedOpenPrs" : 1,
