@@ -146,6 +146,20 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#1716@2026-12-07T17:19:21Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "It requests expanding thinking-content support across multiple APIs and providers, which is a major feature.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#1716@2026-12-10T13:57:39Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "It requests extending APIs and adding support for native thinking-content across multiple providers.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2328@2026-12-10T12:59:28Z" : {
     "kind" : "BUG",
     "confidence" : 0.95,
@@ -241,13 +255,6 @@
     "kind" : "OTHER",
     "confidence" : 0.9,
     "rationale" : "The issue discusses a new feature request for sending periodic status messages to an LLM.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#1716@2026-12-07T17:19:21Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "It requests expanding thinking-content support across multiple APIs and providers, which is a major feature.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
