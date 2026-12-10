@@ -205,4 +205,13 @@ class FixPlannerAndDedupTest {
         assertEquals(1, scope!!.actions.size)
         assertEquals(1, scope.goals.size)
     }
+
+    @Test
+    fun `FixPlanner system prompt encodes all 4 defect-detection invariants`() {
+        val prompt = FixPlanner.SYSTEM_PROMPT
+        assertTrue(prompt.contains("Persistence/Restore Symmetry"))
+        assertTrue(prompt.contains("Multi-Pass / N+1 Query Guard"))
+        assertTrue(prompt.contains("Exception Contract Consistency"))
+        assertTrue(prompt.contains("Observability & Trajectory Capture"))
+    }
 }
