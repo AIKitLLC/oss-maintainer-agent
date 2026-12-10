@@ -132,6 +132,27 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#2175@2026-12-10T02:26:40Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Proposes a library version bump and new feature handling for a specific Anthropic model.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2328@2026-12-07T20:04:44Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Tool calls are incorrectly re-run on retry causing duplicate side effects due to wrong loop wrapping.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2328@2026-12-10T12:59:28Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Tool calls are incorrectly re-run on retry, causing duplicate side effects.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2333@2026-12-10T02:29:30Z" : {
     "kind" : "BUG",
     "confidence" : 0.95,
@@ -150,13 +171,6 @@
     "kind" : "OTHER",
     "confidence" : 0.9,
     "rationale" : "Proposing a new module or project addition is an architectural feature request.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2175@2026-12-10T02:26:40Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "Proposes a library version bump and new feature handling for a specific Anthropic model.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
@@ -227,13 +241,6 @@
     "kind" : "OTHER",
     "confidence" : 0.9,
     "rationale" : "The issue discusses a new feature request for sending periodic status messages to an LLM.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2328@2026-12-07T20:04:44Z" : {
-    "kind" : "BUG",
-    "confidence" : 0.95,
-    "rationale" : "Tool calls are incorrectly re-run on retry causing duplicate side effects due to wrong loop wrapping.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
