@@ -46,5 +46,17 @@
     "testFirstSteps" : [ "Write unit tests verifying chatBaseUrl and loadModelsFromUrl resolve correctly regardless of whether baseUrl ends in root, /v1, /api, or /api/v1.", "Implement base URL normalization in LmStudioModelsConfig to strip trailing /api/v1, /api, or /v1.", "Run tests and verify architectural ARCADE score remains intact with no cycles." ],
     "riskNotes" : [ "Ensure existing configurations pointing directly to server root without suffixes continue to function identically.", "Verify no new cross-module dependencies are introduced." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2227@2026-12-10T02:26:31Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2227,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2227",
+    "issueTitleExcerpt" : "LuceneSearchOperations opened over an existing index misses stored content until a search runs",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2227-lucenesearchoperations-opened-over-a",
+    "summary" : "Ensure `ensureChunksLoaded()` is invoked in non-search operations within `LuceneSearchOperations` so existing index content is loaded immediately.",
+    "suspectedScope" : "LuceneSearchOperations",
+    "testFirstSteps" : [ "Write a failing test verifying `existsRootWithUri` or `findById` on a reopened `LuceneSearchOperations` index returns correct results before any search.", "Call `ensureChunksLoaded()` at the beginning of non-search repository/operations methods in `LuceneSearchOperations`.", "Run tests and verify architectural FQN score delta remains optimal." ],
+    "riskNotes" : [ "Potential performance overhead if eager loading is triggered too frequently; ensure thread-safe once-loading semantics are preserved." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
