@@ -44,29 +44,112 @@ data class IssueClassification(
 }
 
 /**
- * Optional local cache keyed by `repo#number@updatedAt` so unchanged issues consume 0 LLM calls
- * on repeated daily triage runs.
+ * Classification cache keyed by `repo#number@updatedAt` so unchanged issues consume 0 LLM calls
+ * on repeated triage runs. Supports both local file persistence and GitHub state-branch JSON sync,
+ * bounded to [maxEntries] using access-order eviction so state files stay compact.
  */
-class TriageClassificationCache(private val filePath: Path? = null) {
+class TriageClassificationCache(
+    private val filePath: Path? = null,
+    private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
+) {
     private val mapper: JsonMapper = JsonMapper.builder().build()
-    private val entries: MutableMap<String, IssueClassification> = LinkedHashMap()
+    private val entries: MutableMap<String, IssueClassification> = LinkedHashMap(64, 0.75f, true)
+    private var hitCount: Int = 0
+    private var missCount: Int = 0
+    private var dirty: Boolean = false
 
     init {
+        require(maxEntries in 1..HARD_MAX_ENTRIES) { "maxEntries must be 1..$HARD_MAX_ENTRIES" }
         load()
     }
 
     @Synchronized
-    fun get(repo: RepoRef, item: UpstreamItem): IssueClassification? =
-        entries[cacheKey(repo, item)]
+    fun get(repo: RepoRef, item: UpstreamItem): IssueClassification? {
+        val found = entries[cacheKey(repo, item)]
+        if (found != null) {
+            hitCount++
+        } else {
+            missCount++
+        }
+        return found
+    }
 
     @Synchronized
     fun put(repo: RepoRef, item: UpstreamItem, classification: IssueClassification) {
-        entries[cacheKey(repo, item)] = classification
-        persist()
+        val key = cacheKey(repo, item)
+        val previous = entries.put(key, classification)
+        evictIfNeeded()
+        if (previous != classification) {
+            dirty = true
+            persist()
+        }
     }
 
     @Synchronized
     fun size(): Int = entries.size
+
+    @Synchronized
+    fun hits(): Int = hitCount
+
+    @Synchronized
+    fun misses(): Int = missCount
+
+    @Synchronized
+    fun isDirty(): Boolean = dirty
+
+    @Synchronized
+    fun markClean() {
+        dirty = false
+    }
+
+    /** Loads serialized entries from JSON (e.g. from `triage-state/cache/classifications.json`). Does not mark dirty. */
+    @Synchronized
+    fun loadFromJson(rawJson: String): Int {
+        if (rawJson.isBlank()) return 0
+        var loaded = 0
+        try {
+            val root = mapper.readTree(rawJson)
+            if (!root.isObject) return 0
+            for ((key, value) in root.properties()) {
+                val kindName = value.path("kind").asString("")
+                val kind = WorkKind.entries.firstOrNull { it.name == kindName } ?: continue
+                val confidence = value.path("confidence").asDouble(0.0).coerceIn(0.0, 1.0)
+                val rationale = Redactor.excerpt(value.path("rationale").asString(""), 160)
+                val provider = Redactor.excerpt(value.path("provider").asString("cached"), 60)
+                val model = Redactor.excerpt(value.path("model").asString("cached"), 80)
+                entries[key] = IssueClassification(kind, confidence, rationale, provider, model)
+                loaded++
+            }
+            evictIfNeeded()
+        } catch (_: Exception) {
+            // Corrupt or unreadable cache payload is ignored safely; fresh results overwrite it.
+        }
+        return loaded
+    }
+
+    /** Exports redacted cache entries as pretty-printed JSON suitable for local or GitHub state-branch persistence. */
+    @Synchronized
+    fun exportToJson(): String {
+        val serialized = linkedMapOf<String, Map<String, Any>>()
+        for ((k, v) in entries) {
+            serialized[k] = linkedMapOf(
+                "kind" to v.kind.name,
+                "confidence" to v.confidence,
+                "rationale" to Redactor.excerpt(v.rationale, 160),
+                "provider" to Redactor.excerpt(v.provider, 60),
+                "model" to Redactor.excerpt(v.model, 80),
+            )
+        }
+        return mapper.writerWithDefaultPrettyPrinter().writeValueAsString(serialized)
+    }
+
+    private fun evictIfNeeded() {
+        val iter = entries.entries.iterator()
+        while (entries.size > maxEntries && iter.hasNext()) {
+            iter.next()
+            iter.remove()
+        }
+    }
 
     private fun cacheKey(repo: RepoRef, item: UpstreamItem): String =
         "${repo.fullName}#${item.number}@${item.updatedAt}"
@@ -75,17 +158,7 @@ class TriageClassificationCache(private val filePath: Path? = null) {
         val path = filePath ?: return
         if (!Files.exists(path)) return
         try {
-            val root = mapper.readTree(Files.readString(path, StandardCharsets.UTF_8))
-            if (!root.isObject) return
-            for ((key, value) in root.properties()) {
-                val kindName = value.path("kind").asString("")
-                val kind = WorkKind.entries.firstOrNull { it.name == kindName } ?: continue
-                val confidence = value.path("confidence").asDouble(0.0).coerceIn(0.0, 1.0)
-                val rationale = Redactor.excerpt(value.path("rationale").asString(""), 160)
-                val provider = value.path("provider").asString("cached")
-                val model = value.path("model").asString("cached")
-                entries[key] = IssueClassification(kind, confidence, rationale, provider, model)
-            }
+            loadFromJson(Files.readString(path, StandardCharsets.UTF_8))
         } catch (_: Exception) {
             // Corrupt or unreadable local cache is ignored safely; fresh results overwrite it.
         }
@@ -94,21 +167,12 @@ class TriageClassificationCache(private val filePath: Path? = null) {
     private fun persist() {
         val path = filePath ?: return
         path.parent?.let { Files.createDirectories(it) }
-        val serialized = linkedMapOf<String, Map<String, Any>>()
-        for ((k, v) in entries) {
-            serialized[k] = linkedMapOf(
-                "kind" to v.kind.name,
-                "confidence" to v.confidence,
-                "rationale" to Redactor.excerpt(v.rationale, 160),
-                "provider" to v.provider,
-                "model" to v.model,
-            )
-        }
-        Files.writeString(
-            path,
-            mapper.writerWithDefaultPrettyPrinter().writeValueAsString(serialized),
-            StandardCharsets.UTF_8,
-        )
+        Files.writeString(path, exportToJson(), StandardCharsets.UTF_8)
+    }
+
+    companion object {
+        const val DEFAULT_MAX_ENTRIES = 500
+        const val HARD_MAX_ENTRIES = 2_000
     }
 }
 

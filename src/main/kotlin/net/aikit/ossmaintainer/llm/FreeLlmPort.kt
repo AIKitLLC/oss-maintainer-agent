@@ -261,6 +261,24 @@ sealed interface LlmProviderEndpoint {
             const val DEFAULT_MODEL = "Qwen4-35B-A3B"
         }
     }
+
+    /**
+     * Self-hosted or custom OpenAI-compatible `/chat/completions` endpoint
+     * (e.g., Cloud Run GPU `llama-server` / `vLLM`, local Ollama, or private LoRA server).
+     * Configured strictly at runtime via environment variables / Secret Manager.
+     */
+    data class CustomOpenAiCompatible(
+        override val model: String,
+        val baseUrl: String,
+        val requireApiKey: Boolean = true,
+    ) : LlmProviderEndpoint {
+        override val providerName: String = "custom-openai"
+
+        init {
+            require(model.isNotBlank() && !model.contains("..")) { "Invalid custom LLM model: $model" }
+            validateHttpUrl("baseUrl", baseUrl)
+        }
+    }
 }
 
 private val SAFE_ID_PATTERN = Regex("^[A-Za-z0-9._-]+$")
@@ -428,9 +446,15 @@ class OpenAiCompatibleFreeLlmPort(
         is LlmProviderEndpoint.NvidiaNimFree -> URI.create("${endpoint.baseUrl.trimEnd('/')}/chat/completions")
         is LlmProviderEndpoint.GroqFree -> URI.create("${endpoint.baseUrl.trimEnd('/')}/chat/completions")
         is LlmProviderEndpoint.ColabNinfer -> endpoint.resolvedChatCompletionsUri()
+        is LlmProviderEndpoint.CustomOpenAiCompatible -> URI.create("${endpoint.baseUrl.trimEnd('/')}/chat/completions")
         else -> throw IllegalArgumentException(
-            "OpenAiCompatibleFreeLlmPort only supports OpenRouterFree, NvidiaNimFree, GroqFree, or ColabNinfer",
+            "OpenAiCompatibleFreeLlmPort only supports OpenRouterFree, NvidiaNimFree, GroqFree, ColabNinfer, or CustomOpenAiCompatible",
         )
+    }
+
+    private val requiresAuthHeader: Boolean = when (endpoint) {
+        is LlmProviderEndpoint.CustomOpenAiCompatible -> endpoint.requireApiKey
+        else -> true
     }
 
     override val providerName: String get() = endpoint.providerName
@@ -438,7 +462,9 @@ class OpenAiCompatibleFreeLlmPort(
 
     override fun complete(request: LlmCompletionRequest): LlmCompletionResponse {
         val apiKey = apiKeySupplier()?.takeIf { it.isNotBlank() }
-            ?: throw LlmProviderException(providerName, null, "$providerName API key is not configured")
+        if (requiresAuthHeader && apiKey == null) {
+            throw LlmProviderException(providerName, null, "$providerName API key is not configured")
+        }
 
         val uri = completionsUri
         val payload = linkedMapOf(
@@ -458,8 +484,11 @@ class OpenAiCompatibleFreeLlmPort(
             .timeout(requestTimeout)
             .header("Content-Type", "application/json")
             .header("Accept", "application/json")
-            .header("Authorization", "Bearer $apiKey")
             .header("User-Agent", "oss-maintainer-agent/0.1.0")
+
+        if (apiKey != null) {
+            builder.header("Authorization", "Bearer $apiKey")
+        }
 
         if (endpoint is LlmProviderEndpoint.OpenRouterFree) {
             builder.header("X-Title", "oss-maintainer-agent")
@@ -468,7 +497,9 @@ class OpenAiCompatibleFreeLlmPort(
         val response = try {
             httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream())
         } catch (e: Exception) {
-            val safeError = Redactor.redact((e.message ?: e.javaClass.simpleName).replace(apiKey, "[REDACTED]"))
+            val rawError = e.message ?: e.javaClass.simpleName
+            val scrubbedError = if (apiKey != null) rawError.replace(apiKey, "[REDACTED]") else rawError
+            val safeError = Redactor.redact(scrubbedError)
             throw LlmProviderException(
                 providerName,
                 null,
@@ -479,7 +510,8 @@ class OpenAiCompatibleFreeLlmPort(
 
         val responseText = response.body().use { readBoundedResponse(it, providerName) }
         if (response.statusCode() !in 200..299) {
-            val safeBody = Redactor.excerpt(responseText.replace(apiKey, "[REDACTED]"), 160)
+            val scrubbedBody = if (apiKey != null) responseText.replace(apiKey, "[REDACTED]") else responseText
+            val safeBody = Redactor.excerpt(scrubbedBody, 160)
             throw LlmProviderException(
                 providerName,
                 response.statusCode(),
@@ -500,13 +532,76 @@ class OpenAiCompatibleFreeLlmPort(
     }
 }
 
-/** Builds a guarded, ordered free-tier provider chain solely from runtime environment variables. */
+/**
+ * Fetches an OIDC identity token from the GCP metadata server for service-to-service
+ * IAM authentication (e.g., Cloud Run Job -> private `--no-allow-unauthenticated` Cloud Run GPU service).
+ */
+class GcpMetadataIdTokenSupplier(
+    private val audience: String,
+    private val metadataBaseUrl: String = DEFAULT_METADATA_BASE_URL,
+    private val httpClient: HttpClient = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(5))
+        .followRedirects(HttpClient.Redirect.NEVER)
+        .build(),
+) : () -> String? {
+
+    init {
+        validateHttpUrl("audience", audience)
+        validateHttpUrl("metadataBaseUrl", metadataBaseUrl)
+    }
+
+    override fun invoke(): String? {
+        val encodedAudience = java.net.URLEncoder.encode(audience, StandardCharsets.UTF_8)
+        val uri = URI.create(
+            "${metadataBaseUrl.trimEnd('/')}/computeMetadata/v1/instance/service-accounts/default/identity?audience=$encodedAudience",
+        )
+        val request = HttpRequest.newBuilder(uri)
+            .GET()
+            .timeout(Duration.ofSeconds(5))
+            .header("Metadata-Flavor", "Google")
+            .build()
+        val response = try {
+            httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream())
+        } catch (e: Exception) {
+            throw LlmProviderException(
+                provider = "custom-openai",
+                statusCode = null,
+                message = "GCP metadata ID token fetch failed: ${Redactor.redact(e.message ?: e.javaClass.simpleName)}",
+                cause = e,
+            )
+        }
+        val body = response.body().use { readBoundedResponse(it, "gcp-metadata") }.trim()
+        if (response.statusCode() !in 200..299 || body.isBlank()) {
+            throw LlmProviderException(
+                provider = "custom-openai",
+                statusCode = response.statusCode(),
+                message = "GCP metadata server returned HTTP ${response.statusCode()}",
+            )
+        }
+        return body
+    }
+
+    companion object {
+        const val DEFAULT_METADATA_BASE_URL = "http://metadata.google.internal"
+
+        fun originOf(url: String): String {
+            val uri = URI.create(url.trim())
+            val portPart = if (uri.port != -1) ":${uri.port}" else ""
+            return "${uri.scheme}://${uri.host}$portPart"
+        }
+    }
+}
+
+/** Builds a guarded, ordered free-tier / self-hosted provider chain solely from runtime environment variables. */
 object FreeLlmProviders {
 
-    val DEFAULT_ORDER = listOf("colab", "gemini", "vertex", "openrouter", "nvidia", "groq")
+    val DEFAULT_ORDER = listOf("colab", "custom", "gemini", "vertex", "openrouter", "nvidia", "groq")
 
     private val COLAB_CONNECT_TIMEOUT: Duration = Duration.ofSeconds(3)
     private val COLAB_REQUEST_TIMEOUT: Duration = Duration.ofSeconds(15)
+    private const val DEFAULT_CUSTOM_TIMEOUT_SEC = 90L
+    private const val MIN_CUSTOM_TIMEOUT_SEC = 10L
+    private const val MAX_CUSTOM_TIMEOUT_SEC = 180L
 
     fun fromEnv(
         gate: OutboundGate,
@@ -539,6 +634,38 @@ object FreeLlmProviders {
                             requestTimeout = COLAB_REQUEST_TIMEOUT,
                         )
                         ports += GuardedLlmPort(raw, gate, dailyBudget)
+                    }
+                }
+                "custom" -> {
+                    val customBaseUrl = nonBlank(env, "OSM_CUSTOM_LLM_BASE_URL")
+                    val customModel = nonBlank(env, "OSM_CUSTOM_LLM_MODEL")
+                    if (customBaseUrl != null && customModel != null) {
+                        val authMode = (nonBlank(env, "OSM_CUSTOM_LLM_AUTH_MODE") ?: "bearer").lowercase()
+                        val timeoutSec = nonBlank(env, "OSM_CUSTOM_LLM_TIMEOUT_SEC")
+                            ?.toLongOrNull()
+                            ?.coerceIn(MIN_CUSTOM_TIMEOUT_SEC, MAX_CUSTOM_TIMEOUT_SEC)
+                            ?: DEFAULT_CUSTOM_TIMEOUT_SEC
+                        val (requireApiKey, supplier) = when (authMode) {
+                            "none" -> false to { null }
+                            "gcp-id-token" -> {
+                                val audience = nonBlank(env, "OSM_CUSTOM_LLM_AUDIENCE")
+                                    ?: GcpMetadataIdTokenSupplier.originOf(customBaseUrl)
+                                true to GcpMetadataIdTokenSupplier(audience = audience)
+                            }
+                            else -> true to { nonBlank(env, "OSM_CUSTOM_LLM_API_KEY") }
+                        }
+                        if (!requireApiKey || authMode == "gcp-id-token" || nonBlank(env, "OSM_CUSTOM_LLM_API_KEY") != null) {
+                            val raw = OpenAiCompatibleFreeLlmPort(
+                                endpoint = LlmProviderEndpoint.CustomOpenAiCompatible(
+                                    model = customModel,
+                                    baseUrl = customBaseUrl,
+                                    requireApiKey = requireApiKey,
+                                ),
+                                apiKeySupplier = supplier,
+                                requestTimeout = Duration.ofSeconds(timeoutSec),
+                            )
+                            ports += GuardedLlmPort(raw, gate, dailyBudget)
+                        }
                     }
                 }
                 "gemini" -> {

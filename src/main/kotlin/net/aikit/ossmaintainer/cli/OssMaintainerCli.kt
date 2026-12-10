@@ -18,19 +18,33 @@ package net.aikit.ossmaintainer.cli
 import net.aikit.ossmaintainer.config.OssMaintainerSettings
 import net.aikit.ossmaintainer.domain.ForkHealthSnapshot
 import net.aikit.ossmaintainer.domain.RepoRef
+import net.aikit.ossmaintainer.domain.RunTelemetry
 import net.aikit.ossmaintainer.domain.SyncCheckRequest
 import net.aikit.ossmaintainer.domain.UpstreamTriageRequest
+import net.aikit.ossmaintainer.github.GitHubAppTokenProvider
+import net.aikit.ossmaintainer.github.GitHubRestForkPrPort
 import net.aikit.ossmaintainer.github.GitHubRestReadPort
+import net.aikit.ossmaintainer.github.GitHubStateBranchStore
 import net.aikit.ossmaintainer.github.GitHubStatusIssuePublisher
 import net.aikit.ossmaintainer.github.GuardedGitHubReadPort
+import net.aikit.ossmaintainer.github.RemoteStateFile
 import net.aikit.ossmaintainer.guard.DailyBudgetGuard
 import net.aikit.ossmaintainer.guard.KillSwitch
+import net.aikit.ossmaintainer.guard.KillSwitchEngaged
 import net.aikit.ossmaintainer.guard.OutboundGate
+import net.aikit.ossmaintainer.guard.Redactor
 import net.aikit.ossmaintainer.guard.WriteGuard
 import net.aikit.ossmaintainer.llm.FreeLlmProviders
+import net.aikit.ossmaintainer.triage.ArcadeBenchmarkTracker
+import net.aikit.ossmaintainer.triage.FixPlanCache
 import net.aikit.ossmaintainer.triage.FixPlanner
+import net.aikit.ossmaintainer.triage.ForkPrReviewBatchReport
+import net.aikit.ossmaintainer.triage.ForkPrReviewMergeAgent
+import net.aikit.ossmaintainer.triage.ForkPrReviewRequest
 import net.aikit.ossmaintainer.triage.ForkWorkDeduplicator
+import net.aikit.ossmaintainer.triage.RollingOpsAggregator
 import net.aikit.ossmaintainer.triage.SemanticTriageClassifier
+import net.aikit.ossmaintainer.triage.StoredArcadeBenchmarkState
 import net.aikit.ossmaintainer.triage.TriageClassificationCache
 import net.aikit.ossmaintainer.triage.UpstreamTriageAgent
 import java.nio.charset.StandardCharsets
@@ -38,6 +52,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Clock
 import java.time.Duration
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
 
 enum class OutputFormat { MARKDOWN, JSON }
 
@@ -60,7 +76,18 @@ data class CliOptions(
     val publishStatus: Boolean = false,
     val statusIssueNumber: Int? = null,
     val postStatusComment: Boolean = false,
+    val persistState: Boolean = false,
+    val stateBranch: String? = null,
+    val projectedRunsPerMonth: Int = RollingOpsAggregator.DEFAULT_PROJECTED_RUNS_PER_MONTH,
+    val autoReviewForkPrs: Boolean = false,
+    val autoMergeForkPrs: Boolean = false,
+    val autoMergeBranchPrefix: String = ForkPrReviewRequest.DEFAULT_BRANCH_PREFIX,
+    val autoMergeBranchPrefixes: Set<String> = setOf(autoMergeBranchPrefix),
+    val prReviewRepos: List<RepoRef> = listOf(fork),
 ) {
+    val effectiveStateBranch: String?
+        get() = if (persistState) (stateBranch ?: GitHubStateBranchStore.DEFAULT_STATE_BRANCH) else stateBranch
+
     init {
         require(limit in 1..GitHubRestReadPort.MAX_PAGE_SIZE) {
             "limit must be 1..${GitHubRestReadPort.MAX_PAGE_SIZE}"
@@ -84,6 +111,23 @@ data class CliOptions(
             require(statusIssueNumber != null) {
                 "statusIssueNumber (OSM_STATUS_ISSUE_NUMBER / --status-issue=N) is required when publishing status"
             }
+        }
+        if (stateBranch != null) {
+            require(stateBranch == GitHubStateBranchStore.DEFAULT_STATE_BRANCH) {
+                "stateBranch must equal '${GitHubStateBranchStore.DEFAULT_STATE_BRANCH}' (got '$stateBranch')"
+            }
+        }
+        require(projectedRunsPerMonth in 1..4_500) {
+            "projectedRunsPerMonth must be 1..4500"
+        }
+        require(autoMergeBranchPrefix.isNotBlank()) {
+            "autoMergeBranchPrefix must not be blank"
+        }
+        require(autoMergeBranchPrefixes.isNotEmpty() && autoMergeBranchPrefixes.all { it.isNotBlank() }) {
+            "autoMergeBranchPrefixes must be non-empty"
+        }
+        require(prReviewRepos.isNotEmpty()) {
+            "prReviewRepos must not be empty"
         }
     }
 
@@ -116,6 +160,26 @@ data class CliOptions(
             var publishStatus = isTruthy(nonBlank(env, "OSM_PUBLISH_STATUS"))
             var statusIssueNumber = nonBlank(env, "OSM_STATUS_ISSUE_NUMBER")?.toInt()
             var postStatusComment = isTruthy(nonBlank(env, "OSM_POST_STATUS_COMMENT"))
+            var persistState = isTruthy(nonBlank(env, "OSM_PERSIST_STATE"))
+            var stateBranch = nonBlank(env, "OSM_STATE_BRANCH")
+            var projectedRunsPerMonth = nonBlank(env, "OSM_PROJECTED_RUNS_PER_MONTH")?.toInt()
+                ?: RollingOpsAggregator.DEFAULT_PROJECTED_RUNS_PER_MONTH
+            var autoMergeForkPrs = isTruthy(nonBlank(env, "OSM_AUTO_MERGE_FORK_PRS"))
+            var autoReviewForkPrs = autoMergeForkPrs || isTruthy(nonBlank(env, "OSM_AUTO_REVIEW_FORK_PRS"))
+            var autoMergeBranchPrefix = nonBlank(env, "OSM_AUTO_MERGE_BRANCH_PREFIX")
+                ?: ForkPrReviewRequest.DEFAULT_BRANCH_PREFIX
+            var autoMergeBranchPrefixes = nonBlank(env, "OSM_AUTO_MERGE_BRANCH_PREFIXES")
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.toSet()
+                ?.takeIf { it.isNotEmpty() }
+            var prReviewRepos = nonBlank(env, "OSM_PR_REVIEW_REPOS")
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.map { RepoRef.parse(it) }
+                ?.takeIf { it.isNotEmpty() }
 
             for (arg in args) {
                 when {
@@ -132,9 +196,26 @@ data class CliOptions(
                     arg.startsWith("--max-rpm=") -> maxRequestsPerMinute = arg.removePrefix("--max-rpm=").toInt()
                     arg.startsWith("--rate-wait-seconds=") -> rateLimitMaxWaitSeconds = arg.removePrefix("--rate-wait-seconds=").toLong()
                     arg.startsWith("--status-issue=") -> statusIssueNumber = arg.removePrefix("--status-issue=").toInt()
+                    arg.startsWith("--state-branch=") -> stateBranch = arg.removePrefix("--state-branch=")
+                    arg.startsWith("--projected-runs-per-month=") ->
+                        projectedRunsPerMonth = arg.removePrefix("--projected-runs-per-month=").toInt()
                     arg == "--publish-status" -> publishStatus = true
                     arg == "--post-status-comment" -> postStatusComment = true
+                    arg == "--persist-state" -> persistState = true
                     arg == "--skip-sync" -> skipSync = true
+                    arg == "--auto-review-fork-prs" -> autoReviewForkPrs = true
+                    arg == "--auto-merge-fork-prs" -> {
+                        autoMergeForkPrs = true
+                        autoReviewForkPrs = true
+                    }
+                    arg.startsWith("--auto-merge-branch-prefix=") ->
+                        autoMergeBranchPrefix = arg.removePrefix("--auto-merge-branch-prefix=")
+                    arg.startsWith("--auto-merge-branch-prefixes=") ->
+                        autoMergeBranchPrefixes = arg.removePrefix("--auto-merge-branch-prefixes=")
+                            .split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                    arg.startsWith("--pr-review-repos=") ->
+                        prReviewRepos = arg.removePrefix("--pr-review-repos=")
+                            .split(',').map { it.trim() }.filter { it.isNotEmpty() }.map { RepoRef.parse(it) }
                     else -> throw IllegalArgumentException("Unknown argument: $arg")
                 }
             }
@@ -155,6 +236,14 @@ data class CliOptions(
                 publishStatus = publishStatus,
                 statusIssueNumber = statusIssueNumber,
                 postStatusComment = postStatusComment,
+                persistState = persistState,
+                stateBranch = stateBranch,
+                projectedRunsPerMonth = projectedRunsPerMonth,
+                autoReviewForkPrs = autoReviewForkPrs,
+                autoMergeForkPrs = autoMergeForkPrs,
+                autoMergeBranchPrefix = autoMergeBranchPrefix,
+                autoMergeBranchPrefixes = autoMergeBranchPrefixes ?: setOf(autoMergeBranchPrefix),
+                prReviewRepos = prReviewRepos ?: listOf(fork),
             )
         }
 
@@ -186,13 +275,17 @@ object OssMaintainerCli {
     fun main(args: Array<String>) {
         val options = CliOptions.resolve(args)
         val publishEnabled = options.publishStatus || options.postStatusComment
+        val writeEnabled = publishEnabled || options.persistState || options.autoReviewForkPrs || options.autoMergeForkPrs
         val settings = OssMaintainerSettings(
-            dryRun = !publishEnabled,
+            dryRun = !writeEnabled,
             maxRequestsPerMinute = options.maxRequestsPerMinute,
             rateLimitMaxWait = Duration.ofSeconds(options.rateLimitMaxWaitSeconds),
         )
         val clock = Clock.systemUTC()
+        val startedAt = clock.instant()
         val killSwitch = KillSwitch(settings)
+        val allowedPrRepos = options.prReviewRepos.filterNot { it == RepoRef.UPSTREAM }.toSet().ifEmpty { setOf(RepoRef.FORK) }
+        val writeGuard = WriteGuard(settings, killSwitch, allowedPrRepos = allowedPrRepos)
         val gate = OutboundGate.from(settings, killSwitch, clock)
         val dailyBudget = DailyBudgetGuard(options.maxLlmCallsPerDay, clock)
         val freeLlm = if (options.llmMode == LlmMode.AUTO) {
@@ -200,10 +293,119 @@ object OssMaintainerCli {
         } else {
             null
         }
+        val classificationCache = TriageClassificationCache(options.cachePath)
+        val fixPlanCache = FixPlanCache()
         val classifier = freeLlm?.let { llm ->
-            SemanticTriageClassifier(llm = llm, cache = TriageClassificationCache(options.cachePath))
+            SemanticTriageClassifier(llm = llm, cache = classificationCache)
         }
-        val guardedGitHub = GuardedGitHubReadPort(GitHubRestReadPort(clock = clock), gate)
+        val appTokenProvider = GitHubAppTokenProvider.fromEnv(gate = gate, clock = clock)
+        val authMode = when {
+            appTokenProvider != null -> "github-app"
+            !System.getenv(GitHubRestReadPort.READ_TOKEN_ENV).isNullOrBlank() ||
+                !System.getenv(GitHubStatusIssuePublisher.STATUS_TOKEN_ENV).isNullOrBlank() -> "token"
+            else -> "unauthenticated"
+        }
+        val installationScope = try {
+            appTokenProvider?.inspectInstallationScope()
+        } catch (e: KillSwitchEngaged) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        val stateBranch = options.effectiveStateBranch
+        val stateStore = stateBranch?.let { branch ->
+            GitHubStateBranchStore(
+                writeGuard = writeGuard,
+                gate = gate,
+                branch = branch,
+                readTokenProvider = appTokenProvider?.let { provider -> { provider.tokenForRead() } },
+                writeTokenProvider = appTokenProvider?.let { provider -> { target -> provider.tokenForStateBranch(target) } },
+            )
+        }
+        var remoteCacheSha: String? = null
+        var remoteFixPlanCacheSha: String? = null
+        var remoteRunsHistory: RemoteStateFile? = null
+        var remoteRunsLoaded = false
+        var remoteArcadeSha: String? = null
+        var arcadeState: StoredArcadeBenchmarkState? = null
+        var upstreamArcade: net.aikit.ossmaintainer.domain.ArcadeHealthSnapshot? = null
+        if (stateStore != null) {
+            try {
+                val remoteCache = stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.CACHE_FILE_PATH)
+                if (remoteCache != null) {
+                    remoteCacheSha = remoteCache.sha
+                    val loaded = classificationCache.loadFromJson(remoteCache.content)
+                    println("Loaded $loaded cached classifications from ${RepoRef.AGENT_REPO.fullName}@$stateBranch")
+                }
+            } catch (e: KillSwitchEngaged) {
+                throw e
+            } catch (e: Exception) {
+                System.err.println(
+                    "Warning: could not load remote cache from $stateBranch: " +
+                        Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160),
+                )
+            }
+            try {
+                val remoteFixPlans = stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.FIXPLAN_CACHE_FILE_PATH)
+                if (remoteFixPlans != null) {
+                    remoteFixPlanCacheSha = remoteFixPlans.sha
+                    val loadedPlans = fixPlanCache.loadFromJson(remoteFixPlans.content)
+                    println("Loaded $loadedPlans cached fix plans from ${RepoRef.AGENT_REPO.fullName}@$stateBranch")
+                }
+            } catch (e: KillSwitchEngaged) {
+                throw e
+            } catch (e: Exception) {
+                System.err.println(
+                    "Warning: could not load remote fixplan cache from $stateBranch: " +
+                        Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160),
+                )
+            }
+            try {
+                remoteRunsHistory = stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.RUNS_HISTORY_PATH)
+                remoteRunsLoaded = true
+            } catch (e: KillSwitchEngaged) {
+                throw e
+            } catch (e: Exception) {
+                System.err.println(
+                    "Warning: could not load remote run history from $stateBranch: " +
+                        Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160),
+                )
+            }
+            try {
+                val remoteArcade = stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.ARCADE_LATEST_PATH)
+                if (remoteArcade != null) {
+                    remoteArcadeSha = remoteArcade.sha
+                    arcadeState = ArcadeBenchmarkTracker.parseStoredState(remoteArcade.content)
+                }
+            } catch (e: KillSwitchEngaged) {
+                throw e
+            } catch (e: Exception) {
+                System.err.println(
+                    "Warning: could not load remote ARCADE benchmark state from $stateBranch: " +
+                        Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160),
+                )
+            }
+            try {
+                val remoteUpstreamArcade = stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.ARCADE_UPSTREAM_BASELINE_PATH)
+                if (remoteUpstreamArcade != null) {
+                    upstreamArcade = ArcadeBenchmarkTracker.parseSnapshot(remoteUpstreamArcade.content)
+                }
+            } catch (e: KillSwitchEngaged) {
+                throw e
+            } catch (e: Exception) {
+                System.err.println(
+                    "Warning: could not load upstream ARCADE baseline from $stateBranch: " +
+                        Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160),
+                )
+            }
+        }
+        val guardedGitHub = GuardedGitHubReadPort(
+            GitHubRestReadPort(
+                clock = clock,
+                tokenProvider = appTokenProvider?.let { provider -> { provider.tokenForRead() } },
+            ),
+            gate,
+        )
         val agent = UpstreamTriageAgent(
             github = guardedGitHub,
             settings = settings,
@@ -213,6 +415,52 @@ object OssMaintainerCli {
             semanticClassifier = classifier,
         )
 
+        // Launch independent Embabel ForkPrReviewMergeAgent in parallel with UpstreamTriageAgent across all configured repos
+        val parallelPrReviewFuture: CompletableFuture<ForkPrReviewBatchReport?>? = if (options.autoReviewForkPrs) {
+            val forkPrPort = GitHubRestForkPrPort(
+                writeGuard = writeGuard,
+                gate = gate,
+                readTokenProvider = appTokenProvider?.let { provider -> { provider.tokenForRead() } },
+                forkWriteTokenProvider = appTokenProvider?.let { provider -> { target -> provider.tokenForForkPr(target) } },
+            )
+            val prReviewerAgent = ForkPrReviewMergeAgent(
+                github = forkPrPort,
+                killSwitch = killSwitch,
+                freeLlm = freeLlm,
+                clock = clock,
+            )
+            CompletableFuture.supplyAsync {
+                val reports = options.prReviewRepos.map { targetRepo ->
+                    val requiredJobs = if (targetRepo == RepoRef.FORK) {
+                        ForkPrReviewRequest.DEFAULT_REQUIRED_CI_JOBS
+                    } else {
+                        emptyList() // Generic ALL_REPORTED_CI_GREEN mode for other org repos
+                    }
+                    prReviewerAgent.reviewAll(
+                        ForkPrReviewRequest(
+                            fork = targetRepo,
+                            allowedRepos = allowedPrRepos,
+                            branchPrefix = options.autoMergeBranchPrefix,
+                            branchPrefixes = options.autoMergeBranchPrefixes,
+                            requiredCiJobs = requiredJobs,
+                            markReady = true,
+                            autoMerge = options.autoMergeForkPrs,
+                        ),
+                    )
+                }
+                ForkPrReviewBatchReport(
+                    fork = options.fork,
+                    checkedAt = clock.instant(),
+                    autoMergeEnabled = options.autoMergeForkPrs,
+                    branchPrefix = options.autoMergeBranchPrefixes.joinToString(","),
+                    scannedOpenPrs = reports.sumOf { it.scannedOpenPrs },
+                    outcomes = reports.flatMap { it.outcomes },
+                )
+            }
+        } else {
+            null
+        }
+
         val syncLag = if (options.skipSync) null else agent.assessSync(SyncCheckRequest(options.fork, options.upstream))
         val forkHealth = if (options.skipSync) {
             null
@@ -220,21 +468,137 @@ object OssMaintainerCli {
             ForkHealthSnapshot(
                 fork = options.fork,
                 syncLag = syncLag,
-                recentCiRuns = guardedGitHub.recentWorkflowRuns(options.fork, limit = 5),
+                recentCiRuns = guardedGitHub.recentWorkflowRuns(options.fork, limit = 10),
                 pullRequests = guardedGitHub.pullRequests(options.fork, limit = options.forkPrLimit),
                 checkedAt = clock.instant(),
             )
         }
+        var arcadeUpdated = false
+        val latestArcadeRun = forkHealth?.recentCiRuns?.firstOrNull {
+            it.conclusion.equals("success", ignoreCase = true) &&
+                it.workflowName.contains("arcade", ignoreCase = true)
+        }
+        if (latestArcadeRun != null &&
+            (arcadeState?.latest?.workflowRunId != latestArcadeRun.id || arcadeState?.latest?.level2TotalSmells == null)
+        ) {
+            try {
+                val rawArcadeJson = guardedGitHub.downloadWorkflowArtifactJson(
+                    repo = options.fork,
+                    workflowRunId = latestArcadeRun.id,
+                    artifactNames = ArcadeBenchmarkTracker.PREFERRED_ARTIFACT_NAMES,
+                    jsonEntryNames = ArcadeBenchmarkTracker.PREFERRED_JSON_ENTRIES,
+                )
+                val rawSpecJson = guardedGitHub.downloadWorkflowArtifactJson(
+                    repo = options.fork,
+                    workflowRunId = latestArcadeRun.id,
+                    artifactNames = ArcadeBenchmarkTracker.SPEC_ARTIFACT_NAMES,
+                    jsonEntryNames = ArcadeBenchmarkTracker.SPEC_JSON_ENTRIES,
+                )
+                val parsed = rawArcadeJson?.let {
+                    ArcadeBenchmarkTracker.parseArcadeAnalysisJson(
+                        rawJson = it,
+                        repo = options.fork,
+                        workflowRunId = latestArcadeRun.id,
+                        workflowRunUrl = latestArcadeRun.url,
+                    )
+                }?.let { snap ->
+                    ArcadeBenchmarkTracker.enrichWithSpecReport(snap, rawSpecJson)
+                }
+                if (parsed != null) {
+                    arcadeState = ArcadeBenchmarkTracker.updateState(arcadeState, parsed)
+                    arcadeUpdated = true
+                    println("Collected 2-level ARCADE snapshot for ${options.fork.fullName}@${parsed.commitSha.take(9)} (run #${parsed.workflowRunId}, L2 smells=${parsed.level2TotalSmells})")
+                }
+            } catch (e: KillSwitchEngaged) {
+                throw e
+            } catch (e: Exception) {
+                System.err.println(
+                    "Warning: could not download ARCADE artifact for run #${latestArcadeRun.id}: " +
+                        Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160),
+                )
+            }
+        }
         val backlog = agent.readBacklog(UpstreamTriageRequest(options.upstream, options.limit))
         val ranking = agent.rank(backlog)
         val coveredByForkPr = ForkWorkDeduplicator.matchForkPrs(ranking.items, forkHealth?.pullRequests.orEmpty())
-        val fixPlanner = FixPlanner(llm = freeLlm)
+        val fixPlanner = FixPlanner(llm = freeLlm, cache = fixPlanCache)
         val nextFixPlan = fixPlanner.selectNextCandidate(ranking, coveredByForkPr)?.let { candidate ->
-            fixPlanner.planFix(candidate, targetRepo = options.fork, dryRun = true)
+            fixPlanner.planFix(candidate, targetRepo = options.fork, dryRun = true, sourceRepo = options.upstream)
+        }
+        val forkPrReviewReport: ForkPrReviewBatchReport? = parallelPrReviewFuture?.let { future ->
+            try {
+                future.join()?.also { rep ->
+                    for (outcome in rep.outcomes) {
+                        println(
+                            "Parallel ForkPrReviewMergeAgent PR #${outcome.prNumber} (${outcome.headBranch}): " +
+                                "${outcome.auditStatus} -> ${outcome.actionTaken} (${Redactor.excerpt(outcome.summary, 120)})",
+                        )
+                    }
+                }
+            } catch (e: CompletionException) {
+                val cause = e.cause
+                if (cause is KillSwitchEngaged) throw cause
+                System.err.println(
+                    "Warning: parallel ForkPrReviewMergeAgent failed: " +
+                        Redactor.excerpt(cause?.message ?: e.message ?: e.javaClass.simpleName, 160),
+                )
+                null
+            } catch (e: KillSwitchEngaged) {
+                throw e
+            } catch (e: Exception) {
+                System.err.println(
+                    "Warning: parallel ForkPrReviewMergeAgent failed: " +
+                        Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160),
+                )
+                null
+            }
         }
 
-        val markdown = TriageReportFormatter.toMarkdown(ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan)
-        val jsonReport = TriageReportFormatter.toJson(ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan)
+        val completedAt = clock.instant()
+        val baseTelemetry = RunTelemetry(
+            completedAt = completedAt,
+            durationMs = Duration.between(startedAt, completedAt).toMillis().coerceAtLeast(0L),
+            cacheHits = classificationCache.hits(),
+            cacheMisses = classificationCache.misses(),
+            cacheEntries = classificationCache.size(),
+            llmCallsUsed = dailyBudget.usedToday(),
+            maxLlmCallsPerDay = dailyBudget.maxCallsPerDay,
+            authMode = authMode,
+            stateBranch = stateBranch,
+            fixPlanCacheHit = fixPlanCache.hits() > 0,
+            installationScope = installationScope,
+            runtimeEmbabelVersion = detectRuntimeEmbabelVersion(),
+        )
+        val rolling30d = if (stateStore != null) {
+            RollingOpsAggregator.summarize(
+                runsJsonl = remoteRunsHistory?.content,
+                currentRun = baseTelemetry,
+                projectedRunsPerMonth = options.projectedRunsPerMonth,
+            )
+        } else {
+            null
+        }
+        val telemetry = baseTelemetry.copy(rolling30d = rolling30d)
+
+        val arcadeHealth = arcadeState?.latest
+        val arcadeDelta = arcadeState?.toDelta()
+        val recentRuns = if (stateStore != null) {
+            RollingOpsAggregator.recentRuns(
+                runsJsonl = remoteRunsHistory?.content,
+                currentRun = telemetry,
+                ranking = ranking,
+                syncLag = syncLag,
+                limit = 10,
+            )
+        } else {
+            emptyList()
+        }
+        val markdown = TriageReportFormatter.toMarkdown(
+            ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan, telemetry, arcadeHealth, arcadeDelta, upstreamArcade, recentRuns, forkPrReviewReport,
+        )
+        val jsonReport = TriageReportFormatter.toJson(
+            ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan, telemetry, arcadeHealth, arcadeDelta, upstreamArcade, recentRuns, forkPrReviewReport,
+        )
         val rendered = when (options.format) {
             OutputFormat.MARKDOWN -> markdown
             OutputFormat.JSON -> jsonReport
@@ -256,18 +620,103 @@ object OssMaintainerCli {
         if (publishEnabled) {
             val issueNumber = requireNotNull(options.statusIssueNumber)
             val publisher = GitHubStatusIssuePublisher(
-                writeGuard = WriteGuard(settings, killSwitch),
+                writeGuard = writeGuard,
                 gate = gate,
+                tokenProvider = appTokenProvider?.let { provider -> { target -> provider.tokenForStatusIssue(target) } },
             )
             if (options.publishStatus) {
                 publisher.updateStatusIssue(RepoRef.AGENT_REPO, issueNumber, markdown)
                 println("Updated status dashboard ${RepoRef.AGENT_REPO.fullName}#$issueNumber")
             }
             if (options.postStatusComment) {
-                val digest = TriageReportFormatter.toCompactDigestComment(ranking, forkHealth, nextFixPlan)
+                val digest = TriageReportFormatter.toCompactDigestComment(ranking, forkHealth, nextFixPlan, telemetry)
                 publisher.postStatusComment(RepoRef.AGENT_REPO, issueNumber, digest)
                 println("Posted run digest comment on ${RepoRef.AGENT_REPO.fullName}#$issueNumber")
             }
+        }
+
+        if (options.persistState && stateStore != null) {
+            if (classificationCache.isDirty() || remoteCacheSha == null) {
+                stateStore.writeFile(
+                    target = RepoRef.AGENT_REPO,
+                    path = GitHubStateBranchStore.CACHE_FILE_PATH,
+                    content = classificationCache.exportToJson(),
+                    commitMessage = "chore(state): update classification cache (${classificationCache.size()} entries)",
+                    existingSha = remoteCacheSha,
+                )
+                classificationCache.markClean()
+                println("Persisted classification cache (${classificationCache.size()} entries) to ${RepoRef.AGENT_REPO.fullName}@$stateBranch")
+            } else {
+                println("Classification cache unchanged (${telemetry.cacheHits}/${telemetry.cacheLookups} hits); skipped cache upload")
+            }
+            if (fixPlanCache.size() > 0 && (fixPlanCache.isDirty() || remoteFixPlanCacheSha == null)) {
+                stateStore.writeFile(
+                    target = RepoRef.AGENT_REPO,
+                    path = GitHubStateBranchStore.FIXPLAN_CACHE_FILE_PATH,
+                    content = fixPlanCache.exportToJson(),
+                    commitMessage = "chore(state): update fixplan cache (${fixPlanCache.size()} entries)",
+                    existingSha = remoteFixPlanCacheSha,
+                )
+                fixPlanCache.markClean()
+                println("Persisted fixplan cache (${fixPlanCache.size()} entries) to ${RepoRef.AGENT_REPO.fullName}@$stateBranch")
+            }
+            val currentFingerprint = RollingOpsAggregator.snapshotFingerprint(ranking, syncLag, forkHealth, nextFixPlan)
+            val previousFingerprint = RollingOpsAggregator.lastSnapshotFingerprint(remoteRunsHistory?.content)
+            if (previousFingerprint == null || currentFingerprint != previousFingerprint) {
+                val latestSha = stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.LATEST_HISTORY_PATH)?.sha
+                stateStore.writeFile(
+                    target = RepoRef.AGENT_REPO,
+                    path = GitHubStateBranchStore.LATEST_HISTORY_PATH,
+                    content = jsonReport,
+                    commitMessage = "chore(state): record triage snapshot (${ranking.items.size} issues, ${telemetry.durationMs}ms)",
+                    existingSha = latestSha,
+                )
+            } else {
+                println("Triage snapshot unchanged; skipped redundant history/latest.json commit")
+            }
+            val historyLine = TriageReportFormatter.toHistoryJsonLine(ranking, syncLag, forkHealth, nextFixPlan, telemetry)
+            stateStore.appendJsonLine(
+                target = RepoRef.AGENT_REPO,
+                path = GitHubStateBranchStore.RUNS_HISTORY_PATH,
+                jsonLine = historyLine,
+                commitMessage = "chore(state): append triage run history (${telemetry.completedAt})",
+                existingFile = remoteRunsHistory,
+                existingFileLoaded = remoteRunsLoaded,
+            )
+            if (arcadeUpdated && arcadeState != null) {
+                val snapshot = arcadeState.latest
+                stateStore.writeFile(
+                    target = RepoRef.AGENT_REPO,
+                    path = GitHubStateBranchStore.ARCADE_LATEST_PATH,
+                    content = ArcadeBenchmarkTracker.serializeStoredState(arcadeState),
+                    commitMessage = "chore(benchmarks): record ARCADE snapshot (${snapshot.commitSha.take(9)}, smells=${snapshot.totalSmells})",
+                    existingSha = remoteArcadeSha,
+                )
+                stateStore.appendJsonLine(
+                    target = RepoRef.AGENT_REPO,
+                    path = GitHubStateBranchStore.ARCADE_HISTORY_PATH,
+                    jsonLine = ArcadeBenchmarkTracker.toHistoryJsonLine(snapshot),
+                    commitMessage = "chore(benchmarks): append ARCADE history (${snapshot.commitSha.take(9)})",
+                )
+                println("Persisted ARCADE benchmark snapshot to ${RepoRef.AGENT_REPO.fullName}@$stateBranch")
+            }
+            println("Persisted triage history to ${RepoRef.AGENT_REPO.fullName}@$stateBranch")
+        }
+    }
+
+    private fun detectRuntimeEmbabelVersion(env: (String) -> String? = System::getenv): String {
+        val pkgVersion = com.embabel.agent.api.annotation.Agent::class.java.`package`?.implementationVersion
+        val jarVersion = com.embabel.agent.api.annotation.Agent::class.java.protectionDomain?.codeSource?.location?.path
+            ?.substringAfterLast('/')
+            ?.removePrefix("embabel-agent-api-")
+            ?.removeSuffix(".jar")
+            ?.takeIf { it.isNotBlank() && it != "classes" }
+        val version = pkgVersion?.takeIf { it.isNotBlank() } ?: jarVersion ?: "unknown"
+        val forkSha = env("OSM_EMBABEL_FORK_SHA")?.trim()?.takeIf { it.isNotEmpty() }?.take(9)
+        return if (forkSha != null) {
+            "embabel-agent-api $version (fork ${RepoRef.FORK.fullName}@$forkSha)"
+        } else {
+            "embabel-agent-api $version"
         }
     }
 }

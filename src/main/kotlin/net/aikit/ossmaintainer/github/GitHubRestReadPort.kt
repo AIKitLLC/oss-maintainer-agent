@@ -23,6 +23,8 @@ import net.aikit.ossmaintainer.domain.UpstreamItem
 import net.aikit.ossmaintainer.guard.Redactor
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.URI
 import java.net.http.HttpClient
@@ -32,6 +34,7 @@ import java.nio.charset.StandardCharsets
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.zip.ZipInputStream
 
 class GitHubReadException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
@@ -53,6 +56,7 @@ class GitHubRestReadPort(
     private val requestTimeout: Duration = Duration.ofSeconds(15),
     private val maxResponseBytes: Int = DEFAULT_MAX_RESPONSE_BYTES,
     private val defaultBranch: String = "main",
+    private val tokenProvider: (() -> String?)? = null,
 ) : GitHubReadPort {
 
     private val mapper: JsonMapper = JsonMapper.builder().build()
@@ -168,6 +172,129 @@ class GitHubRestReadPort(
         return prs
     }
 
+    /**
+     * Downloads a workflow run artifact zip and extracts the first matching JSON entry in memory.
+     * Follows at most one validated redirect to external artifact storage WITHOUT forwarding the
+     * GitHub Authorization header, and enforces bounded zip decompression size.
+     */
+    override fun downloadWorkflowArtifactJson(
+        repo: RepoRef,
+        workflowRunId: Long,
+        artifactNames: List<String>,
+        jsonEntryNames: List<String>,
+    ): String? {
+        validateRepo(repo)
+        require(workflowRunId > 0) { "workflowRunId must be positive" }
+        val artifactsUri = URI.create(
+            "$normalizedBaseUrl/repos/${repo.owner}/${repo.name}/actions/runs/$workflowRunId/artifacts?per_page=30",
+        )
+        val root = getJson(artifactsUri)
+        val artifactsNode = root.path("artifacts")
+        if (!artifactsNode.isArray) return null
+
+        val matchingArtifactId = artifactNames.firstNotNullOfOrNull { desired ->
+            artifactsNode.firstOrNull { node ->
+                !node.path("expired").asBoolean(false) &&
+                    node.path("name").asString("").equals(desired, ignoreCase = true)
+            }?.path("id")?.asLong(0L)?.takeIf { it > 0L }
+        } ?: return null
+
+        val zipUri = URI.create(
+            "$normalizedBaseUrl/repos/${repo.owner}/${repo.name}/actions/artifacts/$matchingArtifactId/zip",
+        )
+        val zipBytes = downloadArtifactZipBytes(zipUri) ?: return null
+        return extractMatchingJsonFromZip(zipBytes, jsonEntryNames)
+    }
+
+    private fun downloadArtifactZipBytes(zipUri: URI): ByteArray? {
+        val builder = HttpRequest.newBuilder(zipUri)
+            .GET()
+            .timeout(requestTimeout)
+            .header("Accept", "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", API_VERSION)
+            .header("User-Agent", USER_AGENT)
+        resolveReadToken()?.let { token ->
+            builder.header("Authorization", "Bearer $token")
+        }
+        val response = try {
+            httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream())
+        } catch (e: Exception) {
+            throw GitHubReadException(
+                "GitHub artifact GET failed for ${zipUri.path}: ${Redactor.redact(e.message ?: e.javaClass.simpleName)}",
+                e,
+            )
+        }
+        val status = response.statusCode()
+        if (status in listOf(301, 302, 303, 307, 308)) {
+            response.body().close()
+            val location = response.headers().firstValue("location").orElse("")
+            if (location.isBlank()) return null
+            val redirectUri = URI.create(location)
+            val isAllowedRedirect = redirectUri.scheme == "https" ||
+                (redirectUri.scheme == "http" && redirectUri.host in setOf("127.0.0.1", "localhost"))
+            if (!isAllowedRedirect) {
+                throw GitHubReadException("Refusing unsafe artifact redirect scheme: ${redirectUri.scheme}")
+            }
+            // Strip Authorization header when following redirect to external blob storage.
+            val redirectReq = HttpRequest.newBuilder(redirectUri)
+                .GET()
+                .timeout(requestTimeout)
+                .header("User-Agent", USER_AGENT)
+                .build()
+            val redirectResp = try {
+                httpClient.send(redirectReq, HttpResponse.BodyHandlers.ofInputStream())
+            } catch (e: Exception) {
+                throw GitHubReadException(
+                    "Artifact redirect download failed: ${Redactor.redact(e.message ?: e.javaClass.simpleName)}",
+                    e,
+                )
+            }
+            return redirectResp.body().use { stream ->
+                if (redirectResp.statusCode() !in 200..299) return@use null
+                readBoundedBytes(stream, "artifact-redirect", MAX_ARTIFACT_ZIP_BYTES)
+            }
+        }
+        return response.body().use { stream ->
+            if (status !in 200..299) return@use null
+            readBoundedBytes(stream, zipUri.path, MAX_ARTIFACT_ZIP_BYTES)
+        }
+    }
+
+    private fun extractMatchingJsonFromZip(zipBytes: ByteArray, desiredNames: List<String>): String? {
+        val desiredLower = desiredNames.map { it.lowercase() }.toSet()
+        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                if (!entry.isDirectory) {
+                    val fileName = entry.name.substringAfterLast('/').lowercase()
+                    if (fileName in desiredLower) {
+                        val bytes = readBoundedBytes(zis, entry.name, MAX_ARTIFACT_JSON_BYTES)
+                        return String(bytes, StandardCharsets.UTF_8)
+                    }
+                }
+                zis.closeEntry()
+                entry = zis.nextEntry
+            }
+        }
+        return null
+    }
+
+    private fun readBoundedBytes(stream: InputStream, path: String, limitBytes: Int): ByteArray {
+        val buffer = ByteArray(8192)
+        val out = ByteArrayOutputStream()
+        var total = 0
+        while (true) {
+            val read = stream.read(buffer)
+            if (read == -1) break
+            total += read
+            if (total > limitBytes) {
+                throw GitHubReadException("GitHub response for $path exceeded max size of $limitBytes bytes")
+            }
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
+    }
+
     private fun getJson(uri: URI): JsonNode {
         val requestBuilder = HttpRequest.newBuilder(uri)
             .GET()
@@ -219,7 +346,8 @@ class GitHubRestReadPort(
     }
 
     private fun resolveReadToken(): String? =
-        env(READ_TOKEN_ENV)?.takeIf { it.isNotBlank() }
+        tokenProvider?.invoke()?.takeIf { it.isNotBlank() }
+            ?: env(READ_TOKEN_ENV)?.takeIf { it.isNotBlank() }
             ?: env(FALLBACK_TOKEN_ENV)?.takeIf { it.isNotBlank() }
 
     private fun parseUpstreamItem(node: JsonNode): UpstreamItem {
@@ -276,6 +404,8 @@ class GitHubRestReadPort(
         const val MAX_VISIBILITY_PAGE_SIZE = 30
         const val DEFAULT_MAX_RESPONSE_BYTES = 5 * 1024 * 1024
         const val HARD_MAX_RESPONSE_BYTES = 10 * 1024 * 1024
+        const val MAX_ARTIFACT_ZIP_BYTES = 2 * 1024 * 1024
+        const val MAX_ARTIFACT_JSON_BYTES = 2 * 1024 * 1024
 
         private val SEGMENT_PATTERN = Regex("^[A-Za-z0-9._-]+$")
         private val BRANCH_PATTERN = Regex("^[A-Za-z0-9._/-]+$")

@@ -1,8 +1,9 @@
 name: Visibility Dashboard
 
-# Publishes live read-only metrics (M-SYNC-LAG, M-FORK-CI, M-FIX-BRANCHES, M-TRIAGED)
+# Manual fallback publisher for live read-only metrics (M-SYNC-LAG, M-FORK-CI, M-FIX-BRANCHES, M-TRIAGED)
 # to pinned tracking issue #13 on AIKitLLC/oss-maintainer-agent ONLY.
-# Uses GitHub's ephemeral repo-scoped GITHUB_TOKEN (zero long-lived PATs; cannot touch upstream or fork).
+# Scheduled cadence (*/30 * * * *) runs authoritatively on GCP Cloud Run Job `oss-maintainer-triage`
+# using the `aikit-oss-maintainer` GitHub App + `triage-state` cache (retiring duplicate GH Actions cron).
 on:
   workflow_dispatch:
     inputs:
@@ -15,9 +16,6 @@ on:
         type: boolean
         required: false
         default: false
-  schedule:
-    # Temporary 2-hour cadence (off-peak minute :17 to avoid GitHub Actions top-of-hour cron drops)
-    - cron: "17 */2 * * *"
 
 permissions:
   contents: read
@@ -59,6 +57,9 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+      - name: Install pinned AIKitLLC/embabel-agent fork modules
+        if: steps.kill.outputs.engaged != 'true'
+        run: bash scripts/install-fork-embabel.sh
       - name: Compile and resolve classpath
         if: steps.kill.outputs.engaged != 'true'
         run: mvn -q -B -ntp -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/cp.txt

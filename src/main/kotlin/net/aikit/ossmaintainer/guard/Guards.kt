@@ -23,36 +23,74 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * Every write the agent can ever ask for. Upstream writes, close, merge, label, and push-to-main
+ * Every write the agent can ever ask for. Upstream writes, close, label, and direct push-to-main
  * do not exist as operations, so no code path can request them.
  */
 enum class WriteOp {
     /** Create a fix branch in the fork (CP3+). Target must be [RepoRef.FORK]. */
     CREATE_FORK_BRANCH,
 
-    /** Open a PR inside the fork, base = fork main (CP3+). Merge stays human. Target must be [RepoRef.FORK]. */
+    /** Open a PR inside the fork, base = fork main (CP3+). Target must be [RepoRef.FORK]. */
     OPEN_FORK_PR,
+
+    /** Post an automated audit review on an eligible fork PR. Target must be [RepoRef.FORK]. */
+    REVIEW_FORK_PR,
+
+    /** Convert an audited draft fork PR to ready-for-review. Target must be [RepoRef.FORK]. */
+    MARK_FORK_PR_READY,
+
+    /** Squash-merge an audited, 4/4-CI-green automated fork PR and clean up its branch. Target must be [RepoRef.FORK]. */
+    MERGE_FORK_PR,
 
     /** Update the single status dashboard issue on [RepoRef.AGENT_REPO] only. */
     UPDATE_AGENT_STATUS_ISSUE,
 
     /** Post a concise run-digest comment on the status dashboard issue on [RepoRef.AGENT_REPO] only. */
     POST_AGENT_STATUS_COMMENT,
+
+    /** Persist redacted triage cache and run history on the dedicated `triage-state` branch of [RepoRef.AGENT_REPO] only. */
+    UPDATE_AGENT_STATE_BRANCH,
 }
 
 class WriteBlocked(message: String) : RuntimeException(message)
 
 /** Single choke point for writes: dry-run, per-operation target lock, and kill switch are checked here. */
-class WriteGuard(private val settings: OssMaintainerSettings, private val killSwitch: KillSwitch) {
+class WriteGuard(
+    private val settings: OssMaintainerSettings,
+    private val killSwitch: KillSwitch,
+    private val allowedPrRepos: Set<RepoRef> = setOf(RepoRef.FORK),
+) {
+    init {
+        require(allowedPrRepos.isNotEmpty()) { "allowedPrRepos must not be empty" }
+        require(allowedPrRepos.none { it == RepoRef.UPSTREAM }) {
+            "Upstream repository ${RepoRef.UPSTREAM} is permanently prohibited from write allowlists"
+        }
+        require(allowedPrRepos.all { it.owner.equals(RepoRef.FORK.owner, ignoreCase = true) }) {
+            "All allowedPrRepos must belong to org '${RepoRef.FORK.owner}'"
+        }
+    }
+
     fun authorize(op: WriteOp, target: RepoRef) {
         killSwitch.check()
         if (settings.dryRun) throw WriteBlocked("dry-run: $op on $target not executed")
-        val allowedTarget = when (op) {
-            WriteOp.CREATE_FORK_BRANCH, WriteOp.OPEN_FORK_PR -> RepoRef.FORK
-            WriteOp.UPDATE_AGENT_STATUS_ISSUE, WriteOp.POST_AGENT_STATUS_COMMENT -> RepoRef.AGENT_REPO
-        }
-        if (target != allowedTarget) {
-            throw WriteBlocked("$op is only allowed on $allowedTarget, not $target")
+        when (op) {
+            WriteOp.CREATE_FORK_BRANCH,
+            WriteOp.OPEN_FORK_PR,
+            -> if (target != RepoRef.FORK) {
+                throw WriteBlocked("$op is only allowed on ${RepoRef.FORK}, not $target")
+            }
+            WriteOp.REVIEW_FORK_PR,
+            WriteOp.MARK_FORK_PR_READY,
+            WriteOp.MERGE_FORK_PR,
+            -> if (target !in allowedPrRepos) {
+                throw WriteBlocked("$op is only allowed on $allowedPrRepos, not $target")
+            }
+            WriteOp.UPDATE_AGENT_STATUS_ISSUE,
+            WriteOp.POST_AGENT_STATUS_COMMENT,
+            WriteOp.UPDATE_AGENT_STATE_BRANCH,
+            -> if (target != RepoRef.AGENT_REPO) {
+                throw WriteBlocked("$op is only allowed on ${RepoRef.AGENT_REPO}, not $target")
+            }
         }
     }
 }
@@ -158,6 +196,8 @@ class OutboundGate(
 /** Redacts token-like strings before anything is logged or written to a draft. */
 object Redactor {
     private val patterns = listOf(
+        Regex("-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----"),
+        Regex("eyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}"),
         Regex("gh[pousr]_[A-Za-z0-9]{20,}"),
         Regex("github_pat_[A-Za-z0-9_]{20,}"),
         Regex("(?i)(authorization:\\s*)(bearer|token)\\s+\\S+"),

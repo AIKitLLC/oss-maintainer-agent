@@ -14,8 +14,22 @@ To guarantee **$0 LLM spend**, keep **two cleanly separated concerns**:
 ## Prerequisites (Operator / Owner Gated Steps)
 
 1. Confirm required APIs are enabled on your Cloud Run project (`run.googleapis.com`, `cloudbuild.googleapis.com`, `artifactregistry.googleapis.com`, `cloudscheduler.googleapis.com`, `secretmanager.googleapis.com`).
-2. Create a least-privilege service account (`SERVICE_ACCOUNT`) with only `roles/secretmanager.secretAccessor` on `osm-google-api-key` and `roles/run.invoker` for Cloud Scheduler.
+2. Create a least-privilege service account (`SERVICE_ACCOUNT`) with only `roles/secretmanager.secretAccessor` on the required secrets and `roles/run.invoker` for Cloud Scheduler.
 3. Store your unbilled Gemini Free Tier key in Secret Manager as `osm-google-api-key` (never commit keys to git).
+4. **Register a dedicated least-privilege GitHub App** (recommended over PATs — zero long-lived tokens, automatic per-operation permission downscoping, `5,000 req/hr` API quota):
+   - Organization Settings → Developer settings → GitHub Apps → **New GitHub App**
+   - **Name**: `oss-maintainer-agent` (or org-unique slug), **Homepage URL**: `https://github.com/AIKitLLC/oss-maintainer-agent`, **Webhook**: **Unchecked (disabled)**
+   - **Repository permissions** (strict least-privilege; never `Administration`, `Workflows`, or `Secrets`):
+     - `Metadata`: **Read-only**
+     - `Issues`: **Read & write** (downscoped at runtime to `AIKitLLC/oss-maintainer-agent` only)
+     - `Contents`: **Read & write** (downscoped at runtime to `AIKitLLC/embabel-agent` branches only)
+     - `Pull requests`: **Read & write** (downscoped at runtime to `AIKitLLC/embabel-agent` only; merge stays human)
+     - `Actions`: **Read-only**
+   - **Install on**: **Only select repositories** → `AIKitLLC/oss-maintainer-agent` and `AIKitLLC/embabel-agent` ONLY.
+   - Generate a Private Key (`.pem`) and store in Secret Manager as `osm-github-app-id`, `osm-github-app-installation-id`, and `osm-github-app-private-key`.
+5. **Optional `$0` GitHub-native cache & triage history (`triage-state` orphan branch):**
+   - Enable `OSM_PERSIST_STATE=true` and `OSM_STATE_BRANCH=triage-state` on the Cloud Run Job.
+   - The agent persists redacted `cache/classifications.json`, `history/latest.json`, and bounded `history/runs.jsonl` on the dedicated orphan branch `triage-state` (`AIKitLLC/oss-maintainer-agent` only; `main` is never touched), cutting warm-run Cloud Run duration and LLM calls by ~90%+.
 
 ## Step-by-Step Deployment
 
@@ -63,19 +77,29 @@ gcloud run jobs execute oss-maintainer-triage \
   --quiet
 ```
 
-### 4. Schedule every 2 hours (temporary cadence; Cloud Scheduler Always Free)
+### 4. Schedule every 30 minutes (Cloud Scheduler Always Free — 1 of 3 jobs)
 
 ```bash
 gcloud scheduler jobs create http oss-maintainer-triage-daily \
   --project="${PROJECT_ID}" \
   --location="${REGION}" \
-  --schedule="0 */2 * * *" \
+  --schedule="*/30 * * * *" \
   --time-zone="Etc/UTC" \
   --uri="https://${REGION}-run.googleapis.com/apis/run.googleapis.com/v1/namespaces/${PROJECT_ID}/jobs/oss-maintainer-triage:run" \
   --http-method=POST \
   --oauth-service-account-email="${SERVICE_ACCOUNT}" \
   --max-retry-attempts=0 \
   --quiet
+```
+
+### 5. Artifact Registry storage hygiene (Always Free `0.5 GB` cap)
+
+Keep only the latest 2 digests (`latest` + 1 rollback) after deploys:
+
+```bash
+gcloud artifacts docker images list "${IMAGE%:*}" --include-tags --sort-by="~UPDATE_TIME"
+# Delete untagged digests older than the newest 2:
+gcloud artifacts docker images delete "${IMAGE%:*}@sha256:<OLD_DIGEST>" --quiet
 ```
 
 ## Emergency Kill Switch

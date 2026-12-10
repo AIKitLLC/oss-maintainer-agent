@@ -1,22 +1,23 @@
 name: CI
 
-# AI Kit rule (2026-10-28): no automatic CI for internal work to save compute.
-# External (fork) PRs get CI automatically so the contributor review SLA has evidence.
-# CONTRIB-PR-REVIEW (Tony, 2026-12-05).
+# Public repository: full automatic CI on every push to main and pull request.
 on:
-  workflow_dispatch:
+  push:
+    branches: [main]
   pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name != github.repository
+    name: Maven verify (JDK 21)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -28,5 +29,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Install pinned AIKitLLC/embabel-agent fork modules
+        run: bash scripts/install-fork-embabel.sh
       - name: Build and test
         run: mvn -B -ntp verify

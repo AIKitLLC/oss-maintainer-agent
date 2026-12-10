@@ -53,19 +53,37 @@ spec:
                     secretKeyRef:
                       name: osm-google-api-key
                       key: latest
-                # Optional GitHub visibility publisher (AIKitLLC/oss-maintainer-agent ONLY).
-                # Requires a fine-grained token with `issues:write` scoped ONLY to
-                # AIKitLLC/oss-maintainer-agent stored in Secret Manager.
+                # GitHub App authentication (recommended — ephemeral 1h tokens downscoped per operation;
+                # zero long-lived PATs; unlocks 5,000 req/hr reads + live Issue #13 dashboard publishing).
+                # Permissions required on the GitHub App (installed ONLY on AIKitLLC/oss-maintainer-agent
+                # and AIKitLLC/embabel-agent): Metadata:R, Issues:RW, Contents:RW, Pull requests:RW, Actions:R.
                 # - name: OSM_PUBLISH_STATUS
                 #   value: "true"
                 # - name: OSM_POST_STATUS_COMMENT
                 #   value: "false"
                 # - name: OSM_STATUS_ISSUE_NUMBER
                 #   value: "13"
-                # - name: OSM_GITHUB_STATUS_TOKEN
+                # GitHub-native persistent cache & run history on orphan branch `triage-state` ($0 DB):
+                # - name: OSM_PERSIST_STATE
+                #   value: "true"
+                # - name: OSM_STATE_BRANCH
+                #   value: "triage-state"
+                # - name: OSM_PROJECTED_RUNS_PER_MONTH
+                #   value: "1440"
+                # - name: OSM_GITHUB_APP_ID
                 #   valueFrom:
                 #     secretKeyRef:
-                #       name: osm-github-status-token
+                #       name: osm-github-app-id
+                #       key: latest
+                # - name: OSM_GITHUB_APP_INSTALLATION_ID
+                #   valueFrom:
+                #     secretKeyRef:
+                #       name: osm-github-app-installation-id
+                #       key: latest
+                # - name: OSM_GITHUB_APP_PRIVATE_KEY
+                #   valueFrom:
+                #     secretKeyRef:
+                #       name: osm-github-app-private-key
                 #       key: latest
                 # Optional fallback secrets (uncomment once created in Secret Manager):
                 # - name: OPENROUTER_API_KEY

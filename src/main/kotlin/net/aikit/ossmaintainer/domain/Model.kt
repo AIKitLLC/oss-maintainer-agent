@@ -114,7 +114,7 @@ data class UpstreamItem(
 )
 
 /** Snapshot of open upstream items, produced by a read-only action. */
-data class UpstreamBacklog(val repo: RepoRef, val items: List<UpstreamItem>)
+data class UpstreamBacklog(val repo: RepoRef, val items: List<UpstreamItem>, val limit: Int = 25)
 
 enum class WorkKind { BUG, GOOD_FIRST_ISSUE, HELP_WANTED, DOCS_TEST_GAP, OTHER }
 
@@ -146,4 +146,95 @@ data class FixPlan(
     val riskNotes: List<String>,
     val generatedBy: String,
     val dryRun: Boolean = true,
+)
+
+/** Rolling 30-day operational & GCP Always Free budget summary derived from `triage-state/history/runs.jsonl`. */
+data class RollingOpsSummary(
+    val windowDays: Int,
+    val runCount: Int,
+    val p50DurationMs: Long,
+    val p95DurationMs: Long,
+    val avgCacheHitRate: Double,
+    val totalLlmCallsUsed: Int,
+    val totalLlmCallsSaved: Int,
+    val projectedRunsPerMonth: Int,
+    val projectedMonthlyVcpuSeconds: Double,
+    val projectedMonthlyGibSeconds: Double,
+    val freeTierVcpuPercent: Double,
+    val freeTierGibPercent: Double,
+    val budgetWarning: Boolean,
+)
+
+/** Operational telemetry for a single triage run (`M-OPS-EFFICIENCY`). */
+data class RunTelemetry(
+    val completedAt: Instant,
+    val durationMs: Long,
+    val cacheHits: Int,
+    val cacheMisses: Int,
+    val cacheEntries: Int,
+    val llmCallsUsed: Int,
+    val maxLlmCallsPerDay: Int,
+    val authMode: String,
+    val stateBranch: String? = null,
+    val fixPlanCacheHit: Boolean = false,
+    val installationScope: String? = null,
+    val rolling30d: RollingOpsSummary? = null,
+    val runtimeEmbabelVersion: String? = null,
+) {
+    val cacheLookups: Int get() = cacheHits + cacheMisses
+    val cacheHitRate: Double
+        get() = if (cacheLookups == 0) 0.0 else cacheHits.toDouble() / cacheLookups
+}
+
+/** Compact historical run record rendered in the `#13` Recent Runs table. */
+data class RecentRunEntry(
+    val completedAt: Instant,
+    val durationMs: Long,
+    val cacheHits: Int,
+    val cacheMisses: Int,
+    val fixPlanCacheHit: Boolean,
+    val llmCallsUsed: Int,
+    val triagedCount: Int,
+    val syncAhead: Int?,
+    val syncBehind: Int?,
+) {
+    val cacheLookups: Int get() = cacheHits + cacheMisses
+    val cacheHitRate: Double
+        get() = if (cacheLookups == 0) 0.0 else cacheHits.toDouble() / cacheLookups
+}
+
+/** Deterministic ARCADE architectural health snapshot (`M-ARCADE-BENCH`, docs/DESIGN.md WHY §2). */
+data class ArcadeHealthSnapshot(
+    val repo: RepoRef,
+    val commitSha: String,
+    val workflowRunId: Long,
+    val workflowRunUrl: String,
+    val analyzedAt: Instant,
+    val components: Int,
+    val entities: Int,
+    val edges: Int,
+    val balancedArchitectureScore: Double,
+    val principleAlignmentScore: Double,
+    val dependencyHealth: Double,
+    val rci: Double,
+    val turboMq: Double,
+    val twoWayPairRatio: Double,
+    val totalSmells: Int,
+    val cyclicDependencies: Int,
+    val smellCountsByType: Map<String, Int> = emptyMap(),
+    val level1HighSmells: Int? = null,
+    val level2TotalSmells: Int? = null,
+    val level2HighSmells: Int? = null,
+    val level2CyclicDependencies: Int? = null,
+    val level2CleanModules: Int? = null,
+)
+
+/** Longitudinal ARCADE delta vs earliest recorded baseline on `triage-state/benchmarks/`. */
+data class ArcadeBenchmarkDelta(
+    val baselineCommitSha: String,
+    val snapshotCount: Int,
+    val balancedScoreDelta: Double,
+    val principleAlignmentDelta: Double,
+    val totalSmellsDelta: Int,
+    val cyclicDependenciesDelta: Int,
 )
