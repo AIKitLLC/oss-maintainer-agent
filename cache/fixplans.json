@@ -82,5 +82,17 @@
     "testFirstSteps" : [ "Add UnfoldedFacadeRecallTest reproducing the infinite retry/not-found loop when recalling an unfolded facade.", "Modify tool resolution / injection strategy to recognize re-called unfolded facades and return a specific corrective message.", "Verify test passes and check architecture score delta remains zero." ],
     "riskNotes" : [ "Ensure feedback clearly guides small models to use the inner tools without breaking existing fuzzy matching.", "Preserve API/SPI boundary constraints to keep architecture scores intact." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2290@2026-12-11T03:30:27Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2290,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2290",
+    "issueTitleExcerpt" : "Re-calling an UnfoldingTool facade after it unfolds is 'not found' and can exhaust retries",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2290-re-calling-an-unfoldingtool-facade-a",
+    "summary" : "Fix UnfoldedFacadeRecall by improving feedback when an unfolded facade tool is re-called, preventing retry exhaustion and turn loss.",
+    "suspectedScope" : "embabel-agent-api, embabel-agent-spi, UnfoldingToolInjectionStrategy, DefaultToolLoop, AutoCorrectionPolicy",
+    "testFirstSteps" : [ "Write reproducing test UnfoldedFacadeRecallTest in embabel-agent-spi loop package verifying tool not found exception or retry exhaustion.", "Implement informative feedback response when an already-unfolded facade tool is called again.", "Verify test passes and check architecture score delta to ensure no package cycles introduced." ],
+    "riskNotes" : [ "Ensure feedback changes don't break existing fuzzy-matching behavior for non-facade tools.", "Preserve one-way spi/api -> support dependency rules." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
