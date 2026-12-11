@@ -4,13 +4,13 @@
   "dryRun" : false,
   "syncLag" : {
     "ahead" : 37,
-    "behind" : 2,
+    "behind" : 3,
     "inSync" : false,
-    "checkedAt" : "2026-12-11T13:00:45.249939103Z"
+    "checkedAt" : "2026-12-11T16:02:09.577422129Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-11T13:00:46.104815292Z",
+    "checkedAt" : "2026-12-11T16:02:10.421588862Z",
     "recentCiRuns" : [ {
       "id" : 48449114532,
       "workflowName" : "Deploy Snapshots",
@@ -316,7 +316,7 @@
       "url" : "https://github.com/AIKitLLC/embabel-agent/pull/2"
     } ]
   },
-  "triagedCount" : 56,
+  "triagedCount" : 57,
   "items" : [ {
     "rank" : 1,
     "number" : 2290,
@@ -327,7 +327,7 @@
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Re-calling an UnfoldingTool facade after it unfolds is 'not found' and can exhaust retries",
-    "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Re-calling an unfolded tool facade throws ToolNotFoundException and exhausts retries", "updated 0 day(s) ago" ]
+    "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: UnfoldingTool facade recall causes failures and exhausting retries instead of handli", "updated 0 day(s) ago" ]
   }, {
     "rank" : 2,
     "number" : 2312,
@@ -454,12 +454,12 @@
     "number" : 2315,
     "url" : "https://github.com/embabel/embabel-agent/issues/2315",
     "kind" : "BUG",
-    "score" : 0.9764705882352942,
+    "score" : 0.9714285714285715,
     "commentCount" : 3,
     "injectionSuspected" : false,
     "coveredByForkPr" : 10,
     "titleExcerpt" : "ThinkingBlockOrderingInterceptor fails with NoSuchMethodError on Anthropic Java SDK 3.x (HttpRequest.body() now returns ",
-    "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: NoSuchMethodError caused by a breaking API change in the Anthropic Java SDK.)", "updated 4 day(s) ago" ]
+    "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: NoSuchMethodError caused by a breaking API change in the Anthropic Java SDK.)", "updated 5 day(s) ago" ]
   }, {
     "rank" : 14,
     "number" : 2069,
@@ -531,12 +531,12 @@
     "number" : 1716,
     "url" : "https://github.com/embabel/embabel-agent/issues/1716",
     "kind" : "OTHER",
-    "score" : 0.36000000000000004,
+    "score" : 0.3535483870967742,
     "commentCount" : 22,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Make NATIVE thinking-content available in both blocking and streaming calls through ThinkingResponse/StreamingEvent",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: It requests extending APIs and adding support for native thinking-content across m", "updated 0 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: It requests extending APIs and adding support for native thinking-content across m", "updated 1 day(s) ago" ]
   }, {
     "rank" : 21,
     "number" : 1739,
@@ -872,12 +872,12 @@
     "number" : 2129,
     "url" : "https://github.com/embabel/embabel-agent/issues/2129",
     "kind" : "OTHER",
-    "score" : 0.23500000000000004,
+    "score" : 0.2340740740740741,
     "commentCount" : 4,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Feat: add Heabsy as an OpenAI-compatible model provider",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a feature proposal to add a new model provider integration.)", "updated 50 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a feature proposal to add a new model provider integration.)", "updated 51 day(s) ago" ]
   }, {
     "rank" : 52,
     "number" : 179,
@@ -905,12 +905,12 @@
     "number" : 42,
     "url" : "https://github.com/embabel/embabel-agent/issues/42",
     "kind" : "OTHER",
-    "score" : 0.22185567010309282,
+    "score" : 0.2212244897959184,
     "commentCount" : 2,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Multimodal output support",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Multimodal output support is a large feature request for the framework.)", "updated 67 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Multimodal output support is a large feature request for the framework.)", "updated 68 day(s) ago" ]
   }, {
     "rank" : 55,
     "number" : 1756,
@@ -924,6 +924,17 @@
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=1.00: Proposes a major new architectural feature and API for Evolving Mode.)", "updated 74 day(s) ago" ]
   }, {
     "rank" : 56,
+    "number" : 2039,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2039",
+    "kind" : "OTHER",
+    "score" : 0.2176923076923077,
+    "commentCount" : 0,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "Agent \"veto\" Plan checker interface",
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Request for a new feature to add a veto plan checker interface.)", "updated 74 day(s) ago" ]
+  }, {
+    "rank" : 57,
     "number" : 2208,
     "url" : "https://github.com/embabel/embabel-agent/issues/2208",
     "kind" : "OTHER",
@@ -939,35 +950,35 @@
     "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2290",
     "targetRepo" : "AIKitLLC/embabel-agent",
     "proposedBranch" : "fix/issue-2290-re-calling-an-unfoldingtool-facade-a",
-    "summary" : "Fix UnfoldedFacadeRecall by improving feedback when an unfolded facade tool is re-called, preventing retry exhaustion and turn loss.",
-    "suspectedScope" : "embabel-agent-api, embabel-agent-spi, UnfoldingToolInjectionStrategy, DefaultToolLoop, AutoCorrectionPolicy",
-    "testFirstSteps" : [ "Write reproducing test UnfoldedFacadeRecallTest in embabel-agent-spi loop package verifying tool not found exception or retry exhaustion.", "Implement informative feedback response when an already-unfolded facade tool is called again.", "Verify test passes and check architecture score delta to ensure no package cycles introduced." ],
-    "riskNotes" : [ "Ensure feedback changes don't break existing fuzzy-matching behavior for non-facade tools.", "Preserve one-way spi/api -> support dependency rules." ],
+    "summary" : "Handle re-calling an unfolded UnfoldingTool facade by returning a helpful message instead of throwing 'ToolNotFoundException', preventing retry exhaustion.",
+    "suspectedScope" : "embabel-agent-api, embabel-agent-spi, UnfoldingToolInjectionStrategy, AutoCorrectionPolicy, DefaultToolLoop",
+    "testFirstSteps" : [ "Add UnfoldedFacadeRecallTest reproducing the tool-not-found retry exhaustion when re-calling an unfolded facade.", "Modify tool resolution / injection strategy to recognize re-called unfolded facades and return explicit guidance instead of tool-not-found.", "Verify test passes and check architecture score delta for zero cycles." ],
+    "riskNotes" : [ "Ensure error feedback message clearly informs the model that the facade was already unfolded.", "Maintain backward compatibility with existing tool resolution and fuzzy matching policies." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite",
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-11T13:00:47.616924099Z",
-    "durationMs" : 9062,
+    "completedAt" : "2026-12-11T16:02:13.581216115Z",
+    "durationMs" : 9470,
     "cacheHits" : 50,
-    "cacheMisses" : 0,
-    "cacheHitRate" : 1.0,
-    "cacheEntries" : 76,
-    "llmCallsUsed" : 0,
+    "cacheMisses" : 1,
+    "cacheHitRate" : 0.9803921568627451,
+    "cacheEntries" : 77,
+    "llmCallsUsed" : 2,
     "maxLlmCallsPerDay" : 100,
     "authMode" : "github-app",
     "stateBranch" : "triage-state",
-    "fixPlanCacheHit" : true,
+    "fixPlanCacheHit" : false,
     "installationScope" : "all",
     "runtimeEmbabelVersion" : "embabel-agent-api 1.5.6-SNAPSHOT (fork AIKitLLC/embabel-agent@93e5393b5)",
     "rolling30d" : {
       "windowDays" : 30,
-      "runCount" : 268,
+      "runCount" : 277,
       "p50DurationMs" : 8014,
       "p95DurationMs" : 15892,
-      "avgCacheHitRate" : 0.9943874159958644,
-      "totalLlmCallsUsed" : 89,
-      "totalLlmCallsSaved" : 13723,
+      "avgCacheHitRate" : 0.9944968553459119,
+      "totalLlmCallsUsed" : 91,
+      "totalLlmCallsSaved" : 14181,
       "projectedRunsPerMonth" : 2160,
       "projectedMonthlyVcpuSeconds" : 36750.24,
       "projectedMonthlyGibSeconds" : 18375.12,
@@ -1025,7 +1036,7 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-11T13:00:47.005796682Z",
+    "checkedAt" : "2026-12-11T16:02:11.425574286Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-",
     "scannedOpenPrs" : 1,
