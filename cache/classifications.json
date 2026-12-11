@@ -160,6 +160,27 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#2290@2026-12-07T17:04:45Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.9,
+    "rationale" : "Tool recall exhaustion after unfolding causes failures and incorrect behavior.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2039@2026-09-27T16:18:58Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Request for a new feature to add a veto plan checker interface.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2290@2026-12-11T03:11:00Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.9,
+    "rationale" : "Tool recall failure causing exception and retry exhaustion due to missing context.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2312@2026-12-11T01:02:03Z" : {
     "kind" : "BUG",
     "confidence" : 0.95,
@@ -262,13 +283,6 @@
     "kind" : "OTHER",
     "confidence" : 0.9,
     "rationale" : "The issue discusses a new feature request for sending periodic status messages to an LLM.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2290@2026-12-07T17:04:45Z" : {
-    "kind" : "BUG",
-    "confidence" : 0.9,
-    "rationale" : "Tool recall exhaustion after unfolding causes failures and incorrect behavior.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
@@ -507,13 +521,6 @@
     "kind" : "OTHER",
     "confidence" : 1.0,
     "rationale" : "Proposes a major new architectural feature and API for Evolving Mode.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2039@2026-09-27T16:18:58Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "Request for a new feature to add a veto plan checker interface.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   }
