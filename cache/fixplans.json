@@ -70,5 +70,17 @@
     "testFirstSteps" : [ "Write a failing unit test in `TestableToolLoopLlmOperations` verifying that tools with side effects are not re-run on LLM/validation retry during `createObject`", "Refactor `createObject` in `AbstractLlmOperations.kt` to retain the conversation history (including executed tool calls and results) across retries.", "Run the test suite and verify architectural scores remain clean with no cycles introduced." ],
     "riskNotes" : [ "Ensure message history growth does not exceed context window limits across retries.", "Verify compatibility with existing action retry and validation retry mechanisms." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2290@2026-12-11T03:11:00Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2290,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2290",
+    "issueTitleExcerpt" : "Re-calling an UnfoldingTool facade after it unfolds is 'not found' and can exhaust retries",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2290-re-calling-an-unfoldingtool-facade-a",
+    "summary" : "Fix UnfoldedFacadeRecall by giving helpful feedback when an already-unfolded facade is re-called instead of throwing ToolNotFoundException or exhausting retries.",
+    "suspectedScope" : "embabel-agent-api/src/main/java/.../UnfoldingToolInjectionStrategy.kt, embabel-agent-spi/.../DefaultToolLoop.kt",
+    "testFirstSteps" : [ "Add UnfoldedFacadeRecallTest reproducing the infinite retry/not-found loop when recalling an unfolded facade.", "Modify tool resolution / injection strategy to recognize re-called unfolded facades and return a specific corrective message.", "Verify test passes and check architecture score delta remains zero." ],
+    "riskNotes" : [ "Ensure feedback clearly guides small models to use the inner tools without breaking existing fuzzy matching.", "Preserve API/SPI boundary constraints to keep architecture scores intact." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
