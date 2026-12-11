@@ -58,5 +58,17 @@
     "testFirstSteps" : [ "Write a failing test verifying `existsRootWithUri` or `findById` on a reopened `LuceneSearchOperations` index returns correct results before any search.", "Call `ensureChunksLoaded()` at the beginning of non-search repository/operations methods in `LuceneSearchOperations`.", "Run tests and verify architectural FQN score delta remains optimal." ],
     "riskNotes" : [ "Potential performance overhead if eager loading is triggered too frequently; ensure thread-safe once-loading semantics are preserved." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2328@2026-12-10T12:59:28Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2328,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2328",
+    "issueTitleExcerpt" : "Retry in `createObject` re-runs tool calls that already ran",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2328-retry-in-createobject-re-runs-tool-c",
+    "summary" : "Fix `AbstractLlmOperations.createObject` retry logic to preserve accumulated tool calls and results instead of restarting the entire tool loop.",
+    "suspectedScope" : "locate symbol/module referenced in issue #2328",
+    "testFirstSteps" : [ "Write a failing unit test in `TestableToolLoopLlmOperations` verifying that tools with side effects are not re-run on LLM/validation retry during `createObject`", "Refactor `createObject` in `AbstractLlmOperations.kt` to retain the conversation history (including executed tool calls and results) across retries.", "Run the test suite and verify architectural scores remain clean with no cycles introduced." ],
+    "riskNotes" : [ "Ensure message history growth does not exceed context window limits across retries.", "Verify compatibility with existing action retry and validation retry mechanisms." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
