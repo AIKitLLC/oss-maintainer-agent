@@ -167,13 +167,6 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
-  "embabel/embabel-agent#2039@2026-09-27T16:18:58Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "Request for a new feature to add a veto plan checker interface.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
   "embabel/embabel-agent#2290@2026-12-11T03:11:00Z" : {
     "kind" : "BUG",
     "confidence" : 0.9,
@@ -185,6 +178,13 @@
     "kind" : "BUG",
     "confidence" : 0.9,
     "rationale" : "Re-calling an unfolded tool facade throws ToolNotFoundException and exhausts retries.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2290@2026-12-11T15:45:53Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.9,
+    "rationale" : "UnfoldingTool facade recall causes failures and exhausting retries instead of handling correctly.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
@@ -528,6 +528,13 @@
     "kind" : "OTHER",
     "confidence" : 1.0,
     "rationale" : "Proposes a major new architectural feature and API for Evolving Mode.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2039@2026-09-27T16:18:58Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Request for a new feature to add a veto plan checker interface.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   }
