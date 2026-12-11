@@ -153,6 +153,20 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#2312@2026-12-10T02:24:16Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Processes restored from snapshots lose tracked spend and bypass cost limits.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2312@2026-12-11T01:02:03Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Processes rebuilt from snapshots lose their tracked spend, bypassing cost limits unexpectedly.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#1716@2026-12-10T13:57:39Z" : {
     "kind" : "OTHER",
     "confidence" : 0.9,
@@ -213,13 +227,6 @@
     "kind" : "BUG",
     "confidence" : 0.95,
     "rationale" : "Concurrent streams share keys due to client IDs, causing mixed events.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2312@2026-12-10T02:24:16Z" : {
-    "kind" : "BUG",
-    "confidence" : 0.95,
-    "rationale" : "Processes restored from snapshots lose tracked spend and bypass cost limits.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
