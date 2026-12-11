@@ -181,6 +181,13 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#2290@2026-12-11T03:30:27Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.9,
+    "rationale" : "Re-calling an unfolded tool facade throws ToolNotFoundException and exhausts retries.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2312@2026-12-11T01:02:03Z" : {
     "kind" : "BUG",
     "confidence" : 0.95,
