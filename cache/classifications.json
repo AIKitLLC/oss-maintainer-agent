@@ -1,11 +1,4 @@
 {
-  "embabel/embabel-agent#64@2026-09-17T00:55:44Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "Request for architectural improvements and feature parity in Kotlin DSL.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
   "embabel/embabel-agent#2337@2026-12-08T10:35:27Z" : {
     "kind" : "OTHER",
     "confidence" : 0.9,
@@ -199,6 +192,27 @@
     "kind" : "BUG",
     "confidence" : 0.9,
     "rationale" : "Tool recall after unfolding causes retries exhaustion and throws an exception, representing incorrect behavior.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#1585@2026-11-25T02:19:01Z" : {
+    "kind" : "OTHER",
+    "confidence" : 1.0,
+    "rationale" : "This issue proposes a large architectural design and refactoring for capability-based model abstractions.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#1585@2026-12-12T01:13:28Z" : {
+    "kind" : "OTHER",
+    "confidence" : 1.0,
+    "rationale" : "This issue is a large design proposal for a capability-based model abstraction architecture.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2290@2026-12-12T01:06:48Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.9,
+    "rationale" : "Tool recall exhaustion and incorrect error feedback after an UnfoldingTool unfolds.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
@@ -454,13 +468,6 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
-  "embabel/embabel-agent#1585@2026-11-25T02:19:01Z" : {
-    "kind" : "OTHER",
-    "confidence" : 1.0,
-    "rationale" : "This issue proposes a large architectural design and refactoring for capability-based model abstractions.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
   "embabel/embabel-agent#2271@2026-11-20T03:58:29Z" : {
     "kind" : "OTHER",
     "confidence" : 0.9,
@@ -549,6 +556,20 @@
     "kind" : "OTHER",
     "confidence" : 0.9,
     "rationale" : "Request for a new feature to add a veto plan checker interface.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#64@2026-09-17T00:55:44Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Request for architectural improvements and feature parity in Kotlin DSL.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#301@2026-08-13T16:35:21Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.8,
+    "rationale" : "The issue requests a new feature for web form binding and UI integration.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   }
