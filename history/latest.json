@@ -6,11 +6,11 @@
     "ahead" : 38,
     "behind" : 0,
     "inSync" : true,
-    "checkedAt" : "2026-12-12T06:01:26.658980024Z"
+    "checkedAt" : "2026-12-12T13:00:47.911267508Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-12T06:01:27.241490231Z",
+    "checkedAt" : "2026-12-12T13:00:48.652340556Z",
     "recentCiRuns" : [ {
       "id" : 48939292149,
       "workflowName" : "Deploy Snapshots",
@@ -35,8 +35,8 @@
     }, {
       "id" : 48939276490,
       "workflowName" : "CI (full)",
-      "status" : "in_progress",
-      "conclusion" : null,
+      "status" : "completed",
+      "conclusion" : "success",
       "createdAt" : "2026-12-12T06:01:01Z",
       "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/48939276490"
     }, {
@@ -49,8 +49,8 @@
     }, {
       "id" : 48939276423,
       "workflowName" : "Arcade Architecture Analysis",
-      "status" : "in_progress",
-      "conclusion" : null,
+      "status" : "completed",
+      "conclusion" : "success",
       "createdAt" : "2026-12-12T06:01:01Z",
       "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/48939276423"
     }, {
@@ -341,17 +341,6 @@
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: Processes rebuilt from snapshots lose their tracked spend, bypassing cost limits une", "updated 1 day(s) ago" ]
   }, {
     "rank" : 3,
-    "number" : 2328,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2328",
-    "kind" : "BUG",
-    "score" : 0.9935483870967743,
-    "commentCount" : 1,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Retry in `createObject` re-runs tool calls that already ran",
-    "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: Tool calls are incorrectly re-run on retry, causing duplicate side effects.)", "updated 1 day(s) ago" ]
-  }, {
-    "rank" : 4,
     "number" : 2227,
     "url" : "https://github.com/embabel/embabel-agent/issues/2227",
     "kind" : "BUG",
@@ -362,7 +351,7 @@
     "titleExcerpt" : "LuceneSearchOperations opened over an existing index misses stored content until a search runs",
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.99: Lazy loading causes operations to miss existing index content until a search runs.)", "updated 2 day(s) ago" ]
   }, {
-    "rank" : 5,
+    "rank" : 4,
     "number" : 2229,
     "url" : "https://github.com/embabel/embabel-agent/issues/2229",
     "kind" : "BUG",
@@ -373,7 +362,7 @@
     "titleExcerpt" : "A2A tasks/resubscribe always returns 500, and replay re-records task events",
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=1.00: Resubscribe always returns 500 due to type checking and re-records replayed events i", "updated 2 day(s) ago" ]
   }, {
-    "rank" : 6,
+    "rank" : 5,
     "number" : 2247,
     "url" : "https://github.com/embabel/embabel-agent/issues/2247",
     "kind" : "BUG",
@@ -384,7 +373,7 @@
     "titleExcerpt" : "A2A streams are keyed by the client's JSON-RPC id, so concurrent streams with the same id get each other's events",
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: Concurrent streams share keys due to client IDs, causing mixed events.)", "updated 2 day(s) ago" ]
   }, {
-    "rank" : 7,
+    "rank" : 6,
     "number" : 2307,
     "url" : "https://github.com/embabel/embabel-agent/issues/2307",
     "kind" : "BUG",
@@ -395,7 +384,7 @@
     "titleExcerpt" : "Parallel tool batches swallow ToolNotFoundException from the ToolNotFoundPolicy",
     "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 2 day(s) ago" ]
   }, {
-    "rank" : 8,
+    "rank" : 7,
     "number" : 2309,
     "url" : "https://github.com/embabel/embabel-agent/issues/2309",
     "kind" : "BUG",
@@ -406,7 +395,7 @@
     "titleExcerpt" : "Streaming tool loop skips the remaining tool calls after a returnDirect tool",
     "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 2 day(s) ago" ]
   }, {
-    "rank" : 9,
+    "rank" : 8,
     "number" : 2318,
     "url" : "https://github.com/embabel/embabel-agent/issues/2318",
     "kind" : "BUG",
@@ -417,7 +406,7 @@
     "titleExcerpt" : "Data-binding retry ignores NonRetryable: a failure marked not-retryable is sent max-attempts times",
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: Data-binding retry ignores the NonRetryable exception marker, causing incorrect retr", "updated 2 day(s) ago" ]
   }, {
-    "rank" : 10,
+    "rank" : 9,
     "number" : 2320,
     "url" : "https://github.com/embabel/embabel-agent/issues/2320",
     "kind" : "BUG",
@@ -427,6 +416,17 @@
     "coveredByForkPr" : null,
     "titleExcerpt" : "Blank provider API key env var is used instead of the configured api-key",
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: Empty environment variables override configured API keys causing authentication fail", "updated 2 day(s) ago" ]
+  }, {
+    "rank" : 10,
+    "number" : 2328,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2328",
+    "kind" : "BUG",
+    "score" : 0.9875,
+    "commentCount" : 1,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "Retry in `createObject` re-runs tool calls that already ran",
+    "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: Tool calls are incorrectly re-run on retry, causing duplicate side effects.)", "updated 2 day(s) ago" ]
   }, {
     "rank" : 11,
     "number" : 2333,
@@ -630,12 +630,12 @@
     "number" : 2337,
     "url" : "https://github.com/embabel/embabel-agent/issues/2337",
     "kind" : "OTHER",
-    "score" : 0.34750000000000003,
+    "score" : 0.34181818181818185,
     "commentCount" : 2,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "OpenAI Responses API: should OpenAiResponsesChatModel support store=false?",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Design question about API configuration defaults and feature behavior.)", "updated 2 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Design question about API configuration defaults and feature behavior.)", "updated 3 day(s) ago" ]
   }, {
     "rank" : 30,
     "number" : 1033,
@@ -1013,8 +1013,8 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-12T06:01:28.651000494Z",
-    "durationMs" : 9450,
+    "completedAt" : "2026-12-12T13:00:50.201676418Z",
+    "durationMs" : 7225,
     "cacheHits" : 53,
     "cacheMisses" : 0,
     "cacheHitRate" : 1.0,
@@ -1028,34 +1028,34 @@
     "runtimeEmbabelVersion" : "embabel-agent-api 1.5.6-SNAPSHOT (fork AIKitLLC/embabel-agent@93e5393b5)",
     "rolling30d" : {
       "windowDays" : 30,
-      "runCount" : 319,
-      "p50DurationMs" : 7918,
-      "p95DurationMs" : 15434,
-      "avgCacheHitRate" : 0.9949269982677555,
+      "runCount" : 340,
+      "p50DurationMs" : 7864,
+      "p95DurationMs" : 14499,
+      "avgCacheHitRate" : 0.9952538056375528,
       "totalLlmCallsUsed" : 99,
-      "totalLlmCallsSaved" : 16387,
+      "totalLlmCallsSaved" : 17521,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 36542.88,
-      "projectedMonthlyGibSeconds" : 18271.44,
-      "freeTierVcpuPercent" : 20.301599999999997,
-      "freeTierGibPercent" : 5.075399999999999,
+      "projectedMonthlyVcpuSeconds" : 36426.240000000005,
+      "projectedMonthlyGibSeconds" : 18213.120000000003,
+      "freeTierVcpuPercent" : 20.236800000000002,
+      "freeTierGibPercent" : 5.059200000000001,
       "budgetWarning" : false
     }
   },
   "arcadeHealth" : {
     "repo" : "AIKitLLC/embabel-agent",
-    "commitSha" : "33163181ea1a1b121c185e9998b2de16c97c9c34",
-    "workflowRunId" : 48449103601,
-    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/48449103601",
-    "analyzedAt" : "2026-12-10T01:31:47.962486Z",
+    "commitSha" : "b7372c2fce09d8ef8b80babdb2eea573a073eea0",
+    "workflowRunId" : 48939276423,
+    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/48939276423",
+    "analyzedAt" : "2026-12-12T06:01:21.416595Z",
     "components" : 52,
-    "entities" : 7159,
+    "entities" : 7163,
     "edges" : 43298,
     "balancedArchitectureScore" : 0.412,
     "principleAlignmentScore" : 0.6507,
     "dependencyHealth" : 0.9931,
-    "rci" : 0.6963,
-    "turboMq" : 9.9829,
+    "rci" : 0.6965,
+    "turboMq" : 9.9846,
     "twoWayPairRatio" : 0.0,
     "totalSmells" : 30,
     "cyclicDependencies" : 0,
@@ -1071,7 +1071,7 @@
     "level2CleanModules" : 32,
     "delta" : {
       "baselineCommitSha" : "7ec616a16272d5930683bafa90fe9faf3a425b90",
-      "snapshotCount" : 8,
+      "snapshotCount" : 9,
       "balancedScoreDelta" : -2.0000000000003348E-4,
       "principleAlignmentDelta" : 0.0,
       "totalSmellsDelta" : 0,
@@ -1091,7 +1091,7 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-12T06:01:27.554945061Z",
+    "checkedAt" : "2026-12-12T13:00:49.350600883Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-",
     "scannedOpenPrs" : 1,
