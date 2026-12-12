@@ -3,15 +3,57 @@
   "repo" : "embabel/embabel-agent",
   "dryRun" : false,
   "syncLag" : {
-    "ahead" : 37,
-    "behind" : 4,
-    "inSync" : false,
-    "checkedAt" : "2026-12-12T02:41:40.759271380Z"
+    "ahead" : 38,
+    "behind" : 0,
+    "inSync" : true,
+    "checkedAt" : "2026-12-12T06:01:26.658980024Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-12T02:41:41.401762407Z",
+    "checkedAt" : "2026-12-12T06:01:27.241490231Z",
     "recentCiRuns" : [ {
+      "id" : 48939292149,
+      "workflowName" : "Deploy Snapshots",
+      "status" : "completed",
+      "conclusion" : "skipped",
+      "createdAt" : "2026-12-12T06:01:10Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/48939292149"
+    }, {
+      "id" : 48939277380,
+      "workflowName" : "Build",
+      "status" : "completed",
+      "conclusion" : "skipped",
+      "createdAt" : "2026-12-12T06:01:01Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/48939277380"
+    }, {
+      "id" : 48939276513,
+      "workflowName" : "Redteam Doctrine Gate",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-12T06:01:01Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/48939276513"
+    }, {
+      "id" : 48939276490,
+      "workflowName" : "CI (full)",
+      "status" : "in_progress",
+      "conclusion" : null,
+      "createdAt" : "2026-12-12T06:01:01Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/48939276490"
+    }, {
+      "id" : 48939276425,
+      "workflowName" : "Publish Docs",
+      "status" : "completed",
+      "conclusion" : "skipped",
+      "createdAt" : "2026-12-12T06:01:01Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/48939276425"
+    }, {
+      "id" : 48939276423,
+      "workflowName" : "Arcade Architecture Analysis",
+      "status" : "in_progress",
+      "conclusion" : null,
+      "createdAt" : "2026-12-12T06:01:01Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/48939276423"
+    }, {
       "id" : 48449114532,
       "workflowName" : "Deploy Snapshots",
       "status" : "completed",
@@ -39,48 +81,6 @@
       "conclusion" : "success",
       "createdAt" : "2026-12-10T01:31:29Z",
       "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/48449103601"
-    }, {
-      "id" : 48449103599,
-      "workflowName" : "Redteam Doctrine Gate",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-10T01:31:29Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/48449103599"
-    }, {
-      "id" : 48326044394,
-      "workflowName" : "Deploy Snapshots",
-      "status" : "completed",
-      "conclusion" : "skipped",
-      "createdAt" : "2026-12-09T14:37:09Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/48326044394"
-    }, {
-      "id" : 48325997678,
-      "workflowName" : "Build",
-      "status" : "completed",
-      "conclusion" : "skipped",
-      "createdAt" : "2026-12-09T14:36:56Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/48325997678"
-    }, {
-      "id" : 48325995457,
-      "workflowName" : "Publish Docs",
-      "status" : "completed",
-      "conclusion" : "skipped",
-      "createdAt" : "2026-12-09T14:36:55Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/48325995457"
-    }, {
-      "id" : 48325995303,
-      "workflowName" : "Redteam Doctrine Gate",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-09T14:36:55Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/48325995303"
-    }, {
-      "id" : 48325995268,
-      "workflowName" : "Arcade Architecture Analysis",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-09T14:36:55Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/48325995268"
     } ],
     "pullRequests" : [ {
       "number" : 10,
@@ -638,17 +638,6 @@
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Design question about API configuration defaults and feature behavior.)", "updated 2 day(s) ago" ]
   }, {
     "rank" : 30,
-    "number" : 2334,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2334",
-    "kind" : "OTHER",
-    "score" : 0.34181818181818185,
-    "commentCount" : 0,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Sending periodic status messages to the calling LLM while an @Agent or multi-@Agent process runs",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: The issue discusses a new feature request for sending periodic status messages to ", "updated 3 day(s) ago" ]
-  }, {
-    "rank" : 31,
     "number" : 1033,
     "url" : "https://github.com/embabel/embabel-agent/issues/1033",
     "kind" : "OTHER",
@@ -659,7 +648,7 @@
     "titleExcerpt" : "Create GitHub Action to automate Maven Central deployment",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Automating deployment via a new GitHub Action is an infrastructure and tooling tas", "updated 4 day(s) ago" ]
   }, {
-    "rank" : 32,
+    "rank" : 31,
     "number" : 1822,
     "url" : "https://github.com/embabel/embabel-agent/issues/1822",
     "kind" : "OTHER",
@@ -670,7 +659,7 @@
     "titleExcerpt" : "ScriptTool cannot execute model-authored source",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This is an architectural proposal for a new feature to support model-authored code", "updated 4 day(s) ago" ]
   }, {
-    "rank" : 33,
+    "rank" : 32,
     "number" : 2029,
     "url" : "https://github.com/embabel/embabel-agent/issues/2029",
     "kind" : "OTHER",
@@ -680,6 +669,17 @@
     "coveredByForkPr" : null,
     "titleExcerpt" : "OpenAiCompatibleModelFactory dependencies review and refactoring",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is an architectural refactoring proposal for vendor-neutrality.)", "updated 4 day(s) ago" ]
+  }, {
+    "rank" : 33,
+    "number" : 2334,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2334",
+    "kind" : "OTHER",
+    "score" : 0.3364705882352942,
+    "commentCount" : 0,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "Sending periodic status messages to the calling LLM while an @Agent or multi-@Agent process runs",
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: The issue discusses a new feature request for sending periodic status messages to ", "updated 4 day(s) ago" ]
   }, {
     "rank" : 34,
     "number" : 47,
@@ -828,23 +828,23 @@
     "number" : 2292,
     "url" : "https://github.com/embabel/embabel-agent/issues/2292",
     "kind" : "OTHER",
-    "score" : 0.29333333333333333,
+    "score" : 0.2904347826086957,
     "commentCount" : 2,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Interactive Embabel agents for 2.0 with AG-UI, A2UI, and MCP Apps",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This issue proposes a large feature architecture for interactive Embabel agents in", "updated 15 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This issue proposes a large feature architecture for interactive Embabel agents in", "updated 16 day(s) ago" ]
   }, {
     "rank" : 48,
     "number" : 2271,
     "url" : "https://github.com/embabel/embabel-agent/issues/2271",
     "kind" : "OTHER",
-    "score" : 0.27764705882352947,
+    "score" : 0.2753846153846154,
     "commentCount" : 0,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Make thinking() and streaming() on PromptRunner say what they do, before 2.0.0",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes API improvements and design changes for PromptRunner before version 2.0.0", "updated 21 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes API improvements and design changes for PromptRunner before version 2.0.0", "updated 22 day(s) ago" ]
   }, {
     "rank" : 49,
     "number" : 2211,
@@ -1013,8 +1013,8 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-12T02:41:42.833340101Z",
-    "durationMs" : 7981,
+    "completedAt" : "2026-12-12T06:01:28.651000494Z",
+    "durationMs" : 9450,
     "cacheHits" : 53,
     "cacheMisses" : 0,
     "cacheHitRate" : 1.0,
@@ -1028,17 +1028,17 @@
     "runtimeEmbabelVersion" : "embabel-agent-api 1.5.6-SNAPSHOT (fork AIKitLLC/embabel-agent@93e5393b5)",
     "rolling30d" : {
       "windowDays" : 30,
-      "runCount" : 309,
-      "p50DurationMs" : 7945,
+      "runCount" : 319,
+      "p50DurationMs" : 7918,
       "p95DurationMs" : 15434,
-      "avgCacheHitRate" : 0.9947550211078419,
+      "avgCacheHitRate" : 0.9949269982677555,
       "totalLlmCallsUsed" : 99,
-      "totalLlmCallsSaved" : 15847,
+      "totalLlmCallsSaved" : 16387,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 36601.2,
-      "projectedMonthlyGibSeconds" : 18300.6,
-      "freeTierVcpuPercent" : 20.334,
-      "freeTierGibPercent" : 5.0835,
+      "projectedMonthlyVcpuSeconds" : 36542.88,
+      "projectedMonthlyGibSeconds" : 18271.44,
+      "freeTierVcpuPercent" : 20.301599999999997,
+      "freeTierGibPercent" : 5.075399999999999,
       "budgetWarning" : false
     }
   },
@@ -1091,7 +1091,7 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-12T02:41:42.106317293Z",
+    "checkedAt" : "2026-12-12T06:01:27.554945061Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-",
     "scannedOpenPrs" : 1,
