@@ -130,5 +130,17 @@
     "testFirstSteps" : [ "Add UnfoldedFacadeRecallTest reproducing the duplicate facade invocation failure.", "Modify tool resolution or error feedback strategy when a recalled facade is already unfolded.", "Verify test passes and check architecture score for zero cyclic dependencies." ],
     "riskNotes" : [ "Ensure feedback clearly informs the model that the facade has already been unfolded.", "Avoid breaking existing tool-loop retry behaviors for genuinely unknown tools." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2290@2026-12-12T01:06:48Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2290,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2290",
+    "issueTitleExcerpt" : "Re-calling an UnfoldingTool facade after it unfolds is 'not found' and can exhaust retries",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2290-re-calling-an-unfoldingtool-facade-a",
+    "summary" : "Handle re-calls to an already unfolded UnfoldingTool facade by returning a helpful message instead of throwing ToolNotFoundException or exhausting retries.",
+    "suspectedScope" : "embabel-agent-spi / UnfoldingToolInjectionStrategy / DefaultToolLoop",
+    "testFirstSteps" : [ "Write reproducing test UnfoldedFacadeRecallTest checking that re-calling an unfolded facade returns an informative message instead of ToolNotFoundException.", "Modify tool resolution / injection strategy to recognize already unfolded facade names and yield an explicit guidance result.", "Verify test passes and check architecture score for zero cycles." ],
+    "riskNotes" : [ "Ensure backward compatibility for standard tool not found errors.", "Preserve ARCADE FQN one-way dependency rules from api/spi to support." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
