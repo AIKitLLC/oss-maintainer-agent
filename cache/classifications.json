@@ -209,6 +209,27 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#2328@2026-12-10T12:59:28Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Tool calls are incorrectly re-run on retry, causing duplicate side effects.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2337@2026-12-09T12:37:43Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Design question about API configuration defaults and feature behavior.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2328@2026-12-12T19:58:09Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Tool execution retry incorrectly re-runs already executed tool calls causing duplicates.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#1585@2026-12-12T01:13:28Z" : {
     "kind" : "OTHER",
     "confidence" : 1.0,
@@ -234,13 +255,6 @@
     "kind" : "OTHER",
     "confidence" : 0.9,
     "rationale" : "It requests extending APIs and adding support for native thinking-content across multiple providers.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2328@2026-12-10T12:59:28Z" : {
-    "kind" : "BUG",
-    "confidence" : 0.95,
-    "rationale" : "Tool calls are incorrectly re-run on retry, causing duplicate side effects.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
@@ -304,13 +318,6 @@
     "kind" : "OTHER",
     "confidence" : 0.9,
     "rationale" : "Proposes a new agent evaluation framework feature for the architecture.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2337@2026-12-09T12:37:43Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "Design question about API configuration defaults and feature behavior.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
@@ -591,6 +598,27 @@
     "kind" : "OTHER",
     "confidence" : 0.9,
     "rationale" : "Request for a new feature to support dynamic schema types in form binding.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#706@2026-08-13T16:27:46Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.8,
+    "rationale" : "Request for a new feature to support defaults for form binding.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#818@2026-08-13T16:26:26Z" : {
+    "kind" : "DOCS_TEST_GAP",
+    "confidence" : 0.85,
+    "rationale" : "The issue requests documenting Spring Security integration patterns and process identities.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#1868@2026-08-13T15:38:32Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.95,
+    "rationale" : "Issue proposes a new architecture for safety guardrails and provider abstractions.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   }
