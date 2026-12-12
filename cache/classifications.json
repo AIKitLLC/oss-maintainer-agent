@@ -202,6 +202,13 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#2333@2026-12-10T02:29:30Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Inconsistent URL normalization causes 404 errors for model discovery and chat requests.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#1585@2026-12-12T01:13:28Z" : {
     "kind" : "OTHER",
     "confidence" : 1.0,
@@ -234,13 +241,6 @@
     "kind" : "BUG",
     "confidence" : 0.95,
     "rationale" : "Tool calls are incorrectly re-run on retry, causing duplicate side effects.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2333@2026-12-10T02:29:30Z" : {
-    "kind" : "BUG",
-    "confidence" : 0.95,
-    "rationale" : "Inconsistent URL normalization causes 404 errors for model discovery and chat requests.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
@@ -570,6 +570,27 @@
     "kind" : "OTHER",
     "confidence" : 0.8,
     "rationale" : "The issue requests a new feature for web form binding and UI integration.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#309@2026-08-13T16:34:38Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "This is a feature request for adding tool-level metadata and interception capabilities.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#312@2026-08-13T16:34:15Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "This is a feature request to add a new web endpoint for starting an agentic flow.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#660@2026-08-13T16:28:21Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Request for a new feature to support dynamic schema types in form binding.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   }
