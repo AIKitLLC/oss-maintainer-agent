@@ -142,5 +142,17 @@
     "testFirstSteps" : [ "Write reproducing test UnfoldedFacadeRecallTest checking that re-calling an unfolded facade returns an informative message instead of ToolNotFoundException.", "Modify tool resolution / injection strategy to recognize already unfolded facade names and yield an explicit guidance result.", "Verify test passes and check architecture score for zero cycles." ],
     "riskNotes" : [ "Ensure backward compatibility for standard tool not found errors.", "Preserve ARCADE FQN one-way dependency rules from api/spi to support." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2328@2026-12-12T19:58:09Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2328,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2328",
+    "issueTitleExcerpt" : "Retry in `createObject` re-runs tool calls that already ran",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2328-retry-in-createobject-re-runs-tool-c",
+    "summary" : "Fix createObject retry in AbstractLlmOperations by preserving accumulated tool conversation history instead of restarting the entire tool loop on failure.",
+    "suspectedScope" : "locate symbol/module referenced in issue #2328",
+    "testFirstSteps" : [ "Write a failing unit test in TestableToolLoopLlmOperations asserting a tool with side effects only runs once when a subsequent model call throws a TransientAiEx", "Refactor AbstractLlmOperations.kt to retain tool calls and tool results across retry iterations in createObject.", "Run the test suite and verify architectural layer constraints and zero inter-module cycles." ],
+    "riskNotes" : [ "Retaining accumulated tool responses across retries could grow token counts unexpectedly if retried many times.", "Ensure state accumulation correctly handles both transient exception retries and validation retries." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
