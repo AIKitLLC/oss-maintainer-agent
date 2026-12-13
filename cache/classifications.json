@@ -223,6 +223,34 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#2097@2026-12-10T02:28:27Z" : {
+    "kind" : "OTHER",
+    "confidence" : 1.0,
+    "rationale" : "Proposes a new architectural feature and API design for mutating tool calls.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#978@2026-12-02T21:21:16Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Proposes a new programmatic validation mechanism, which is a significant feature request.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#978@2026-12-13T00:26:03Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Proposes a new programmatic validation mechanism for classes without JSR-380 annotations.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2097@2026-12-13T00:21:55Z" : {
+    "kind" : "OTHER",
+    "confidence" : 1.0,
+    "rationale" : "This is a feature proposal for a new mutating tool call hook API.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2328@2026-12-12T19:58:09Z" : {
     "kind" : "BUG",
     "confidence" : 0.95,
@@ -255,13 +283,6 @@
     "kind" : "OTHER",
     "confidence" : 0.9,
     "rationale" : "It requests extending APIs and adding support for native thinking-content across multiple providers.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2097@2026-12-10T02:28:27Z" : {
-    "kind" : "OTHER",
-    "confidence" : 1.0,
-    "rationale" : "Proposes a new architectural feature and API design for mutating tool calls.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
@@ -430,13 +451,6 @@
     "kind" : "OTHER",
     "confidence" : 0.95,
     "rationale" : "This is a library upgrade and feature migration request to adopt a new major version of a dependency.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#978@2026-12-02T21:21:16Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "Proposes a new programmatic validation mechanism, which is a significant feature request.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
