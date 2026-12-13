@@ -407,4 +407,55 @@ class ForkPrReviewMergeAgentTest {
             java.nio.file.Files.deleteIfExists(tmp)
         }
     }
+
+    @Test
+    fun `relocating a pre-existing TODO comment across files is allowed while net-new TODO is blocked`() {
+        val pr = samplePr(number = 29, draft = true)
+        val relocatedFiles = listOf(
+            ForkPrFile(
+                filename = "embabel-agent-code/src/main/kotlin/com/embabel/coding/tools/ci/MavenBuildSystemIntegration.kt",
+                status = "added",
+                additions = 4,
+                deletions = 0,
+                changes = 4,
+                patch = "@@ -0,0 +1,4 @@\n+/* Apache License, Version 2.0 */\n+package com.embabel.coding.tools.ci\n+        // TODO messy test\n+class MavenBuildSystemIntegration",
+            ),
+            ForkPrFile(
+                filename = "embabel-agent-code/src/main/kotlin/com/embabel/coding/tools/jvm/MavenBuildSystemIntegration.kt",
+                status = "modified",
+                additions = 1,
+                deletions = 3,
+                changes = 4,
+                patch = "@@ -1,3 +1,1 @@\n-        // TODO messy test\n-class MavenBuildSystemIntegration\n+typealias MavenBuildSystemIntegration = com.embabel.coding.tools.ci.MavenBuildSystemIntegration",
+            ),
+        )
+        val port = FakeForkPrPort(
+            prs = mutableListOf(pr),
+            filesByPr = mutableMapOf(29 to relocatedFiles),
+            jobsBySha = mutableMapOf(pr.headSha to allGreenJobs()),
+        )
+        val agent = ForkPrReviewMergeAgent(port, killOff, clock = fixedClock)
+        val report = agent.reviewAll(ForkPrReviewRequest(autoMerge = true))
+        assertEquals(ForkPrAuditStatus.APPROVED, report.outcomes.first().auditStatus)
+        assertEquals(ForkPrExecutionAction.MERGED, report.outcomes.first().actionTaken)
+
+        val netNewPr = samplePr(number = 30, draft = true)
+        val netNewFiles = listOf(
+            ForkPrFile(
+                filename = "embabel-agent-code/src/main/kotlin/com/embabel/coding/tools/ci/NewFile.kt",
+                status = "added",
+                additions = 3,
+                deletions = 0,
+                changes = 3,
+                patch = "@@ -0,0 +1,3 @@\n+/* Apache License, Version 2.0 */\n+// TODO newly introduced\n+class NewFile",
+            ),
+        )
+        val port2 = FakeForkPrPort(
+            prs = mutableListOf(netNewPr),
+            filesByPr = mutableMapOf(30 to netNewFiles),
+            jobsBySha = mutableMapOf(netNewPr.headSha to allGreenJobs()),
+        )
+        val report2 = ForkPrReviewMergeAgent(port2, killOff, clock = fixedClock).reviewAll(ForkPrReviewRequest(autoMerge = true))
+        assertEquals(ForkPrAuditStatus.BLOCKED_DIFF_POLICY, report2.outcomes.first().auditStatus)
+    }
 }

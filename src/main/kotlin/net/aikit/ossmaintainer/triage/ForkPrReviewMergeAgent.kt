@@ -525,6 +525,17 @@ class ForkPrReviewMergeAgent(
         if (totalChanges > request.maxChangedLines) {
             blockers += "Total changed lines $totalChanges exceeds maxChangedLines=${request.maxChangedLines}"
         }
+        val removedLineCounts = mutableMapOf<String, Int>()
+        for (file in files) {
+            file.patch
+                ?.lineSequence()
+                ?.filter { it.startsWith("-") && !it.startsWith("---") }
+                ?.map { it.removePrefix("-").trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.forEach { removed ->
+                    removedLineCounts[removed] = (removedLineCounts[removed] ?: 0) + 1
+                }
+        }
         for (file in files) {
             if (request.allowedPathPatterns.none { it.matches(file.filename) }) {
                 blockers += "Disallowed path '${file.filename}' (outside allowed source/test paths)"
@@ -548,14 +559,20 @@ class ForkPrReviewMergeAgent(
                 }
             }
             for (line in addedLines) {
+                if (Redactor.redact(line) != line) {
+                    blockers += "Potential secret/token pattern detected in '${file.filename}'"
+                }
+                val trimmed = line.trim()
+                val relocatedCount = removedLineCounts[trimmed] ?: 0
+                if (relocatedCount > 0) {
+                    removedLineCounts[trimmed] = relocatedCount - 1
+                    continue
+                }
                 for ((label, pattern) in FORBIDDEN_ADDED_PATTERNS) {
                     if (pattern.containsMatchIn(line)) {
                         blockers += "Forbidden pattern ($label) added in '${file.filename}'"
                         break
                     }
-                }
-                if (Redactor.redact(line) != line) {
-                    blockers += "Potential secret/token pattern detected in '${file.filename}'"
                 }
             }
         }
