@@ -1,0 +1,31 @@
+# NInfer 3.1 serving configuration for Qwen4-35B-A3B + DFlash2 on Google Colab G4 (RTX PRO 6000 96GB)
+# Source engine: https://github.com/Neroued/ninfer
+# Base model:    https://huggingface.co/neroued/Qwen4-35B-A3B-NInfer
+# Draft model:   https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2
+
+[server]
+host = "127.0.0.1"
+port = 18080
+
+[model]
+repo = "neroued/Qwen4-35B-A3B-NInfer"
+path = "models/qwen4_35b_a3b.ninfer"
+served_model_name = "Qwen4-35B-A3B"
+vision = true
+
+[runtime]
+max_context = 524288
+max_concurrency = 12
+prefix_reuse = true
+
+[kv_cache]
+kv_quant_bits = "tq2_4"
+kv_dtype = "bf16"
+kv_k_bits = "tq4_0"
+linear_state_dtype = "fp32"
+mamba_s_dtype = "bf16"
+
+[speculative_decoding]
+draft_repo = "RadixArk/Qwen4-35B-A3B-Dflash2"
+draft_tokens = 7
+proposal_head = "optimized"
