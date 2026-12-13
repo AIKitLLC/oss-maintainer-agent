@@ -368,4 +368,43 @@ class ForkPrReviewMergeAgentTest {
         assertEquals(ForkPrAuditStatus.APPROVED, report.outcomes.first().auditStatus)
         assertEquals(ForkPrExecutionAction.MERGED, report.outcomes.first().actionTaken)
     }
+
+    @Test
+    fun `consumes exact head_sha precomputed model review verdict and merges cleanly`() {
+        val pr = samplePr(number = 29, headSha = "b7800f4df11b4c0072c63f683d09e9fcbeaa1008")
+        val tmp = java.nio.file.Files.createTempFile("verdicts-", ".json")
+        try {
+            java.nio.file.Files.writeString(
+                tmp,
+                """
+                [
+                  {
+                    "repo": "AIKitLLC/embabel-agent",
+                    "pr_number": 29,
+                    "head_sha": "b7800f4df11b4c0072c63f683d09e9fcbeaa1008",
+                    "approve": true,
+                    "risk": "LOW",
+                    "summary": "Cleanly eliminates 3-package cycle with backward-compatible typealiases.",
+                    "blockingIssues": [],
+                    "provider": "custom-qwen4",
+                    "model": "aikit-qwen4-35b-a3b-lora-20261211-2022"
+                  }
+                ]
+                """.trimIndent(),
+            )
+            val verdicts = ForkPrReviewMergeAgent.loadPrecomputedReviews(tmp)
+            assertEquals(1, verdicts.size)
+            val port = FakeForkPrPort(
+                prs = mutableListOf(pr),
+                filesByPr = mutableMapOf(pr.number to cleanKotlinFiles()),
+                jobsBySha = mutableMapOf(pr.headSha to allGreenJobs()),
+            )
+            val agent = ForkPrReviewMergeAgent(port, killOff, clock = fixedClock, precomputedReviews = verdicts)
+            val report = agent.reviewAll(ForkPrReviewRequest(autoMerge = true))
+            assertEquals(ForkPrExecutionAction.MERGED, report.outcomes.first().actionTaken)
+            assertTrue(port.postedReviews.first().third.contains("custom-qwen4/aikit-qwen4-35b-a3b-lora-20261211-2022"))
+        } finally {
+            java.nio.file.Files.deleteIfExists(tmp)
+        }
+    }
 }

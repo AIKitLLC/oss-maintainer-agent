@@ -84,6 +84,8 @@ data class CliOptions(
     val autoMergeBranchPrefix: String = ForkPrReviewRequest.DEFAULT_BRANCH_PREFIX,
     val autoMergeBranchPrefixes: Set<String> = setOf(autoMergeBranchPrefix),
     val prReviewRepos: List<RepoRef> = listOf(fork),
+    val prReviewOnly: Boolean = false,
+    val precomputedPrReviewsPath: Path? = null,
 ) {
     val effectiveStateBranch: String?
         get() = if (persistState) (stateBranch ?: GitHubStateBranchStore.DEFAULT_STATE_BRANCH) else stateBranch
@@ -180,6 +182,8 @@ data class CliOptions(
                 ?.filter { it.isNotEmpty() }
                 ?.map { RepoRef.parse(it) }
                 ?.takeIf { it.isNotEmpty() }
+            var prReviewOnly = isTruthy(nonBlank(env, "OSM_PR_REVIEW_ONLY"))
+            var precomputedPrReviewsPath = nonBlank(env, "OSM_PRECOMPUTED_PR_REVIEWS")?.let { Path.of(it) }
 
             for (arg in args) {
                 when {
@@ -216,6 +220,12 @@ data class CliOptions(
                     arg.startsWith("--pr-review-repos=") ->
                         prReviewRepos = arg.removePrefix("--pr-review-repos=")
                             .split(',').map { it.trim() }.filter { it.isNotEmpty() }.map { RepoRef.parse(it) }
+                    arg == "--pr-review-only" -> {
+                        prReviewOnly = true
+                        autoReviewForkPrs = true
+                    }
+                    arg.startsWith("--precomputed-pr-reviews=") ->
+                        precomputedPrReviewsPath = Path.of(arg.removePrefix("--precomputed-pr-reviews="))
                     else -> throw IllegalArgumentException("Unknown argument: $arg")
                 }
             }
@@ -244,6 +254,8 @@ data class CliOptions(
                 autoMergeBranchPrefix = autoMergeBranchPrefix,
                 autoMergeBranchPrefixes = autoMergeBranchPrefixes ?: setOf(autoMergeBranchPrefix),
                 prReviewRepos = prReviewRepos ?: listOf(fork),
+                prReviewOnly = prReviewOnly,
+                precomputedPrReviewsPath = precomputedPrReviewsPath,
             )
         }
 
@@ -416,7 +428,12 @@ object OssMaintainerCli {
         )
 
         // Launch independent Embabel ForkPrReviewMergeAgent in parallel with UpstreamTriageAgent across all configured repos
-        val parallelPrReviewFuture: CompletableFuture<ForkPrReviewBatchReport?>? = if (options.autoReviewForkPrs) {
+        val precomputedReviews = options.precomputedPrReviewsPath?.let { path ->
+            runCatching { ForkPrReviewMergeAgent.loadPrecomputedReviews(path) }
+                .onSuccess { if (it.isNotEmpty()) println("Loaded ${it.size} precomputed PR review verdict(s) from $path") }
+                .getOrDefault(emptyMap())
+        }.orEmpty()
+        val runPrReviewer: () -> ForkPrReviewBatchReport = {
             val forkPrPort = GitHubRestForkPrPort(
                 writeGuard = writeGuard,
                 gate = gate,
@@ -428,35 +445,48 @@ object OssMaintainerCli {
                 killSwitch = killSwitch,
                 freeLlm = freeLlm,
                 clock = clock,
+                precomputedReviews = precomputedReviews,
             )
-            CompletableFuture.supplyAsync {
-                val reports = options.prReviewRepos.map { targetRepo ->
-                    val requiredJobs = if (targetRepo == RepoRef.FORK) {
-                        ForkPrReviewRequest.DEFAULT_REQUIRED_CI_JOBS
-                    } else {
-                        emptyList() // Generic ALL_REPORTED_CI_GREEN mode for other org repos
-                    }
-                    prReviewerAgent.reviewAll(
-                        ForkPrReviewRequest(
-                            fork = targetRepo,
-                            allowedRepos = allowedPrRepos,
-                            branchPrefix = options.autoMergeBranchPrefix,
-                            branchPrefixes = options.autoMergeBranchPrefixes,
-                            requiredCiJobs = requiredJobs,
-                            markReady = true,
-                            autoMerge = options.autoMergeForkPrs,
-                        ),
-                    )
+            val reports = options.prReviewRepos.map { targetRepo ->
+                val requiredJobs = if (targetRepo == RepoRef.FORK) {
+                    ForkPrReviewRequest.DEFAULT_REQUIRED_CI_JOBS
+                } else {
+                    emptyList() // Generic ALL_REPORTED_CI_GREEN mode for other org repos
                 }
-                ForkPrReviewBatchReport(
-                    fork = options.fork,
-                    checkedAt = clock.instant(),
-                    autoMergeEnabled = options.autoMergeForkPrs,
-                    branchPrefix = options.autoMergeBranchPrefixes.joinToString(","),
-                    scannedOpenPrs = reports.sumOf { it.scannedOpenPrs },
-                    outcomes = reports.flatMap { it.outcomes },
+                prReviewerAgent.reviewAll(
+                    ForkPrReviewRequest(
+                        fork = targetRepo,
+                        allowedRepos = allowedPrRepos,
+                        branchPrefix = options.autoMergeBranchPrefix,
+                        branchPrefixes = options.autoMergeBranchPrefixes,
+                        requiredCiJobs = requiredJobs,
+                        markReady = true,
+                        autoMerge = options.autoMergeForkPrs,
+                    ),
                 )
             }
+            ForkPrReviewBatchReport(
+                fork = options.fork,
+                checkedAt = clock.instant(),
+                autoMergeEnabled = options.autoMergeForkPrs,
+                branchPrefix = options.autoMergeBranchPrefixes.joinToString(","),
+                scannedOpenPrs = reports.sumOf { it.scannedOpenPrs },
+                outcomes = reports.flatMap { it.outcomes },
+            )
+        }
+        if (options.prReviewOnly) {
+            val rep = runPrReviewer()
+            for (outcome in rep.outcomes) {
+                println(
+                    "ForkPrReviewMergeAgent PR #${outcome.prNumber} (${outcome.headBranch}): " +
+                        "${outcome.auditStatus} -> ${outcome.actionTaken} (${Redactor.excerpt(outcome.summary, 140)})",
+                )
+            }
+            println("PR review-only pass complete: scanned=${rep.scannedOpenPrs}, processed=${rep.outcomes.size}")
+            return
+        }
+        val parallelPrReviewFuture: CompletableFuture<ForkPrReviewBatchReport?>? = if (options.autoReviewForkPrs) {
+            CompletableFuture.supplyAsync { runPrReviewer() }
         } else {
             null
         }

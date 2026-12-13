@@ -29,8 +29,16 @@ import net.aikit.ossmaintainer.guard.Redactor
 import net.aikit.ossmaintainer.llm.FreeLlmPort
 import net.aikit.ossmaintainer.llm.LlmCompletionRequest
 import tools.jackson.databind.json.JsonMapper
+import java.nio.file.Files
+import java.nio.file.Path
 import java.time.Clock
 import java.time.Instant
+
+data class PrecomputedPrReviewKey(
+    val repoFullName: String,
+    val prNumber: Int,
+    val headSha: String,
+)
 
 data class ForkPrReviewRequest(
     val fork: RepoRef = RepoRef.FORK,
@@ -175,6 +183,7 @@ class ForkPrReviewMergeAgent(
     private val killSwitch: KillSwitch,
     private val freeLlm: FreeLlmPort? = null,
     private val clock: Clock = Clock.systemUTC(),
+    private val precomputedReviews: Map<PrecomputedPrReviewKey, LlmPrReviewVerdict> = emptyMap(),
 ) {
     private val mapper: JsonMapper = JsonMapper.builder().build()
 
@@ -298,8 +307,9 @@ class ForkPrReviewMergeAgent(
         val totalChanges = candidate.files.sumOf { it.additions + it.deletions }
         passed += "Diff & safety policy clean (${candidate.files.size} Kotlin files, $totalChanges lines changed, Apache-2.0 & zero forbidden patterns)"
 
-        // Gate 6: Optional LLM semantic second-opinion (only runs after 4/4 CI + diff gates pass)
-        val llmVerdict = runLlmSecondOpinion(pr, candidate.files)
+        // Gate 6: Semantic second-opinion (prefers exact head_sha precomputed Colab/custom model verdict; falls back to FreeLlmPort)
+        val precomputedKey = PrecomputedPrReviewKey(candidate.repo.fullName.lowercase(), pr.number, pr.headSha)
+        val llmVerdict = precomputedReviews[precomputedKey] ?: runLlmSecondOpinion(pr, candidate.files)
         if (llmVerdict != null) {
             if (!llmVerdict.approve || llmVerdict.risk.equals("HIGH", ignoreCase = true) || llmVerdict.blockingIssues.isNotEmpty()) {
                 val llmReasons = buildList {
@@ -680,5 +690,39 @@ class ForkPrReviewMergeAgent(
 
         fun auditMarker(headSha: String, verdictTag: String = "APPROVED"): String =
             "<!-- osm-pr-audit:${headSha.take(12)}:$verdictTag -->"
+
+        /**
+         * Loads precomputed PR semantic review verdicts (e.g. from a fine-tuned model session),
+         * strictly keyed by `(repo.lowercase(), prNumber, headSha)` so stale commits can never match.
+         */
+        fun loadPrecomputedReviews(path: Path): Map<PrecomputedPrReviewKey, LlmPrReviewVerdict> {
+            if (!Files.exists(path)) return emptyMap()
+            val mapper = JsonMapper.builder().build()
+            val root = mapper.readTree(Files.readString(path))
+            if (!root.isArray) return emptyMap()
+            val out = linkedMapOf<PrecomputedPrReviewKey, LlmPrReviewVerdict>()
+            for (node in root) {
+                val repo = node.path("repo").asString("").trim().lowercase()
+                val prNum = node.path("pr_number").asInt(0)
+                val sha = node.path("head_sha").asString("").trim()
+                if (repo.isEmpty() || prNum <= 0 || sha.isEmpty()) continue
+                val blocking = mutableListOf<String>()
+                val issuesNode = node.path("blockingIssues")
+                if (issuesNode.isArray) {
+                    for (it in issuesNode) {
+                        it.asString("").trim().takeIf { s -> s.isNotEmpty() }?.let { blocking += Redactor.excerpt(it, 140) }
+                    }
+                }
+                out[PrecomputedPrReviewKey(repo, prNum, sha)] = LlmPrReviewVerdict(
+                    approve = node.path("approve").asBoolean(false),
+                    risk = node.path("risk").asString("HIGH").trim().uppercase(),
+                    summary = Redactor.excerpt(node.path("summary").asString("No summary provided"), 180),
+                    blockingIssues = blocking,
+                    provider = Redactor.excerpt(node.path("provider").asString("custom-llm"), 40),
+                    model = Redactor.excerpt(node.path("model").asString("fine-tuned"), 80),
+                )
+            }
+            return out
+        }
     }
 }
