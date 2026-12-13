@@ -154,5 +154,17 @@
     "testFirstSteps" : [ "Write a failing unit test in TestableToolLoopLlmOperations asserting a tool with side effects only runs once when a subsequent model call throws a TransientAiEx", "Refactor AbstractLlmOperations.kt to retain tool calls and tool results across retry iterations in createObject.", "Run the test suite and verify architectural layer constraints and zero inter-module cycles." ],
     "riskNotes" : [ "Retaining accumulated tool responses across retries could grow token counts unexpectedly if retried many times.", "Ensure state accumulation correctly handles both transient exception retries and validation retries." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#617@2026-12-13T06:45:36Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 617,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/617",
+    "issueTitleExcerpt" : "Action pruning fails to consider alternative paths",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-617-action-pruning-fails-to-consider-alt",
+    "summary" : "Fix action pruning in OptimizingGoalPlanner to account for alternative paths, preventing premature dropping of actions needed for rerouting.",
+    "suspectedScope" : "embabel-agent-core/OptimizingGoalPlanner, embabel-agent-support/PerGoalToolCallbackProvider",
+    "testFirstSteps" : [ "Write a failing test case in goal planner tests where alternative paths/rerouting actions are incorrectly pruned under open mode.", "Modify OptimizingGoalPlanner.prune to retain alternative valid paths instead of keeping only the single cheapest path.", "Verify the new test passes and check that ARCADE FQN architecture scores remain pristine with no new cyclic dependencies." ],
+    "riskNotes" : [ "May increase search space size during planning if too many alternative paths are retained.", "Ensure backward compatibility for existing goal states and tool callback providers." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
