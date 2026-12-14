@@ -190,5 +190,17 @@
     "testFirstSteps" : [ "Write a failing test in ToolLoopLlmOperationsTest simulating a slow tool execution that exceeds the timeout when wrapped around the whole loop, verifying succes", "Adjust AbstractLlmOperations and ToolLoopLlmOperations so that executeWithTimeout wraps model calls instead of the entire tool execution loop.", "Verify regression tests pass and check that ARCADE FQN architecture score and multi-pass N+1 query guard invariants remain intact." ],
     "riskNotes" : [ "Ensure total execution timeout for entire agent step is appropriately bounded if tools take indefinitely long.", "Check Observability & Trajectory Capture: ensure timeout exceptions and retry attempts correctly log turn index and process IDs." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2346@2026-12-14T13:19:11Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2346,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2346",
+    "issueTitleExcerpt" : "LLM call timeout covers the whole tool loop, so slow tools trigger retries that repeat them",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2346-llm-call-timeout-covers-the-whole-to",
+    "summary" : "Move the timeout boundary from the outer attempt loop to individual LLM model requests within ToolLoopLlmOperations, preventing slow tool executions from triggering false retries and repeating tool work.",
+    "suspectedScope" : "embabel-core/AbstractLlmOperations.kt, embabel-core/ToolLoopLlmOperations.kt",
+    "testFirstSteps" : [ "Write a failing unit test in ToolLoopLlmOperationsTest simulating a slow tool execution inside the tool loop where timeout applies to model requests rather than", "Refactor executeWithTimeout wrapping to apply per-model-request inside ToolLoopLlmOperations.doTransform rather than wrapping the entire attempt in AbstractLlmO", "Verify test passes and check architecture score / persistence symmetry invariants." ],
+    "riskNotes" : [ "Ensure timeout semantics on regular (non-tool) LLM operations remain completely unchanged.", "Preserve observability & trajectory capture invariants across individual model request retries and timeouts." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
