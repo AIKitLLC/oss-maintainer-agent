@@ -32,6 +32,7 @@ import net.aikit.ossmaintainer.llm.FreeLlmPort
 import net.aikit.ossmaintainer.llm.GoogleGenAiRestLlmPort
 import net.aikit.ossmaintainer.llm.GuardedLlmPort
 import net.aikit.ossmaintainer.llm.LlmProviderEndpoint
+import net.aikit.ossmaintainer.llm.OpenAiCompatibleFreeLlmPort
 import net.aikit.ossmaintainer.rulite.RuliteKnowledgeEngine
 import tools.jackson.databind.json.JsonMapper
 import java.net.URI
@@ -127,6 +128,41 @@ data class OptimizerCliOptions(
 }
 
 /**
+ * Resolves the LLM endpoint chain for the ARCADE optimizer: the optional Colab/NInfer
+ * endpoint (Qwen4-35B-A3B) comes first, then the Google Free Gemini chain.
+ *
+ * Colab/NInfer is enabled only when both OSM_COLAB_LLM_URL and OSM_COLAB_LLM_API_KEY
+ * are set. It can therefore run alone (no GEMINI_API_KEY needed); when both are
+ * configured, FallbackFreeLlmPort degrades to Gemini if the Colab endpoint is down.
+ */
+internal fun resolveArcadeOptimizerEndpoints(
+    options: OptimizerCliOptions,
+    env: (String) -> String? = System::getenv,
+): List<LlmProviderEndpoint> {
+    val endpoints = mutableListOf<LlmProviderEndpoint>()
+    val colabUrl = env("OSM_COLAB_LLM_URL")?.trim().orEmpty()
+    val colabApiKey = env("OSM_COLAB_LLM_API_KEY")?.trim().orEmpty()
+    if (colabUrl.isNotEmpty() && colabApiKey.isNotEmpty()) {
+        val colabModel = env("OSM_COLAB_LLM_MODEL")?.trim().orEmpty()
+            .ifEmpty { LlmProviderEndpoint.ColabNinfer.DEFAULT_MODEL }
+        endpoints += LlmProviderEndpoint.ColabNinfer(baseUrl = colabUrl, model = colabModel)
+    }
+    val geminiApiKey = env("GEMINI_API_KEY")?.trim().orEmpty()
+    if (geminiApiKey.isNotEmpty()) {
+        endpoints += options.models.map { LlmProviderEndpoint.GeminiApiFree(model = it) }
+    }
+    require(endpoints.isNotEmpty()) {
+        "Set GEMINI_API_KEY, or both OSM_COLAB_LLM_URL and OSM_COLAB_LLM_API_KEY, to run the ARCADE optimizer"
+    }
+    return endpoints
+}
+
+private const val DEFAULT_COLAB_TIMEOUT_SEC = 120L
+private const val MIN_COLAB_TIMEOUT_SEC = 30L
+private const val MAX_COLAB_TIMEOUT_SEC = 300L
+private const val COLAB_CONNECT_TIMEOUT_SEC = 3L
+
+/**
  * CLI entrypoint for the autonomous Google Free Gemini + Embabel tool-using ARCADE optimizer.
  * Dry-run by default; pass `--open-pr` to push verified branches and open PRs on the target fork,
  * and `--persist-state` to persist `harness/metrics.jsonl` and `harness/lessons.json` on `triage-state`.
@@ -210,19 +246,43 @@ object ArcadeOptimizerMain {
             null
         }
 
-        val apiKey = System.getenv("GEMINI_API_KEY")?.trim().orEmpty()
-        require(apiKey.isNotBlank()) { "GEMINI_API_KEY must be set to run Google Free Gemini optimizer" }
+        val endpoints = resolveArcadeOptimizerEndpoints(options)
+        val geminiApiKey = System.getenv("GEMINI_API_KEY")?.trim().orEmpty()
+        val colabApiKey = System.getenv("OSM_COLAB_LLM_API_KEY")?.trim().orEmpty()
+        val colabTimeoutSec = System.getenv("OSM_COLAB_LLM_TIMEOUT_SEC")
+            ?.toLongOrNull()
+            ?.coerceIn(MIN_COLAB_TIMEOUT_SEC, MAX_COLAB_TIMEOUT_SEC)
+            ?: DEFAULT_COLAB_TIMEOUT_SEC
+        val colabHttpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(COLAB_CONNECT_TIMEOUT_SEC))
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .build()
 
-        val providerList: List<FreeLlmPort> = options.models.map { modelName ->
-            GuardedLlmPort(
-                delegate = GoogleGenAiRestLlmPort(
-                    endpoint = LlmProviderEndpoint.GeminiApiFree(model = modelName),
-                    credentialSupplier = { apiKey },
-                    requestTimeout = Duration.ofSeconds(60),
-                ),
-                gate = gate,
-                dailyBudget = dailyBudget,
-            )
+        val providerList: List<FreeLlmPort> = endpoints.map { endpoint ->
+            when (endpoint) {
+                is LlmProviderEndpoint.ColabNinfer -> GuardedLlmPort(
+                    delegate = OpenAiCompatibleFreeLlmPort(
+                        endpoint = endpoint,
+                        apiKeySupplier = { colabApiKey },
+                        httpClient = colabHttpClient,
+                        requestTimeout = Duration.ofSeconds(colabTimeoutSec),
+                    ),
+                    gate = gate,
+                    dailyBudget = dailyBudget,
+                )
+
+                is LlmProviderEndpoint.GeminiApiFree -> GuardedLlmPort(
+                    delegate = GoogleGenAiRestLlmPort(
+                        endpoint = endpoint,
+                        credentialSupplier = { geminiApiKey },
+                        requestTimeout = Duration.ofSeconds(60),
+                    ),
+                    gate = gate,
+                    dailyBudget = dailyBudget,
+                )
+
+                else -> error("Unsupported ARCADE optimizer endpoint: ${endpoint.providerName}")
+            }
         }
         val primaryLlm: FreeLlmPort = FallbackFreeLlmPort(providerList)
         val reflectorLlm: FreeLlmPort = providerList.last()
