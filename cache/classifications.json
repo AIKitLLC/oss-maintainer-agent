@@ -251,17 +251,24 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
-  "embabel/embabel-agent#2347@2026-12-14T12:38:49Z" : {
-    "kind" : "BUG",
-    "confidence" : 0.9,
-    "rationale" : "Issue describes incorrect behavior where killing an agent process fails to stop in-progress work.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
   "embabel/embabel-agent#2346@2026-12-14T07:46:27Z" : {
     "kind" : "BUG",
     "confidence" : 0.9,
     "rationale" : "Timeout covers the whole tool loop causing unintended retries and repeating tool executions.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2346@2026-12-14T12:50:03Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.9,
+    "rationale" : "Timeout covers the entire tool loop instead of individual requests, causing incorrect retries.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2347@2026-12-14T12:38:49Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.9,
+    "rationale" : "Issue describes incorrect behavior where killing an agent process fails to stop in-progress work.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
