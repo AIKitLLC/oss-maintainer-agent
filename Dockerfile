@@ -3,6 +3,16 @@
 # dogfooding the pinned AIKitLLC/embabel-agent fork build directly.
 
 ARG EMBABEL_FORK_SHA=d0c5cbc5e628145374133a29b5665eed4b3a04b9
+ARG RULITE_SHA=f99bb43e5c1a41716bb2fae0b489b42e8e3fdf04
+
+FROM rust:1-alpine AS rulite-build
+ARG RULITE_SHA
+RUN apk add --no-cache git musl-dev
+WORKDIR /rulite
+RUN git init -q \
+    && git fetch --depth 1 https://github.com/AIKitLLC/rul-sqlite.git "${RULITE_SHA}" \
+    && git checkout -q FETCH_HEAD \
+    && cargo build --locked --release -p rulite-mcp --bin rulite-mcp
 
 FROM maven:3.9.9-eclipse-temurin-21 AS fork-embabel
 ARG EMBABEL_FORK_SHA
@@ -28,6 +38,7 @@ RUN addgroup -g 10001 -S osm && adduser -u 10001 -S osm -G osm
 WORKDIR /app
 COPY --from=build --chown=10001:10001 /src/target/oss-maintainer-agent-*.jar /app/app.jar
 COPY --from=build --chown=10001:10001 /src/target/libs /app/libs
+COPY --from=rulite-build --chown=10001:10001 /rulite/target/release/rulite-mcp /usr/local/bin/rulite-mcp
 
 USER 10001:10001
 
@@ -41,6 +52,8 @@ ENV OSM_KILL_FILE=/tmp/.osm-kill \
     OSM_OUTPUT_FORMAT=markdown \
     OSM_LLM_MODE=auto \
     OSM_LLM_PROVIDERS=gemini,vertex,openrouter,nvidia,groq \
-    OSM_GEMINI_MODEL=gemini-3.5-flash-lite
+    OSM_GEMINI_MODEL=gemini-3.5-flash-lite \
+    OSM_RULITE_MODE=auto \
+    OSM_RULITE_MCP_BIN=/usr/local/bin/rulite-mcp
 
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-cp", "/app/app.jar:/app/libs/*", "net.aikit.ossmaintainer.cli.OssMaintainerCli"]
