@@ -1,8 +1,8 @@
 [ {
-  "id" : "L-58624",
-  "rule" : "When refactoring helper methods and classes across Kotlin files, update test assertions and nullability signatures simultaneously to prevent compile failures.",
+  "id" : "L-62209",
+  "rule" : "When extracting large Kotlin files into sub-packages using typealiases, ensure all internal references, imports, and auxiliary types are correctly relocated together to avoid compilation errors and budget exhaustion.",
   "category" : "kotlin",
-  "createdAt" : "2026-12-14T14:30:24.505122490Z",
+  "createdAt" : "2026-12-14T15:30:09.539958840Z",
   "appliedCount" : 0,
   "successCount" : 0
 }, {
@@ -10,97 +10,97 @@
   "rule" : "Verify all abstract methods are implemented when splitting or moving classes into subpackages to avoid compilation failures.",
   "category" : "kotlin",
   "createdAt" : "2026-12-14T05:47:46.456422674Z",
-  "appliedCount" : 21,
+  "appliedCount" : 23,
   "successCount" : 4
 }, {
   "id" : "L-21284",
   "rule" : "Ensure all downstream modules in the Maven reactor compile successfully after refactoring shared classes to prevent downstream compile failures.",
   "category" : "maven",
   "createdAt" : "2026-12-14T04:08:04.842972335Z",
-  "appliedCount" : 22,
+  "appliedCount" : 24,
   "successCount" : 4
 }, {
   "id" : "L-21081",
   "rule" : "For complex multi-file ARCADE cycle breaking tasks, batch edits earlier or scope down the cycle target to avoid max turn exhaustion.",
   "category" : "arcade",
   "createdAt" : "2026-12-14T04:04:41.489871806Z",
-  "appliedCount" : 23,
+  "appliedCount" : 25,
   "successCount" : 4
 }, {
   "id" : "L-19935",
   "rule" : "Check all Java and Kotlin callers across test and main sources for import updates before moving classes to new packages.",
   "category" : "kotlin",
   "createdAt" : "2026-12-14T03:45:35.727372Z",
-  "appliedCount" : 24,
+  "appliedCount" : 26,
   "successCount" : 4
 }, {
   "id" : "L-18808",
   "rule" : "For cycle breaking tasks, immediately run ARCADE first to inspect cycle edges rather than spending turns reading unrelated files.",
   "category" : "arcade",
   "createdAt" : "2026-12-14T03:26:48.468288685Z",
-  "appliedCount" : 25,
+  "appliedCount" : 27,
   "successCount" : 4
 }, {
   "id" : "L-28817",
   "rule" : "Apply spotless early and often before running out of turns to prevent spotless failures from blocking completion within the budget.",
   "category" : "maven",
   "createdAt" : "2026-12-14T06:13:37.090421139Z",
-  "appliedCount" : 19,
+  "appliedCount" : 21,
   "successCount" : 3
 }, {
   "id" : "L-27384",
   "rule" : "When resolving concern overload in monolithic packages, partition helper classes into focused sub-packages (e.g., prompt, render) and update all cross-file references.",
   "category" : "arcade",
   "createdAt" : "2026-12-14T05:49:44.221879288Z",
-  "appliedCount" : 20,
+  "appliedCount" : 22,
   "successCount" : 3
 }, {
   "id" : "L-33097",
   "rule" : "When moving classes to sub-packages during cycle refactoring, immediately search and update all dependent files for broken imports to prevent compilation errors.",
   "category" : "strategy",
   "createdAt" : "2026-12-14T07:24:57.869930472Z",
-  "appliedCount" : 15,
+  "appliedCount" : 17,
   "successCount" : 2
 }, {
   "id" : "L-29723",
   "rule" : "Run Spotless apply before maven test/build cycles to avoid formatting failures exhausting turn budgets.",
   "category" : "maven",
   "createdAt" : "2026-12-14T06:28:43.037759163Z",
-  "appliedCount" : 16,
+  "appliedCount" : 18,
   "successCount" : 2
 }, {
   "id" : "L-29532",
   "rule" : "Check for KDoc bracket references (e.g., [ClassName]) introducing hidden cross-package package dependencies that cause ARCADE cycles.",
   "category" : "arcade",
   "createdAt" : "2026-12-14T06:25:32.755029408Z",
-  "appliedCount" : 17,
+  "appliedCount" : 19,
   "successCount" : 2
 }, {
   "id" : "L-43973",
   "rule" : "Ensure all required utility imports and logger helpers are explicitly added when splitting large Kotlin classes into subpackages.",
   "category" : "kotlin",
   "createdAt" : "2026-12-14T10:26:13.082440918Z",
-  "appliedCount" : 9,
+  "appliedCount" : 11,
   "successCount" : 1
 }, {
   "id" : "L-40485",
   "rule" : "For ARCADE cycle-breaking tasks, focus on moving domain abstractions early rather than exhaustive metadata navigation to avoid turn budget exhaustion.",
   "category" : "arcade",
   "createdAt" : "2026-12-14T09:28:05.708545804Z",
-  "appliedCount" : 10,
+  "appliedCount" : 12,
   "successCount" : 1
 }, {
   "id" : "L-40261",
   "rule" : "When relocating classes and creating Kotlin typealiases, ensure all test files also import the new package locations to avoid unresolved references and override errors.",
   "category" : "kotlin",
   "createdAt" : "2026-12-14T09:24:21.736717130Z",
-  "appliedCount" : 11,
+  "appliedCount" : 13,
   "successCount" : 1
 }, {
   "id" : "L-36966",
   "rule" : "Avoid complex runtime reflection workarounds for breaking circular dependencies; instead, extract shared interfaces or data transfer objects.",
   "category" : "arcade",
   "createdAt" : "2026-12-14T08:29:26.907353876Z",
-  "appliedCount" : 12,
+  "appliedCount" : 14,
   "successCount" : 1
 } ]
