@@ -293,6 +293,13 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#2346@2026-12-14T15:07:17Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.9,
+    "rationale" : "Timeout covers the whole tool loop causing slow tools to trigger unintended retries.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2347@2026-12-14T13:54:31Z" : {
     "kind" : "BUG",
     "confidence" : 0.85,
