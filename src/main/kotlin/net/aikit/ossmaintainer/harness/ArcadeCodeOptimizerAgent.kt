@@ -121,6 +121,7 @@ class ArcadeCodeOptimizerAgent(
             appendLine(request.task.edgeSummary)
         }
 
+        var finishTriggeredAndPassed = false
         for (turn in 1..request.maxTurns) {
             killSwitch.check()
             turnsUsed = turn
@@ -130,6 +131,7 @@ class ArcadeCodeOptimizerAgent(
                 history = history,
                 turn = turn,
                 maxTurns = request.maxTurns,
+                editsAppliedSoFar = tools.gitDiffStats().changedFiles.size,
             )
 
             val response = try {
@@ -138,7 +140,7 @@ class ArcadeCodeOptimizerAgent(
                     LlmCompletionRequest(
                         systemPrompt = systemPrompt,
                         userPrompt = userPrompt,
-                        maxOutputTokens = 4096,
+                        maxOutputTokens = 8192,
                         temperature = 0.0,
                     ),
                 )
@@ -152,64 +154,84 @@ class ArcadeCodeOptimizerAgent(
 
             val actionNode = parseActionJson(response.text)
             if (actionNode == null) {
-                val errObs = "ERROR: Response was not valid JSON matching {\"thought\",\"tool\",\"args\"}. Return strictly ONE raw JSON object."
+                val errObs = "ERROR: Response was not valid JSON matching {\"thought\",\"actions\":[{\"tool\",\"args\"}]}. Return strictly ONE raw JSON object."
                 history += "### Turn $turn (INVALID JSON)\nObservation: $errObs"
                 turnLog += "Turn $turn: invalid JSON from model"
                 continue
             }
 
             val thought = actionNode.path("thought").asString("").take(220)
-            val toolName = actionNode.path("tool").asString("").trim().lowercase()
-            val args = actionNode.path("args")
+            val actionItems = extractActionItems(actionNode)
+            if (actionItems.isEmpty()) {
+                val errObs = "ERROR: JSON missing non-empty 'actions' array (or 'tool' field). Example: {\"thought\":\"...\",\"actions\":[{\"tool\":\"read_file\",\"args\":{\"path\":\"...\"}}]}"
+                history += "### Turn $turn (EMPTY ACTIONS)\nThought: $thought\nObservation: $errObs"
+                turnLog += "Turn $turn [empty]: $thought"
+                continue
+            }
 
-            turnLog += "Turn $turn [$toolName]: $thought"
+            val turnObsParts = mutableListOf<String>()
+            val turnToolsUsed = mutableListOf<String>()
+            for ((toolName, args) in actionItems.take(5)) {
+                turnToolsUsed += toolName
+                if (toolName == "finish") {
+                    finishSummary = args.path("summary").asString("").trim().ifBlank { request.task.prTitle }
+                    finishCompat = args.path("compatibilityNotes").asString("").trim()
+                        .ifBlank { "Preserves Kotlin source compatibility and passes full module verification." }
 
-            if (toolName == "finish") {
-                finishSummary = args.path("summary").asString("").trim().ifBlank { request.task.prTitle }
-                finishCompat = args.path("compatibilityNotes").asString("").trim()
-                    .ifBlank { "Preserves Kotlin source compatibility and passes full module verification." }
+                    val gateOutcome = verifyFinalHardGate(
+                        tools = tools,
+                        request = request,
+                    )
+                    latestSnapshot = gateOutcome.snapshot ?: latestSnapshot
+                    if (gateOutcome.compileFailed) compileFailures++
+                    if (gateOutcome.spotlessFailed) spotlessFailures++
 
-                val gateOutcome = verifyFinalHardGate(
+                    if (gateOutcome.passed) {
+                        passedHardGate = true
+                        finishTriggeredAndPassed = true
+                        outcome = if (request.openPr) {
+                            HarnessRunMetric.OUTCOME_PR_OPENED
+                        } else {
+                            HarnessRunMetric.OUTCOME_VERIFIED_DRY_RUN
+                        }
+                        failureCategory = ""
+                        turnLog += "Turn $turn [${turnToolsUsed.joinToString("+")} -> HARD_GATE PASS]: ${gateOutcome.message}"
+                        break
+                    } else {
+                        failureCategory = gateOutcome.failureCategory
+                        outcome = gateOutcome.outcomeOnFail
+                        turnObsParts += "[finish -> REJECTED by Hard Gate]:\n${gateOutcome.message}\nFix the blocking issue and verify before calling `finish` again."
+                        turnLog += "Turn $turn [${turnToolsUsed.joinToString("+")} -> HARD_GATE REJECTED]: $failureCategory"
+                        break
+                    }
+                }
+
+                val toolOutcome = executeTool(
+                    toolName = toolName,
+                    args = args,
                     tools = tools,
                     request = request,
                 )
-                latestSnapshot = gateOutcome.snapshot ?: latestSnapshot
-                if (gateOutcome.compileFailed) compileFailures++
-                if (gateOutcome.spotlessFailed) spotlessFailures++
+                if (toolOutcome.snapshot != null) {
+                    latestSnapshot = toolOutcome.snapshot
+                }
+                if (toolOutcome.result.isCompileError) compileFailures++
+                if (toolOutcome.result.isSpotlessError) spotlessFailures++
 
-                if (gateOutcome.passed) {
-                    passedHardGate = true
-                    outcome = if (request.openPr) {
-                        HarnessRunMetric.OUTCOME_PR_OPENED
-                    } else {
-                        HarnessRunMetric.OUTCOME_VERIFIED_DRY_RUN
-                    }
-                    failureCategory = ""
-                    turnLog += "Turn $turn [HARD_GATE]: PASS (${gateOutcome.message})"
+                val boundedObs = compactObservation(toolName, toolOutcome.result.output)
+                turnObsParts += "[$toolName -> ${if (toolOutcome.result.ok) "OK" else "FAIL"}]\n$boundedObs"
+                // Stop batch early if an edit/maven step fails so the model sees the exact error immediately
+                if (!toolOutcome.result.ok && toolName in setOf("edit_file", "create_file", "run_maven")) {
                     break
-                } else {
-                    failureCategory = gateOutcome.failureCategory
-                    outcome = gateOutcome.outcomeOnFail
-                    history += "### Turn $turn (`finish` REJECTED by Hard Gate)\nThought: $thought\nObservation:\n${gateOutcome.message}\nFix the blocking issue and verify before calling `finish` again."
-                    turnLog += "Turn $turn [HARD_GATE]: REJECTED ($failureCategory)"
-                    continue
                 }
             }
-
-            val toolOutcome = executeTool(
-                toolName = toolName,
-                args = args,
-                tools = tools,
-                request = request,
-            )
-            if (toolOutcome.snapshot != null) {
-                latestSnapshot = toolOutcome.snapshot
+            if (finishTriggeredAndPassed) {
+                break
             }
-            if (toolOutcome.result.isCompileError) compileFailures++
-            if (toolOutcome.result.isSpotlessError) spotlessFailures++
-
-            val boundedObs = compactObservation(toolName, toolOutcome.result.output)
-            history += "### Turn $turn (`$toolName` -> ${if (toolOutcome.result.ok) "OK" else "FAIL"})\nThought: $thought\nObservation:\n$boundedObs"
+            if (turnObsParts.isNotEmpty()) {
+                turnLog += "Turn $turn [${turnToolsUsed.joinToString("+")}]: $thought"
+                history += "### Turn $turn (${turnToolsUsed.joinToString(", ")})\nThought: $thought\n" + turnObsParts.joinToString("\n\n")
+            }
         }
 
         // If turns ran out after edits without calling finish, do NOT pass; record exact failure category.
@@ -449,13 +471,14 @@ class ArcadeCodeOptimizerAgent(
         history: List<String>,
         turn: Int,
         maxTurns: Int,
+        editsAppliedSoFar: Int,
     ): String = buildString {
         appendLine(taskHeader)
         if (history.isNotEmpty()) {
             appendLine()
-            appendLine("## Execution History (${history.size} previous step(s))")
-            // Keep older steps ultra-compact and full detail on the 5 most recent steps
-            val recentStart = (history.size - 5).coerceAtLeast(0)
+            appendLine("## Execution History (${history.size} previous turn(s))")
+            // Keep up to 12 most recent turns in full detail (Gemini has massive context window)
+            val recentStart = (history.size - 12).coerceAtLeast(0)
             history.forEachIndexed { idx, entry ->
                 if (idx < recentStart) {
                     appendLine(entry.lineSequence().take(3).joinToString(" | ").take(260))
@@ -465,11 +488,34 @@ class ArcadeCodeOptimizerAgent(
             }
         }
         appendLine()
-        appendLine("## Turn $turn of $maxTurns")
-        if (turn >= maxTurns - 2) {
-            appendLine("URGENT: You are near the turn limit. Run `run_maven` and `run_arcade` and call `finish` if green!")
+        appendLine("## Turn $turn of $maxTurns (files edited so far: $editsAppliedSoFar)")
+        if (turn >= 4 && editsAppliedSoFar == 0) {
+            appendLine("ACTION REQUIRED: You have made 0 file edits so far. Stop reading and start applying concrete `create_file` / `edit_file` refactoring actions NOW!")
         }
-        appendLine("Return strictly ONE raw JSON action object: {\"thought\": \"...\", \"tool\": \"...\", \"args\": {...}}")
+        if (turn >= maxTurns - 2) {
+            appendLine("URGENT: You are near the turn limit. Run `run_spotless_apply`, `run_maven`, `run_arcade`, and call `finish` if green!")
+        }
+        appendLine("Return strictly ONE raw JSON object: {\"thought\": \"...\", \"actions\": [{\"tool\": \"...\", \"args\": {...}}]} (1..5 actions per turn).")
+    }
+
+    private fun extractActionItems(actionNode: JsonNode): List<Pair<String, JsonNode>> {
+        val out = mutableListOf<Pair<String, JsonNode>>()
+        val actionsArr = actionNode.path("actions")
+        if (actionsArr.isArray) {
+            for (item in actionsArr) {
+                val t = item.path("tool").asString("").trim().lowercase()
+                if (t.isNotEmpty()) {
+                    out += t to item.path("args")
+                }
+            }
+        }
+        if (out.isEmpty()) {
+            val singleTool = actionNode.path("tool").asString("").trim().lowercase()
+            if (singleTool.isNotEmpty()) {
+                out += singleTool to actionNode.path("args")
+            }
+        }
+        return out
     }
 
     private fun compactObservation(toolName: String, raw: String): String {
