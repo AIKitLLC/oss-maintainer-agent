@@ -73,7 +73,7 @@ jobs:
       - name: Pre-install target fork Maven dependencies & build oss-maintainer-agent
         run: |
           if [[ -f target-repo/pom.xml && -d target-repo/embabel-agent-api ]]; then
-            (cd target-repo && mvn -B -ntp install -DskipTests -Dspotless.check.skip=true -Dmaven.gitcommitid.skip=true)
+            (cd target-repo && mvn -B -ntp -pl embabel-agent-dependencies,embabel-agent-api,embabel-agent-jdbc,embabel-agent-common/embabel-agent-ai,embabel-agent-rag/embabel-agent-rag-core,embabel-agent-rag/embabel-agent-rag-pipeline,embabel-agent-rag/embabel-agent-rag-lucene,embabel-agent-shell,embabel-agent-skills,embabel-agent-mcp/embabel-agent-mcpserver,embabel-agent-observability,embabel-agent-openai,embabel-agent-autoconfigure/models/embabel-agent-byok-autoconfigure,embabel-agent-autoconfigure/models/embabel-agent-oci-genai-autoconfigure -am install -DskipTests -Dspotless.check.skip=true -Dmaven.gitcommitid.skip=true)
           fi
           mvn -B -ntp -DskipTests package dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs
 

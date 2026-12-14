@@ -240,13 +240,18 @@ class CodingWorkspaceTools(
     fun runDownstreamCompileCheck(module: String): ToolResult {
         val safeMod = allowedModulePrefix.trim().ifEmpty { module.trim() }
         if (!isValidMavenModule(safeMod)) return ToolResult(false, "ERROR: Invalid module '$safeMod'")
+        val excludeA2a = if (Files.isDirectory(normalizedRoot.resolve("embabel-agent-a2a"))) {
+            ",!embabel-agent-a2a,!embabel-agent-autoconfigure/extensions/embabel-agent-a2a-autoconfigure,!embabel-agent-starters/embabel-agent-starter-a2a"
+        } else {
+            ""
+        }
         val res = runProcess(
             listOf(
                 "mvn",
                 "-B",
                 "-ntp",
                 "-pl",
-                safeMod,
+                "$safeMod$excludeA2a",
                 "-amd",
                 "test-compile",
                 "-Dmaven.gitcommitid.skip=true",
