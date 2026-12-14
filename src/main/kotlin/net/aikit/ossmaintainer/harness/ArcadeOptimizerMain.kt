@@ -250,6 +250,8 @@ internal class DisableAfterFailureLlmPort(
  */
 object ArcadeOptimizerMain {
     private val mapper: JsonMapper = JsonMapper.builder().build()
+    const val ARCADE_OPTIMIZE_EVENT = "arcade-optimize"
+    const val ARCADE_SPEED_LOOP_EVENT = "arcade-speed-loop"
 
     @JvmStatic
     fun main(args: Array<String>) {
@@ -269,7 +271,7 @@ object ArcadeOptimizerMain {
      * Triggers `arcade-optimizer.yml` on [RepoRef.AGENT_REPO] via GitHub `repository_dispatch`
      * using a short-lived GitHub App installation token (`contents:write`), avoiding static PATs.
      */
-    fun dispatchViaGitHubApp(clock: Clock = Clock.systemUTC()) {
+    fun dispatchViaGitHubApp(clock: Clock = Clock.systemUTC(), eventType: String = ARCADE_OPTIMIZE_EVENT) {
         val settings = OssMaintainerSettings(dryRun = false, maxRequestsPerMinute = 20, rateLimitMaxWait = Duration.ofSeconds(30))
         val killSwitch = KillSwitch(settings)
         killSwitch.check()
@@ -281,7 +283,7 @@ object ArcadeOptimizerMain {
         val uri = URI.create("${GitHubRestReadPort.DEFAULT_BASE_URL}/repos/${RepoRef.AGENT_REPO.owner}/${RepoRef.AGENT_REPO.name}/dispatches")
         val payload = mapper.writeValueAsString(
             mapOf(
-                "event_type" to "arcade-optimize",
+                "event_type" to eventType,
                 "client_payload" to mapOf(
                     "target_repo" to RepoRef.FORK.fullName,
                     "triggered_at" to clock.instant().toString(),
@@ -301,7 +303,7 @@ object ArcadeOptimizerMain {
         if (resp.statusCode() !in 200..299) {
             error("GitHub repository_dispatch returned HTTP ${resp.statusCode()}: ${Redactor.excerpt(resp.body(), 200)}")
         }
-        println("Dispatched repository_dispatch event 'arcade-optimize' on ${RepoRef.AGENT_REPO.fullName} (HTTP ${resp.statusCode()})")
+        println("Dispatched repository_dispatch event '$eventType' on ${RepoRef.AGENT_REPO.fullName} (HTTP ${resp.statusCode()})")
     }
 
     fun run(options: OptimizerCliOptions, clock: Clock = Clock.systemUTC()) {
