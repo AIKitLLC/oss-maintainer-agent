@@ -300,6 +300,13 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#2349@2026-12-14T20:20:27Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Chunks survive deletion after reopening the index due to missing parent ID storage during chunk writing.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2347@2026-12-14T19:57:04Z" : {
     "kind" : "BUG",
     "confidence" : 0.9,
