@@ -180,16 +180,19 @@ class RuliteMcpClient private constructor(
 
     private fun close(force: Boolean) {
         if (force) {
-            // Destroy child first so a wedged stdin.write()/flush() unblocks without monitor deadlock.
+            // Destroy descendants + child first (JDK 21 ProcessHandle) so any inherited pipes
+            // close without waiting on a blocked BufferedWriter/BufferedReader monitor lock.
+            runCatching {
+                process.descendants().forEach { handle -> runCatching { handle.destroyForcibly() } }
+            }
             runCatching { process.destroyForcibly() }
             runCatching { process.waitFor(1000, TimeUnit.MILLISECONDS) }
-            runCatching { stdin.close() }
-            runCatching { stdout.close() }
             return
         }
         runCatching { stdin.close() }
         runCatching {
             if (!process.waitFor(1500, TimeUnit.MILLISECONDS)) {
+                process.descendants().forEach { handle -> runCatching { handle.destroyForcibly() } }
                 process.destroyForcibly()
                 process.waitFor(500, TimeUnit.MILLISECONDS)
             }
