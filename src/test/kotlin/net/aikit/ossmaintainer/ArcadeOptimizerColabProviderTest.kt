@@ -16,14 +16,22 @@
 package net.aikit.ossmaintainer
 
 import net.aikit.ossmaintainer.harness.OptimizerCliOptions
+import net.aikit.ossmaintainer.harness.DeadlineFreeLlmPort
+import net.aikit.ossmaintainer.harness.DisableAfterFailureLlmPort
 import net.aikit.ossmaintainer.harness.resolveArcadeOptimizerEndpoints
+import net.aikit.ossmaintainer.harness.resolveColabTimeoutSec
 import net.aikit.ossmaintainer.llm.LlmProviderEndpoint
+import net.aikit.ossmaintainer.llm.FreeLlmPort
+import net.aikit.ossmaintainer.llm.LlmCompletionRequest
+import net.aikit.ossmaintainer.llm.LlmCompletionResponse
+import net.aikit.ossmaintainer.llm.LlmProviderException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
+import java.time.Duration
 
 class ArcadeOptimizerColabProviderTest {
 
@@ -87,5 +95,52 @@ class ArcadeOptimizerColabProviderTest {
         }
         assertTrue(error.message.orEmpty().contains("OSM_COLAB_LLM_URL"))
         assertTrue(error.message.orEmpty().contains("GEMINI_API_KEY"))
+    }
+
+    @Test
+    fun `colab timeout defaults and clamps to 30-300 seconds`() {
+        assertEquals(120L, resolveColabTimeoutSec { null })
+        assertEquals(45L, resolveColabTimeoutSec { "45" })
+        assertEquals(30L, resolveColabTimeoutSec { "1" })
+        assertEquals(300L, resolveColabTimeoutSec { "9999" })
+        assertEquals(120L, resolveColabTimeoutSec { "not-a-number" })
+    }
+
+    @Test
+    fun `deadline port turns a stuck call into an LlmProviderException promptly`() {
+        val stuck = object : FreeLlmPort {
+            override val providerName: String = "colab-ninfer"
+            override val modelName: String = "Qwen4-35B-A3B"
+            override fun complete(request: LlmCompletionRequest): LlmCompletionResponse {
+                Thread.sleep(10_000)
+                throw AssertionError("unreachable")
+            }
+        }
+        val port = DeadlineFreeLlmPort(stuck, Duration.ofMillis(100))
+        val started = System.nanoTime()
+        val error = assertThrows(LlmProviderException::class.java) {
+            port.complete(LlmCompletionRequest(systemPrompt = "s", userPrompt = "u"))
+        }
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000
+        assertTrue(error.message.orEmpty().contains("timed out"), error.message)
+        assertTrue(elapsedMs < 2_000, "deadline should fire promptly, took ${elapsedMs}ms")
+    }
+
+    @Test
+    fun `circuit breaker stops retrying colab after the first failure`() {
+        var calls = 0
+        val down = object : FreeLlmPort {
+            override val providerName: String = "colab-ninfer"
+            override val modelName: String = "Qwen4-35B-A3B"
+            override fun complete(request: LlmCompletionRequest): LlmCompletionResponse {
+                calls++
+                throw LlmProviderException(providerName, 503, "down")
+            }
+        }
+        val port = DisableAfterFailureLlmPort(down)
+        assertThrows(LlmProviderException::class.java) { port.complete(LlmCompletionRequest("s", "u")) }
+        val second = assertThrows(LlmProviderException::class.java) { port.complete(LlmCompletionRequest("s", "u")) }
+        assertEquals(1, calls)
+        assertTrue(second.message.orEmpty().contains("disabled after an earlier failure"), second.message)
     }
 }

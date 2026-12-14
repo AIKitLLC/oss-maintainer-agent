@@ -76,8 +76,11 @@ Gemini chain (`resolveArcadeOptimizerEndpoints` in `ArcadeOptimizerMain.kt`). Wh
 Colab/NInfer (Qwen4-35B-A3B) first; a connect/read error or HTTP error falls back to the
 `--models` Gemini chain. With either variable missing, behaviour is unchanged (Gemini only).
 
-`OSM_COLAB_LLM_TIMEOUT_SEC` bounds one Colab request (30-300 seconds, default 120). The connect
-timeout is 3 seconds, so a stopped Colab session fails over quickly instead of stalling the run.
+`OSM_COLAB_LLM_TIMEOUT_SEC` is a wall-clock deadline for one Colab call, including the response
+body read (30-300 seconds, default 120; the connect timeout is 3 seconds). After the first
+Colab error the optimizer disables Colab for the rest of that run (a circuit breaker) and
+continues on Gemini, so a dead or half-dead tunnel cannot stall the 45-minute job and the
+daily LLM budget is not charged twice on every later turn.
 
 The hourly `arcade-optimizer` workflow reads the optional secrets `OSM_COLAB_LLM_URL` and
 `OSM_COLAB_LLM_API_KEY` (plus optional repository variables `OSM_COLAB_LLM_MODEL` and
@@ -92,5 +95,5 @@ gh secret delete OSM_COLAB_LLM_URL -R AIKitLLC/oss-maintainer-agent
 gh secret delete OSM_COLAB_LLM_API_KEY -R AIKitLLC/oss-maintainer-agent
 ```
 
-Archived optimizer metrics keep the provider that answered: `colab-ninfer/Qwen4-35B-A3B` vs
-`google-gemini-free/gemini-3.5-flash`, so the scorecard can compare both arms.
+Archived optimizer metrics keep the provider that answered (e.g. `colab-ninfer/Qwen4-35B-A3B`
+vs `google-gemini-free/gemini-3.5-flash`), so the scorecard can compare both arms.
