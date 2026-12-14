@@ -121,7 +121,7 @@ jobs:
             net.aikit.ossmaintainer.harness.ArcadeOptimizerMain \
             --target-dir=target-repo \
             --target-repo="${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}" \
-            --instructions=instructions/arcade-optimizer/v2.md \
+            --instructions=instructions/arcade-optimizer/v3.md \
             --models="${{ inputs.models || 'gemini-3.5-flash,gemini-2.5-flash,gemini-3.5-flash-lite' }}" \
             --max-turns="${{ inputs.max_turns || '20' }}" \
             --max-tasks="${{ inputs.max_tasks || '2' }}" \

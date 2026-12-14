@@ -83,6 +83,15 @@ Gemini.
 - Rollback: disable `arcade-speed-loop.yml`; the hourly optimizer keeps opening Draft PRs for manual
   review/merge as before.
 
+## Codegraph-informed optimization (v3 instructions)
+
+The optimizer already ingests a JVM codegraph with the `rulite-mcp` sidecar (17k nodes / 36k edges in ~1s) but the first three v2 runs never called its tools (`graph_lookup`, `graph_blast_radius`, `semantic_search`).
+`instructions/arcade-optimizer/v3.md` (`v3.0-arcade-kotlin-codegraph`) makes the sidecar first-class:
+
+- documents the three codegraph tool schemas and requires at least one `graph_blast_radius` action on Turn 1 when the sidecar is available;
+- preloads a blast-radius block into the task header before Turn 1 (works even if the model does not call the tool);
+- records `codegraphCalls` in `harness/metrics.jsonl` (backward compatible: missing field = 0) so adoption is measurable against turns/success.
+
 ## Verify
 
 ```bash

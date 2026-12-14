@@ -59,6 +59,7 @@ data class HarnessRunMetric(
     val failureCategory: String = "",
     val prUrl: String = "",
     val durationSec: Long = 0,
+    val codegraphCalls: Int = 0,
 ) {
     val succeeded: Boolean
         get() = outcome == OUTCOME_PR_OPENED || outcome == OUTCOME_VERIFIED_DRY_RUN
@@ -249,6 +250,7 @@ object InstructionRegistry {
                     failureCategory = n.path("failureCategory").asString(""),
                     prUrl = n.path("prUrl").asString(""),
                     durationSec = n.path("durationSec").asLong(0),
+                    codegraphCalls = n.path("codegraphCalls").asInt(0),
                 )
             } catch (_: Exception) {
                 // Skip malformed historical line
@@ -282,6 +284,7 @@ object InstructionRegistry {
             "failureCategory" to Redactor.redact(m.failureCategory).take(160),
             "prUrl" to m.prUrl,
             "durationSec" to m.durationSec,
+            "codegraphCalls" to m.codegraphCalls,
         )
         return mapper.writeValueAsString(obj)
     }

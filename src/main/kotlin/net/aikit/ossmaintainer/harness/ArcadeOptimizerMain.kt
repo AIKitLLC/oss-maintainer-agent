@@ -57,7 +57,7 @@ import kotlin.system.exitProcess
 data class OptimizerCliOptions(
     val targetDir: Path,
     val targetRepo: RepoRef = RepoRef.FORK,
-    val instructionsPath: Path? = Path.of("instructions/arcade-optimizer/v1.md"),
+    val instructionsPath: Path? = Path.of("instructions/arcade-optimizer/v3.md"),
     val models: List<String> = DEFAULT_FREE_GEMINI_MODELS,
     val maxTurns: Int = OptimizationRunRequest.DEFAULT_MAX_TURNS,
     val maxTasks: Int = 1,
@@ -79,7 +79,7 @@ data class OptimizerCliOptions(
             var targetDir = env("OSM_OPTIMIZE_TARGET_DIR")?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
             var targetRepo = env("OSM_OPTIMIZE_TARGET_REPO")?.takeIf { it.isNotBlank() }?.let { RepoRef.parse(it) } ?: RepoRef.FORK
             var instructionsPath = env("OSM_OPTIMIZE_INSTRUCTIONS")?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
-                ?: Path.of("instructions/arcade-optimizer/v1.md")
+                ?: Path.of("instructions/arcade-optimizer/v3.md")
             var models = env("OSM_GEMINI_MODELS")
                 ?.split(',')
                 ?.map { it.trim() }
