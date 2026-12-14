@@ -30,6 +30,9 @@ on:
   schedule:
     # Intensive hourly autonomous optimization on public GitHub Actions (unlimited free minutes, $0/month; off-minute :17 avoids :00 lag).
     - cron: "17 * * * *"
+  repository_dispatch:
+    # Reliably triggered every hour by GCP Cloud Scheduler via GitHub App (contents:write, zero static PATs).
+    types: [arcade-optimize]
 
 concurrency:
   group: arcade-optimizer-${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}
@@ -86,7 +89,7 @@ jobs:
           OSM_KILL_FILE: /tmp/.osm-kill
         run: |
           OPEN_PR_FLAG=""
-          if [[ "${{ github.event_name }}" == "schedule" || "${{ inputs.open_pr }}" == "true" ]]; then
+          if [[ "${{ github.event_name }}" == "schedule" || "${{ github.event_name }}" == "repository_dispatch" || "${{ inputs.open_pr }}" == "true" ]]; then
             OPEN_PR_FLAG="--open-pr"
           fi
           TASK_FLAG=""

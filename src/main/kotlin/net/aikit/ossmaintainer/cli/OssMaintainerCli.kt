@@ -286,6 +286,10 @@ data class CliOptions(
 object OssMaintainerCli {
     @JvmStatic
     fun main(args: Array<String>) {
+        if (args.any { it == "--dispatch-optimizer" }) {
+            net.aikit.ossmaintainer.harness.ArcadeOptimizerMain.dispatchViaGitHubApp()
+            return
+        }
         val options = CliOptions.resolve(args)
         val publishEnabled = options.publishStatus || options.postStatusComment
         val writeEnabled = publishEnabled || options.persistState || options.autoReviewForkPrs || options.autoMergeForkPrs

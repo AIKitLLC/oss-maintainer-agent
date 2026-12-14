@@ -126,11 +126,54 @@ object ArcadeOptimizerMain {
     @JvmStatic
     fun main(args: Array<String>) {
         try {
+            if (args.any { it == "--dispatch-only" }) {
+                dispatchViaGitHubApp()
+                return
+            }
             run(OptimizerCliOptions.parse(args))
         } catch (e: Exception) {
             System.err.println("ArcadeOptimizerMain error: ${Redactor.excerpt(e.message ?: e.javaClass.simpleName, 240)}")
             exitProcess(1)
         }
+    }
+
+    /**
+     * Triggers `arcade-optimizer.yml` on [RepoRef.AGENT_REPO] via GitHub `repository_dispatch`
+     * using a short-lived GitHub App installation token (`contents:write`), avoiding static PATs.
+     */
+    fun dispatchViaGitHubApp(clock: Clock = Clock.systemUTC()) {
+        val settings = OssMaintainerSettings(dryRun = false, maxRequestsPerMinute = 20, rateLimitMaxWait = Duration.ofSeconds(30))
+        val killSwitch = KillSwitch(settings)
+        killSwitch.check()
+        val gate = OutboundGate.from(settings, killSwitch, clock)
+        val appTokenProvider = GitHubAppTokenProvider.fromEnv(gate = gate, clock = clock)
+            ?: error("GitHub App credentials (OSM_GITHUB_APP_*) are required for --dispatch-only")
+        val token = appTokenProvider.tokenForStateBranch(RepoRef.AGENT_REPO)
+        val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
+        val uri = URI.create("${GitHubRestReadPort.DEFAULT_BASE_URL}/repos/${RepoRef.AGENT_REPO.owner}/${RepoRef.AGENT_REPO.name}/dispatches")
+        val payload = mapper.writeValueAsString(
+            mapOf(
+                "event_type" to "arcade-optimize",
+                "client_payload" to mapOf(
+                    "target_repo" to RepoRef.FORK.fullName,
+                    "triggered_at" to clock.instant().toString(),
+                ),
+            ),
+        )
+        val req = HttpRequest.newBuilder(uri)
+            .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8))
+            .timeout(Duration.ofSeconds(20))
+            .header("Accept", "application/vnd.github+json")
+            .header("Content-Type", "application/json")
+            .header("X-GitHub-Api-Version", GitHubRestReadPort.API_VERSION)
+            .header("User-Agent", GitHubRestReadPort.USER_AGENT)
+            .header("Authorization", "Bearer $token")
+            .build()
+        val resp = client.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+        if (resp.statusCode() !in 200..299) {
+            error("GitHub repository_dispatch returned HTTP ${resp.statusCode()}: ${Redactor.excerpt(resp.body(), 200)}")
+        }
+        println("Dispatched repository_dispatch event 'arcade-optimize' on ${RepoRef.AGENT_REPO.fullName} (HTTP ${resp.statusCode()})")
     }
 
     fun run(options: OptimizerCliOptions, clock: Clock = Clock.systemUTC()) {
