@@ -4,13 +4,13 @@
   "dryRun" : false,
   "syncLag" : {
     "ahead" : 44,
-    "behind" : 1,
+    "behind" : 2,
     "inSync" : false,
-    "checkedAt" : "2026-12-14T12:21:27.063826335Z"
+    "checkedAt" : "2026-12-14T12:40:56.920822969Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-14T12:21:27.863367065Z",
+    "checkedAt" : "2026-12-14T12:40:57.775910327Z",
     "recentCiRuns" : [ {
       "id" : 49271328829,
       "workflowName" : "Deploy Snapshots",
@@ -370,7 +370,7 @@
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Killing an agent process doesn't stop the work in progress",
-    "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Killing an agent process fails to stop in-progress work, resulting in incorrect beha", "updated 0 day(s) ago" ]
+    "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Issue describes incorrect behavior where killing an agent process fails to stop in-p", "updated 0 day(s) ago" ]
   }, {
     "rank" : 3,
     "number" : 617,
@@ -1089,13 +1089,13 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-14T12:21:29.239209717Z",
-    "durationMs" : 6947,
-    "cacheHits" : 59,
-    "cacheMisses" : 0,
-    "cacheHitRate" : 1.0,
-    "cacheEntries" : 94,
-    "llmCallsUsed" : 0,
+    "completedAt" : "2026-12-14T12:40:59.815515555Z",
+    "durationMs" : 8289,
+    "cacheHits" : 58,
+    "cacheMisses" : 1,
+    "cacheHitRate" : 0.9830508474576272,
+    "cacheEntries" : 95,
+    "llmCallsUsed" : 1,
     "maxLlmCallsPerDay" : 100,
     "authMode" : "github-app",
     "stateBranch" : "triage-state",
@@ -1104,17 +1104,17 @@
     "runtimeEmbabelVersion" : "embabel-agent-api 1.5.6-SNAPSHOT (fork AIKitLLC/embabel-agent@d0c5cbc5e)",
     "rolling30d" : {
       "windowDays" : 30,
-      "runCount" : 484,
-      "p50DurationMs" : 7665,
+      "runCount" : 485,
+      "p50DurationMs" : 7670,
       "p95DurationMs" : 18408,
-      "avgCacheHitRate" : 0.9963064833005894,
-      "totalLlmCallsUsed" : 119,
-      "totalLlmCallsSaved" : 25823,
+      "avgCacheHitRate" : 0.9962758242189031,
+      "totalLlmCallsUsed" : 120,
+      "totalLlmCallsSaved" : 25882,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 35996.4,
-      "projectedMonthlyGibSeconds" : 17998.2,
-      "freeTierVcpuPercent" : 19.998,
-      "freeTierGibPercent" : 4.9995,
+      "projectedMonthlyVcpuSeconds" : 36007.200000000004,
+      "projectedMonthlyGibSeconds" : 18003.600000000002,
+      "freeTierVcpuPercent" : 20.004,
+      "freeTierGibPercent" : 5.001,
       "budgetWarning" : false
     }
   },
@@ -1167,7 +1167,7 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-14T12:21:26.530669159Z",
+    "checkedAt" : "2026-12-14T12:40:56.455988252Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-,auto/fix-",
     "scannedOpenPrs" : 0,
