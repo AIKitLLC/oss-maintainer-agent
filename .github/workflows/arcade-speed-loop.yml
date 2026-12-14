@@ -2,7 +2,9 @@ name: ARCADE Speed Loop (auto-review -> merge -> re-dispatch)
 
 # Fast lane for the Embabel Agent improvement loop.
 #
-# Every 10 minutes it runs the existing ForkPrReviewMergeAgent over open auto/arcade-* PRs:
+# It runs when an ARCADE optimizer run completes (workflow_run), on the 10-minute schedule,
+# on repository_dispatch(`arcade-speed-loop`), and via workflow_dispatch. It runs the existing
+# ForkPrReviewMergeAgent over open auto/arcade-* PRs:
 #   - requires the 4/4 CI checks to be green on the exact head SHA, the deterministic diff
 #     policy, and an LLM second opinion;
 #   - marks the PR ready, squash-merges it (deleting the branch), then immediately dispatches
@@ -15,6 +17,11 @@ on:
   schedule:
     - cron: "*/10 * * * *"
   workflow_dispatch:
+  repository_dispatch:
+    types: [arcade-speed-loop]
+  workflow_run:
+    workflows: ["Autonomous ARCADE Optimizer (Google Free Gemini + Embabel Harness)"]
+    types: [completed]
 
 permissions:
   contents: read
@@ -27,7 +34,7 @@ jobs:
   speed-loop:
     name: "ARCADE speed loop (review -> merge -> dispatch)"
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - name: Checkout oss-maintainer-agent
         uses: actions/checkout@v4
@@ -46,6 +53,7 @@ jobs:
 
       - name: Auto-review and merge eligible ARCADE PRs
         id: review
+        timeout-minutes: 28
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OSM_GITHUB_APP_ID: ${{ secrets.OSM_GITHUB_APP_ID }}
@@ -57,17 +65,31 @@ jobs:
           set -o pipefail
           APP_JAR="$(find target -maxdepth 1 -type f -name 'oss-maintainer-agent-*.jar' | head -n 1)"
           LOG="${RUNNER_TEMP}/arcade-speed-loop-review.log"
-          set +e
-          java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
-            net.aikit.ossmaintainer.cli.OssMaintainerCli \
-            --pr-review-only \
-            --auto-merge-fork-prs \
-            --pr-review-repos=AIKitLLC/embabel-agent \
-            --auto-merge-branch-prefixes=auto/arcade-,auto/fix- \
-            --llm=auto | tee "${LOG}"
-          rc=${PIPESTATUS[0]}
-          set -e
-          merged=$(grep -c -- "-> MERGED (" "${LOG}" || true)
+          ALL_LOG="${RUNNER_TEMP}/arcade-speed-loop-review-all.log"
+          : > "${ALL_LOG}"
+          merged=0
+          rc=0
+          # The PR CI takes ~13 minutes. When this run is triggered by workflow_run right after
+          # the optimizer, WAITING_FOR_CI PRs are normal: poll every 50 s for up to ~15 minutes.
+          for attempt in $(seq 1 18); do
+            set +e
+            java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
+              net.aikit.ossmaintainer.cli.OssMaintainerCli \
+              --pr-review-only \
+              --auto-merge-fork-prs \
+              --pr-review-repos=AIKitLLC/embabel-agent \
+              --auto-merge-branch-prefixes=auto/arcade-,auto/fix- \
+              --llm=auto | tee "${LOG}"
+            rc=${PIPESTATUS[0]}
+            set -e
+            cat "${LOG}" >> "${ALL_LOG}"
+            merged=$(grep -c -- "-> MERGED (" "${ALL_LOG}" || true)
+            echo "attempt=${attempt} review_rc=${rc} merged=${merged}"
+            if [ "${rc}" -ne 0 ]; then break; fi
+            if [ "${merged}" -gt 0 ]; then break; fi
+            if ! grep -q "WAITING_FOR_CI" "${LOG}"; then break; fi
+            if [ "${attempt}" -lt 18 ]; then sleep 50; fi
+          done
           echo "review_rc=${rc}" >> "${GITHUB_OUTPUT}"
           echo "merged=${merged}" >> "${GITHUB_OUTPUT}"
           echo "review_rc=${rc} merged=${merged}"

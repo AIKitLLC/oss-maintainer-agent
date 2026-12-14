@@ -34,12 +34,16 @@ distilled lessons).
 | Part | Where | Trigger | Role |
 |---|---|---|---|
 | Optimizer | `.github/workflows/arcade-optimizer.yml` | hourly repository_dispatch + workflow_dispatch | Find an ARCADE task, optimize, verify gates, open a Draft PR |
-| Speed loop (fast lane) | `.github/workflows/arcade-speed-loop.yml` | `*/10 * * * *` + workflow_dispatch | Review, mark ready, squash-merge eligible auto PRs; re-dispatch the optimizer after a merge |
+| Speed loop (fast lane) | `.github/workflows/arcade-speed-loop.yml` | `workflow_run` (after each optimizer run) + `*/10 * * * *` + `repository_dispatch` (`arcade-speed-loop`) + workflow_dispatch | Review, mark ready, squash-merge eligible auto PRs; wait for pending CI; re-dispatch the optimizer after a merge |
 | CI gates | `AIKitLLC/embabel-agent` workflows | on PR / push | ARCADE spec & ArcadeAttest gate, Maven verify (JDK 21), Arcade Architecture Analysis, Redteam Doctrine Gate |
 | Review + merge | `ForkPrReviewMergeAgent` via `OssMaintainerCli --pr-review-only --auto-merge-fork-prs` | called by the speed loop | 4/4 CI on exact head SHA, diff policy (Kotlin src only, <=15 files, <=400 lines, no secrets), LLM second opinion, atomic squash merge |
 | Shared state | `triage-state` branch: `harness/metrics.jsonl`, `harness/lessons.json` | by the optimizer (`--persist-state`) | Cooldown for repeated failures, scorecard, distilled lessons |
 
 ## Fast lane details
+
+Triggers: the primary one is `workflow_run` (fires as soon as an `arcade-optimizer` run completes, i.e. right after a PR is opened). GitHub's 10-minute cron can be delayed, so it is only a backstop; `repository_dispatch` (`arcade-speed-loop`) lets an external scheduler trigger the loop too.
+
+Because PR CI takes ~13 minutes, the review step polls: while it sees `WAITING_FOR_CI` it sleeps 50 s and retries (up to 18 attempts / ~15 minutes) instead of ending the run. Once the four checks are green it merges and re-dispatches the optimizer in the same run.
 
 `arcade-speed-loop.yml` only reviews PRs that the existing reviewer already accepts:
 
