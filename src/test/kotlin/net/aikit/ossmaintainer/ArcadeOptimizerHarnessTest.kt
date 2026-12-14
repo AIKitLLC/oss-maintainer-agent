@@ -215,4 +215,36 @@ class ArcadeOptimizerHarnessTest {
             tmpDir.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun `open branch module-level lock blocks every task in the same module`() {
+        val tmpDir = Files.createTempDirectory("arcade-module-lock-test-")
+        try {
+            val snap = ArcadeRepoSnapshot(
+                specErrors = 0,
+                specWarnings = 0,
+                unmappedEntities = 0,
+                modules = listOf(
+                    ArcadeModuleMetrics(
+                        module = "embabel-agent-shell",
+                        numEntities = 60,
+                        smells = listOf(
+                            ArcadeSmellEntry("Concern Overload", "high", listOf("com.embabel.agent.shell"), "Overloaded"),
+                            ArcadeSmellEntry("Scattered Parasitic Functionality", "high", listOf("com.embabel.agent.shell.support"), "Scattered"),
+                        ),
+                    ),
+                ),
+            )
+            val allTasks = ArcadeTaskDiscovery.discoverTasks(tmpDir, snap)
+            assertEquals(2, allTasks.size)
+            val openBranches = setOf(allTasks.first().branchName)
+            val blockedModules = ArcadeTaskDiscovery.blockedModulesByOpenBranches(allTasks, openBranches)
+            assertEquals(setOf("embabel-agent-shell"), blockedModules)
+            val eligible = ArcadeTaskDiscovery.discoverTasks(tmpDir, snap, openBranches = openBranches)
+                .filter { it.module !in blockedModules }
+            assertTrue(eligible.isEmpty())
+        } finally {
+            tmpDir.toFile().deleteRecursively()
+        }
+    }
 }
