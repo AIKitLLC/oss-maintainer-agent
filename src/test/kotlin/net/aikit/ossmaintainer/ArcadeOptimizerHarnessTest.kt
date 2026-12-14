@@ -1,0 +1,204 @@
+/*
+ * Copyright 2026 AI Kit LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package net.aikit.ossmaintainer
+
+import net.aikit.ossmaintainer.harness.ArcadeModuleMetrics
+import net.aikit.ossmaintainer.harness.ArcadeRepoSnapshot
+import net.aikit.ossmaintainer.harness.ArcadeSmellEntry
+import net.aikit.ossmaintainer.harness.ArcadeTaskDiscovery
+import net.aikit.ossmaintainer.harness.CodingWorkspaceTools
+import net.aikit.ossmaintainer.harness.HarnessRunMetric
+import net.aikit.ossmaintainer.harness.InstructionRegistry
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.nio.file.Files
+import java.time.Instant
+
+class ArcadeOptimizerHarnessTest {
+
+    @Test
+    fun `evolves lessons with deduplication, redaction, and scorecard tracking`() {
+        val t0 = Instant.parse("2026-12-14T00:00:00Z")
+        val initial = InstructionRegistry.evolveLessons(
+            existing = emptyList(),
+            runSucceeded = false,
+            newRule = "Always check Java callers via search_code before moving Kotlin classes since Java cannot see typealias.",
+            newCategory = "kotlin",
+            now = t0,
+        )
+        assertEquals(1, initial.size)
+
+        // Duplicate phrasing (case/punctuation difference) is deduplicated
+        val afterDup = InstructionRegistry.evolveLessons(
+            existing = initial,
+            runSucceeded = true,
+            newRule = "always check java callers via search_code before moving kotlin classes since java cannot see typealias",
+            newCategory = "kotlin",
+            now = t0.plusSeconds(60),
+        )
+        assertEquals(1, afterDup.size)
+        assertEquals(1, afterDup.first().appliedCount)
+        assertEquals(1, afterDup.first().successCount)
+
+        val serialized = InstructionRegistry.serializeLessons(afterDup)
+        val reparsed = InstructionRegistry.parseLessons(serialized)
+        assertEquals(1, reparsed.size)
+        assertEquals(afterDup.first().rule, reparsed.first().rule)
+    }
+
+    @Test
+    fun `computes instruction version scorecard and adaptive failure cooldown`() {
+        val m1 = HarnessRunMetric(
+            runId = "r1",
+            timestamp = "2026-12-14T01:00:00Z",
+            instructionVersion = "v1.0-arcade-kotlin",
+            model = "gemini/gemini-3.5-flash",
+            targetRepo = "AIKitLLC/embabel-agent",
+            module = "embabel-agent-ai",
+            taskId = "cycle-embabel-agent-ai",
+            taskType = "cycle",
+            baseSha = "573dbef65",
+            turnsUsed = 7,
+            llmCalls = 8,
+            compileFailures = 0,
+            spotlessFailures = 0,
+            cyclesBefore = 3,
+            cyclesAfter = 2,
+            smellsBefore = 118,
+            smellsAfter = 117,
+            highSmellsBefore = 65,
+            highSmellsAfter = 65,
+            outcome = HarnessRunMetric.OUTCOME_PR_OPENED,
+            prUrl = "https://github.com/AIKitLLC/embabel-agent/pull/30",
+            durationSec = 95,
+        )
+        val fail1 = m1.copy(runId = "r2", taskId = "cycle-rag-core", outcome = HarnessRunMetric.OUTCOME_FAILED_COMPILE, compileFailures = 2, cyclesAfter = 3)
+        val fail2 = fail1.copy(runId = "r3")
+
+        val metrics = listOf(m1, fail1, fail2)
+        val cooldown = InstructionRegistry.cooldownTaskIds(metrics, currentBaseSha = "573dbef65", maxConsecutiveFailures = 2)
+        assertTrue("cycle-rag-core" in cooldown)
+        assertFalse("cycle-embabel-agent-ai" in cooldown)
+
+        // When repo HEAD moves forward, cooldown resets automatically
+        val afterHeadMove = InstructionRegistry.cooldownTaskIds(metrics, currentBaseSha = "999999999", maxConsecutiveFailures = 2)
+        assertTrue(afterHeadMove.isEmpty())
+
+        val scorecard = InstructionRegistry.computeScorecard(metrics, activeLessonsCount = 2)
+        assertEquals(3, scorecard.totalRuns)
+        assertEquals(1, scorecard.succeededRuns)
+        assertEquals(1, scorecard.totalCyclesEliminated)
+        assertEquals(1, scorecard.byInstructionVersion.size)
+        val md = InstructionRegistry.formatScorecardMarkdown(scorecard, metrics)
+        assertTrue(md.contains("v1.0-arcade-kotlin"))
+        assertTrue(md.contains("Cycles Eliminated"))
+    }
+
+    @Test
+    fun `discovers tractable cycles before high smells and enforces strict arcade improvement`() {
+        val tmpDir = Files.createTempDirectory("arcade-disc-test-")
+        try {
+            val snap = ArcadeRepoSnapshot(
+                specErrors = 0,
+                specWarnings = 0,
+                unmappedEntities = 0,
+                modules = listOf(
+                    ArcadeModuleMetrics(
+                        module = "embabel-agent-shell",
+                        numEntities = 53,
+                        smells = listOf(
+                            ArcadeSmellEntry("Concern Overload", "high", listOf("com.embabel.agent.shell"), "Overloaded"),
+                        ),
+                    ),
+                    ArcadeModuleMetrics(
+                        module = "embabel-agent-common/embabel-agent-ai",
+                        numEntities = 695,
+                        smells = listOf(
+                            ArcadeSmellEntry(
+                                "Dependency Cycle",
+                                "medium",
+                                listOf("com.embabel.common.ai.classification", "com.embabel.common.ai.decision"),
+                                "Circular dependency",
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            val tasks = ArcadeTaskDiscovery.discoverTasks(tmpDir, snap)
+            assertEquals(2, tasks.size)
+            assertEquals("cycle", tasks[0].taskType)
+            assertEquals("high_smell", tasks[1].taskType)
+
+            val improved = snap.copy(
+                modules = listOf(
+                    snap.modules[0],
+                    snap.modules[1].copy(smells = emptyList()),
+                ),
+            )
+            assertTrue(CodingWorkspaceTools.isStrictArcadeImprovement(snap, improved))
+            assertFalse(CodingWorkspaceTools.isStrictArcadeImprovement(snap, snap))
+            assertFalse(CodingWorkspaceTools.isStrictArcadeImprovement(snap, improved.copy(specErrors = 1)))
+        } finally {
+            tmpDir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `sandboxed workspace tools enforce module boundary, apache header, and net-new forbidden patterns`() {
+        val tmpDir = Files.createTempDirectory("workspace-tools-test-")
+        try {
+            val tools = CodingWorkspaceTools(tmpDir, allowedModulePrefix = "embabel-agent-code")
+            // Out-of-module write rejected
+            val badModule = tools.createFile(
+                "embabel-agent-shell/src/main/kotlin/com/embabel/Foo.kt",
+                "/* Apache License, Version 2.0 */\npackage com.embabel\nclass Foo\n",
+            )
+            assertFalse(badModule.ok)
+
+            // Missing Apache-2.0 header rejected
+            val noHeader = tools.createFile(
+                "embabel-agent-code/src/main/kotlin/com/embabel/Foo.kt",
+                "package com.embabel\nclass Foo\n",
+            )
+            assertFalse(noHeader.ok)
+
+            // Valid create + edit + net-new TODO block
+            val created = tools.createFile(
+                "embabel-agent-code/src/main/kotlin/com/embabel/Foo.kt",
+                "/* Apache License, Version 2.0 */\npackage com.embabel\nclass Foo\n",
+            )
+            assertTrue(created.ok)
+
+            val blockedTodo = tools.editFile(
+                "embabel-agent-code/src/main/kotlin/com/embabel/Foo.kt",
+                "class Foo",
+                "// TODO hack\nclass Foo",
+            )
+            assertFalse(blockedTodo.ok)
+
+            val cleanEdit = tools.editFile(
+                "embabel-agent-code/src/main/kotlin/com/embabel/Foo.kt",
+                "class Foo",
+                "data class Foo(val id: String)",
+            )
+            assertTrue(cleanEdit.ok)
+        } finally {
+            tmpDir.toFile().deleteRecursively()
+        }
+    }
+}

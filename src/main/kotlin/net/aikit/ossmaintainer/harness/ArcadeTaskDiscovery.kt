@@ -1,0 +1,291 @@
+/*
+ * Copyright 2026 AI Kit LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package net.aikit.ossmaintainer.harness
+
+import tools.jackson.databind.json.JsonMapper
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.TimeUnit
+import kotlin.io.path.extension
+import kotlin.io.path.isRegularFile
+
+data class ArcadeSmellEntry(
+    val smellType: String,
+    val severity: String,
+    val affectedComponents: List<String>,
+    val description: String,
+)
+
+data class ArcadeModuleMetrics(
+    val module: String,
+    val numEntities: Int,
+    val smells: List<ArcadeSmellEntry>,
+) {
+    val cycleCount: Int get() = smells.count { it.smellType.equals("Dependency Cycle", ignoreCase = true) }
+    val highSmellCount: Int get() = smells.count { it.severity.equals("high", ignoreCase = true) }
+    val totalSmellCount: Int get() = smells.size
+}
+
+data class ArcadeRepoSnapshot(
+    val specErrors: Int,
+    val specWarnings: Int,
+    val unmappedEntities: Int,
+    val modules: List<ArcadeModuleMetrics>,
+) {
+    val totalCycles: Int get() = modules.sumOf { it.cycleCount }
+    val totalHighSmells: Int get() = modules.sumOf { it.highSmellCount }
+    val totalSmells: Int get() = modules.sumOf { it.totalSmellCount }
+
+    fun moduleMetrics(module: String): ArcadeModuleMetrics? =
+        modules.firstOrNull { it.module == module }
+}
+
+data class OptimizationTask(
+    val taskId: String,
+    val taskType: String, // "cycle" | "high_smell"
+    val module: String,
+    val targetPackages: List<String>,
+    val description: String,
+    val branchName: String,
+    val prTitle: String,
+    val edgeSummary: String,
+)
+
+/**
+ * Runs deterministic 2-Level ARCADE FQN analysis on a target repository and discovers
+ * the highest-ROI tractable architectural optimization task (Level-2 cycles first, then high smells).
+ */
+object ArcadeTaskDiscovery {
+    private val mapper: JsonMapper = JsonMapper.builder().build()
+    private val PACKAGE_REGEX = Regex("^\\s*package\\s+([A-Za-z0-9_.]+)", RegexOption.MULTILINE)
+    private val IMPORT_REGEX = Regex("^\\s*import\\s+([A-Za-z0-9_.]+)", RegexOption.MULTILINE)
+
+    fun runArcadeSnapshot(repoDir: Path, timeoutSeconds: Long = 120): ArcadeRepoSnapshot {
+        val script = repoDir.resolve("scripts/arcade_check.py")
+        require(Files.exists(script)) { "Missing ARCADE checker script: $script" }
+
+        val tmpOut = Files.createTempFile("arcade-snapshot-", ".json")
+        try {
+            val pb = ProcessBuilder(
+                "uv",
+                "run",
+                "--with",
+                "arcade-agent==0.4.2",
+                "--with",
+                "tree-sitter-kotlin",
+                "--python",
+                "3.12",
+                "python3",
+                "scripts/arcade_check.py",
+                "--levels",
+                "both",
+                "--json-out",
+                tmpOut.toAbsolutePath().toString(),
+            )
+            pb.directory(repoDir.toFile())
+            val patchDir = repoDir.resolve("scripts/arcade_agent_patch")
+            if (Files.isDirectory(patchDir)) {
+                pb.environment()["PYTHONPATH"] = patchDir.toAbsolutePath().toString()
+            }
+            pb.redirectErrorStream(true)
+            val proc = pb.start()
+            val output = proc.inputStream.bufferedReader().readText()
+            val finished = proc.waitFor(timeoutSeconds, TimeUnit.SECONDS)
+            if (!finished) {
+                proc.destroyForcibly()
+                throw IllegalStateException("arcade_check.py timed out after ${timeoutSeconds}s")
+            }
+            if (proc.exitValue() != 0 || !Files.exists(tmpOut) || Files.size(tmpOut) == 0L) {
+                throw IllegalStateException(
+                    "arcade_check.py failed (exit=${proc.exitValue()}): ${output.takeLast(600)}",
+                )
+            }
+            return parseArcadeJson(Files.readString(tmpOut))
+        } finally {
+            Files.deleteIfExists(tmpOut)
+        }
+    }
+
+    fun parseArcadeJson(rawJson: String): ArcadeRepoSnapshot {
+        val root = mapper.readTree(rawJson)
+        val errors = root.path("errors").asInt(0)
+        val warnings = root.path("warnings").asInt(0)
+        val unmapped = root.path("unmapped_entities").asInt(0)
+        val modules = mutableListOf<ArcadeModuleMetrics>()
+        val pm = root.path("per_module")
+        if (pm.isArray) {
+            for (m in pm) {
+                val modName = m.path("module").asString("").trim()
+                if (modName.isEmpty()) continue
+                val numEntities = m.path("num_entities").asInt(0)
+                val smells = mutableListOf<ArcadeSmellEntry>()
+                val smellsNode = m.path("smells")
+                if (smellsNode.isArray) {
+                    for (s in smellsNode) {
+                        val comps = mutableListOf<String>()
+                        val compNode = s.path("affected_components")
+                        if (compNode.isArray) {
+                            for (c in compNode) {
+                                c.asString("").trim().takeIf { it.isNotEmpty() }?.let { comps += it }
+                            }
+                        }
+                        smells += ArcadeSmellEntry(
+                            smellType = s.path("smell_type").asString(""),
+                            severity = s.path("severity").asString("medium"),
+                            affectedComponents = comps,
+                            description = s.path("description").asString(""),
+                        )
+                    }
+                }
+                modules += ArcadeModuleMetrics(modName, numEntities, smells)
+            }
+        }
+        return ArcadeRepoSnapshot(
+            specErrors = errors,
+            specWarnings = warnings,
+            unmappedEntities = unmapped,
+            modules = modules,
+        )
+    }
+
+    /**
+     * Discovers candidate optimization tasks sorted by highest ROI:
+     * 1. Tractable Level-2 Dependency Cycles (2..8 packages, smallest first).
+     * 2. High-severity Concern Overload / Scattered Parasitic Functionality in compact modules (<= 220 entities).
+     */
+    fun discoverTasks(
+        repoDir: Path,
+        snapshot: ArcadeRepoSnapshot,
+        openBranches: Set<String> = emptySet(),
+        cooldownTaskIds: Set<String> = emptySet(),
+        branchPrefix: String = "auto/arcade-",
+    ): List<OptimizationTask> {
+        val cycleCandidates = mutableListOf<Triple<Int, ArcadeModuleMetrics, ArcadeSmellEntry>>()
+        val smellCandidates = mutableListOf<Triple<Int, ArcadeModuleMetrics, ArcadeSmellEntry>>()
+
+        for (mod in snapshot.modules) {
+            for (smell in mod.smells) {
+                if (smell.smellType.equals("Dependency Cycle", ignoreCase = true)) {
+                    if (smell.affectedComponents.size in 2..8) {
+                        cycleCandidates += Triple(smell.affectedComponents.size, mod, smell)
+                    }
+                } else if (smell.severity.equals("high", ignoreCase = true) && mod.numEntities in 15..220) {
+                    smellCandidates += Triple(mod.numEntities, mod, smell)
+                }
+            }
+        }
+
+        val tasks = mutableListOf<OptimizationTask>()
+        val seenIds = mutableSetOf<String>()
+
+        for ((_, mod, smell) in cycleCandidates.sortedWith(compareBy<Triple<Int, ArcadeModuleMetrics, ArcadeSmellEntry>> { it.first }.thenBy { it.second.numEntities })) {
+            val slug = slugify(mod.module.substringAfterLast('/'))
+            val taskId = "cycle-$slug"
+            val branch = "$branchPrefix$taskId"
+            if (taskId in seenIds || taskId in cooldownTaskIds || branch in openBranches) continue
+            seenIds += taskId
+            val edgeSummary = buildPackageEdgeSummary(repoDir, mod.module, smell.affectedComponents.toSet())
+            val pkgListShort = smell.affectedComponents.joinToString(" <-> ") { it.substringAfterLast('.') }
+            tasks += OptimizationTask(
+                taskId = taskId,
+                taskType = "cycle",
+                module = mod.module,
+                targetPackages = smell.affectedComponents,
+                description = smell.description.ifBlank { "Dependency Cycle: ${smell.affectedComponents.joinToString(" <-> ")}" },
+                branchName = branch,
+                prTitle = "refactor(${mod.module.substringAfterLast('/')}): break Level-2 FQN cycle ($pkgListShort)",
+                edgeSummary = edgeSummary,
+            )
+        }
+
+        for ((_, mod, smell) in smellCandidates.sortedWith(compareBy<Triple<Int, ArcadeModuleMetrics, ArcadeSmellEntry>> { it.first }.thenBy { it.second.module })) {
+            val slug = slugify(mod.module.substringAfterLast('/'))
+            val kindSlug = slugify(smell.smellType).take(18)
+            val taskId = "smell-$slug-$kindSlug"
+            val branch = "$branchPrefix$taskId"
+            if (taskId in seenIds || taskId in cooldownTaskIds || branch in openBranches) continue
+            seenIds += taskId
+            val pkgSummary = buildSmellFileSummary(repoDir, mod.module, smell.affectedComponents.toSet())
+            tasks += OptimizationTask(
+                taskId = taskId,
+                taskType = "high_smell",
+                module = mod.module,
+                targetPackages = smell.affectedComponents,
+                description = "${smell.smellType} [${smell.severity}]: ${smell.affectedComponents.joinToString(", ")}",
+                branchName = branch,
+                prTitle = "refactor(${mod.module.substringAfterLast('/')}): reduce ARCADE ${smell.smellType} smell",
+                edgeSummary = pkgSummary,
+            )
+        }
+
+        return tasks
+    }
+
+    internal fun buildPackageEdgeSummary(repoDir: Path, module: String, packages: Set<String>): String {
+        val srcMain = repoDir.resolve(module).resolve("src/main")
+        if (!Files.isDirectory(srcMain)) return "(no src/main directory found)"
+        val edges = linkedMapOf<Pair<String, String>, MutableList<String>>()
+        Files.walk(srcMain).use { stream ->
+            stream.filter { it.isRegularFile() && (it.extension == "kt" || it.extension == "java") }
+                .sorted()
+                .forEach { file ->
+                    val content = Files.readString(file)
+                    val pkg = PACKAGE_REGEX.find(content)?.groupValues?.getOrNull(1) ?: return@forEach
+                    if (pkg !in packages) return@forEach
+                    val rel = repoDir.relativize(file).toString().replace('\\', '/')
+                    for (m in IMPORT_REGEX.findAll(content)) {
+                        val imp = m.groupValues[1]
+                        for (target in packages) {
+                            if (target != pkg && (imp == target || imp.startsWith("$target."))) {
+                                edges.computeIfAbsent(pkg to target) { mutableListOf() } += "$rel imports $imp"
+                            }
+                        }
+                    }
+                }
+        }
+        if (edges.isEmpty()) return "(no direct import edges found)"
+        return buildString {
+            edges.entries.sortedBy { it.value.size }.forEach { (pair, list) ->
+                appendLine("- `${pair.first}` -> `${pair.second}` (${list.size} import(s)):")
+                list.take(8).forEach { appendLine("  - $it") }
+                if (list.size > 8) appendLine("  - ... (+${list.size - 8} more)")
+            }
+        }.trim()
+    }
+
+    private fun buildSmellFileSummary(repoDir: Path, module: String, packages: Set<String>): String {
+        val srcMain = repoDir.resolve(module).resolve("src/main")
+        if (!Files.isDirectory(srcMain)) return "(no src/main directory found)"
+        val matched = mutableListOf<String>()
+        Files.walk(srcMain).use { stream ->
+            stream.filter { it.isRegularFile() && (it.extension == "kt" || it.extension == "java") }
+                .sorted()
+                .forEach { file ->
+                    val content = Files.readString(file)
+                    val pkg = PACKAGE_REGEX.find(content)?.groupValues?.getOrNull(1) ?: return@forEach
+                    if (packages.isEmpty() || pkg in packages) {
+                        val rel = repoDir.relativize(file).toString().replace('\\', '/')
+                        val lines = content.lineSequence().count()
+                        matched += "- `$rel` (`$pkg`, $lines lines)"
+                    }
+                }
+        }
+        return if (matched.isEmpty()) "(no matching files)" else matched.take(25).joinToString("\n")
+    }
+
+    private fun slugify(raw: String): String =
+        raw.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+}

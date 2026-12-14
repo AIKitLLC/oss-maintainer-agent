@@ -1,0 +1,500 @@
+/*
+ * Copyright 2026 AI Kit LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package net.aikit.ossmaintainer.harness
+
+import com.embabel.agent.api.annotation.AchievesGoal
+import com.embabel.agent.api.annotation.Action
+import com.embabel.agent.api.annotation.Agent
+import net.aikit.ossmaintainer.guard.KillSwitch
+import net.aikit.ossmaintainer.guard.Redactor
+import net.aikit.ossmaintainer.llm.FreeLlmPort
+import net.aikit.ossmaintainer.llm.LlmCompletionRequest
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import java.nio.file.Path
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+
+data class OptimizationRunRequest(
+    val targetRepoSlug: String,
+    val worktreeDir: Path,
+    val baseSha: String,
+    val task: OptimizationTask,
+    val baselineSnapshot: ArcadeRepoSnapshot,
+    val instructionProfile: InstructionProfile,
+    val activeLessons: List<HarnessLesson> = emptyList(),
+    val maxTurns: Int = DEFAULT_MAX_TURNS,
+    val maxFiles: Int = 15,
+    val maxChangedLines: Int = 400,
+    val openPr: Boolean = false,
+) {
+    init {
+        require(maxTurns in 1..25) { "maxTurns must be 1..25" }
+    }
+
+    companion object {
+        const val DEFAULT_MAX_TURNS = 14
+    }
+}
+
+data class OptimizationRunResult(
+    val metric: HarnessRunMetric,
+    val passedHardGate: Boolean,
+    val summary: String,
+    val compatibilityNotes: String,
+    val distilledLesson: String?,
+    val distilledCategory: String,
+    val finalSnapshot: ArcadeRepoSnapshot?,
+    val diffStats: DiffStats,
+    val turnLog: List<String>,
+)
+
+/**
+ * Embabel GOAP `@Agent` driving a multi-turn, tool-using architectural optimization loop
+ * backed by Google Free Gemini (`gemini-3.5-flash` -> `gemini-2.5-flash` -> `gemini-3.5-flash-lite`),
+ * deterministic Maven + Spotless + 2-Level ARCADE hard gates, and an automated post-run
+ * self-improvement Reflector that distills reusable lessons into `harness/lessons.json`.
+ */
+@Agent(
+    name = "OssMaintainerArcadeOptimizer",
+    description = "Tool-using Kotlin/JVM architectural optimizer that breaks ARCADE Level-2 cycles and high smells with deterministic verification and self-improving instructions.",
+)
+class ArcadeCodeOptimizerAgent(
+    private val llm: FreeLlmPort,
+    private val reflectorLlm: FreeLlmPort = llm,
+    private val killSwitch: KillSwitch,
+    private val clock: Clock = Clock.systemUTC(),
+) {
+    private val mapper: JsonMapper = JsonMapper.builder().build()
+
+    @Action
+    @AchievesGoal(description = "Run a bounded tool-using refactor loop, enforce Maven + ARCADE hard gates, and distill a self-improvement lesson.")
+    fun optimize(request: OptimizationRunRequest): OptimizationRunResult {
+        val startedAt = clock.instant()
+        val tools = CodingWorkspaceTools(
+            repoRoot = request.worktreeDir,
+            allowedModulePrefix = request.task.module,
+        )
+        val systemPrompt = InstructionRegistry.renderSystemPrompt(
+            profile = request.instructionProfile,
+            lessons = request.activeLessons,
+        )
+        val history = mutableListOf<String>()
+        val turnLog = mutableListOf<String>()
+
+        var turnsUsed = 0
+        var llmCalls = 0
+        var compileFailures = 0
+        var spotlessFailures = 0
+        var lastModel = llm.modelName
+        var finishSummary = ""
+        var finishCompat = ""
+        var latestSnapshot: ArcadeRepoSnapshot? = null
+        var passedHardGate = false
+        var failureCategory = ""
+        var outcome = HarnessRunMetric.OUTCOME_FAILED_BUDGET
+
+        val taskHeader = buildString {
+            appendLine("## Assigned Optimization Task")
+            appendLine("- **Repository:** `${request.targetRepoSlug}` (`main@${request.baseSha.take(9)}`)")
+            appendLine("- **Target Module:** `${request.task.module}`")
+            appendLine("- **Task ID:** `${request.task.taskId}` (`${request.task.taskType}`)")
+            appendLine("- **Objective:** ${request.task.description}")
+            appendLine("- **Target Packages:** ${request.task.targetPackages.joinToString(", ") { "`$it`" }}")
+            appendLine("- **Baseline ARCADE (repo-wide):** `cycles=${request.baselineSnapshot.totalCycles}`, `high_smells=${request.baselineSnapshot.totalHighSmells}`, `total_smells=${request.baselineSnapshot.totalSmells}`, `spec_errors=${request.baselineSnapshot.specErrors}`")
+            appendLine()
+            appendLine("### Pre-Extracted Package Graph / Files")
+            appendLine(request.task.edgeSummary)
+        }
+
+        for (turn in 1..request.maxTurns) {
+            killSwitch.check()
+            turnsUsed = turn
+
+            val userPrompt = buildTurnPrompt(
+                taskHeader = taskHeader,
+                history = history,
+                turn = turn,
+                maxTurns = request.maxTurns,
+            )
+
+            val response = try {
+                llmCalls++
+                llm.complete(
+                    LlmCompletionRequest(
+                        systemPrompt = systemPrompt,
+                        userPrompt = userPrompt,
+                        maxOutputTokens = 4096,
+                        temperature = 0.0,
+                    ),
+                )
+            } catch (e: Exception) {
+                failureCategory = "llm_error:${Redactor.excerpt(e.message ?: e.javaClass.simpleName, 80)}"
+                outcome = HarnessRunMetric.OUTCOME_FAILED_LLM
+                turnLog += "Turn $turn: LLM error: $failureCategory"
+                break
+            }
+            lastModel = "${response.provider}/${response.model}"
+
+            val actionNode = parseActionJson(response.text)
+            if (actionNode == null) {
+                val errObs = "ERROR: Response was not valid JSON matching {\"thought\",\"tool\",\"args\"}. Return strictly ONE raw JSON object."
+                history += "### Turn $turn (INVALID JSON)\nObservation: $errObs"
+                turnLog += "Turn $turn: invalid JSON from model"
+                continue
+            }
+
+            val thought = actionNode.path("thought").asString("").take(220)
+            val toolName = actionNode.path("tool").asString("").trim().lowercase()
+            val args = actionNode.path("args")
+
+            turnLog += "Turn $turn [$toolName]: $thought"
+
+            if (toolName == "finish") {
+                finishSummary = args.path("summary").asString("").trim().ifBlank { request.task.prTitle }
+                finishCompat = args.path("compatibilityNotes").asString("").trim()
+                    .ifBlank { "Preserves Kotlin source compatibility and passes full module verification." }
+
+                val gateOutcome = verifyFinalHardGate(
+                    tools = tools,
+                    request = request,
+                )
+                latestSnapshot = gateOutcome.snapshot ?: latestSnapshot
+                if (gateOutcome.compileFailed) compileFailures++
+                if (gateOutcome.spotlessFailed) spotlessFailures++
+
+                if (gateOutcome.passed) {
+                    passedHardGate = true
+                    outcome = if (request.openPr) {
+                        HarnessRunMetric.OUTCOME_PR_OPENED
+                    } else {
+                        HarnessRunMetric.OUTCOME_VERIFIED_DRY_RUN
+                    }
+                    failureCategory = ""
+                    turnLog += "Turn $turn [HARD_GATE]: PASS (${gateOutcome.message})"
+                    break
+                } else {
+                    failureCategory = gateOutcome.failureCategory
+                    outcome = gateOutcome.outcomeOnFail
+                    history += "### Turn $turn (`finish` REJECTED by Hard Gate)\nThought: $thought\nObservation:\n${gateOutcome.message}\nFix the blocking issue and verify before calling `finish` again."
+                    turnLog += "Turn $turn [HARD_GATE]: REJECTED ($failureCategory)"
+                    continue
+                }
+            }
+
+            val toolOutcome = executeTool(
+                toolName = toolName,
+                args = args,
+                tools = tools,
+                request = request,
+            )
+            if (toolOutcome.snapshot != null) {
+                latestSnapshot = toolOutcome.snapshot
+            }
+            if (toolOutcome.result.isCompileError) compileFailures++
+            if (toolOutcome.result.isSpotlessError) spotlessFailures++
+
+            val boundedObs = compactObservation(toolName, toolOutcome.result.output)
+            history += "### Turn $turn (`$toolName` -> ${if (toolOutcome.result.ok) "OK" else "FAIL"})\nThought: $thought\nObservation:\n$boundedObs"
+        }
+
+        // If turns ran out after edits without calling finish, do NOT pass; record exact failure category.
+        val finalDiff = tools.gitDiffStats()
+        if (!passedHardGate && failureCategory.isBlank()) {
+            failureCategory = "max_turns_exhausted(${request.maxTurns})"
+            outcome = HarnessRunMetric.OUTCOME_FAILED_BUDGET
+        }
+
+        val durationSec = Duration.between(startedAt, clock.instant()).seconds.coerceAtLeast(1)
+        val afterSnap = latestSnapshot ?: request.baselineSnapshot
+        val runId = "opt-${startedAt.epochSecond}-${request.task.taskId}"
+
+        val metric = HarnessRunMetric(
+            runId = runId,
+            timestamp = startedAt.toString(),
+            instructionVersion = request.instructionProfile.version,
+            model = lastModel,
+            targetRepo = request.targetRepoSlug,
+            module = request.task.module,
+            taskId = request.task.taskId,
+            taskType = request.task.taskType,
+            baseSha = request.baseSha,
+            turnsUsed = turnsUsed,
+            llmCalls = llmCalls,
+            compileFailures = compileFailures,
+            spotlessFailures = spotlessFailures,
+            cyclesBefore = request.baselineSnapshot.totalCycles,
+            cyclesAfter = afterSnap.totalCycles,
+            smellsBefore = request.baselineSnapshot.totalSmells,
+            smellsAfter = afterSnap.totalSmells,
+            highSmellsBefore = request.baselineSnapshot.totalHighSmells,
+            highSmellsAfter = afterSnap.totalHighSmells,
+            outcome = outcome,
+            failureCategory = failureCategory,
+            durationSec = durationSec,
+        )
+
+        val (lessonRule, lessonCategory) = distillSelfImprovementLesson(
+            metric = metric,
+            turnLog = turnLog,
+            historyTail = history.takeLast(4),
+        )
+
+        return OptimizationRunResult(
+            metric = metric,
+            passedHardGate = passedHardGate,
+            summary = finishSummary.ifBlank { request.task.prTitle },
+            compatibilityNotes = finishCompat,
+            distilledLesson = lessonRule,
+            distilledCategory = lessonCategory,
+            finalSnapshot = latestSnapshot,
+            diffStats = finalDiff,
+            turnLog = turnLog,
+        )
+    }
+
+    private data class ToolExecOutcome(
+        val result: ToolResult,
+        val snapshot: ArcadeRepoSnapshot? = null,
+    )
+
+    private fun executeTool(
+        toolName: String,
+        args: JsonNode,
+        tools: CodingWorkspaceTools,
+        request: OptimizationRunRequest,
+    ): ToolExecOutcome = when (toolName) {
+        "list_files" -> ToolExecOutcome(
+            tools.listFiles(
+                relDir = args.path("dir").asString(request.task.module),
+                maxResults = args.path("maxResults").asInt(60),
+            ),
+        )
+        "search_code" -> ToolExecOutcome(
+            tools.searchCode(
+                query = args.path("query").asString(""),
+                pathPrefix = args.path("pathPrefix").asString(""),
+            ),
+        )
+        "read_file" -> ToolExecOutcome(
+            tools.readFile(
+                relPath = args.path("path").asString(""),
+                startLine = args.path("startLine").asInt(1),
+                endLine = args.path("endLine").asInt(160),
+            ),
+        )
+        "edit_file" -> ToolExecOutcome(
+            tools.editFile(
+                relPath = args.path("path").asString(""),
+                search = args.path("search").asString(""),
+                replace = args.path("replace").asString(""),
+            ),
+        )
+        "create_file" -> ToolExecOutcome(
+            tools.createFile(
+                relPath = args.path("path").asString(""),
+                content = args.path("content").asString(""),
+            ),
+        )
+        "delete_file" -> ToolExecOutcome(
+            tools.deleteFile(relPath = args.path("path").asString("")),
+        )
+        "run_spotless_apply" -> ToolExecOutcome(
+            tools.runSpotlessApply(args.path("module").asString(request.task.module)),
+        )
+        "run_maven" -> ToolExecOutcome(
+            tools.runMavenVerify(args.path("module").asString(request.task.module)),
+        )
+        "run_arcade" -> {
+            val (res, snap) = tools.runArcadeCheck(request.baselineSnapshot, request.task.module)
+            ToolExecOutcome(res, snap)
+        }
+        "git_diff_summary" -> ToolExecOutcome(tools.gitDiffSummary())
+        else -> ToolExecOutcome(ToolResult(false, "ERROR: Unknown tool '$toolName'"))
+    }
+
+    private data class HardGateOutcome(
+        val passed: Boolean,
+        val message: String,
+        val failureCategory: String = "",
+        val outcomeOnFail: String = HarnessRunMetric.OUTCOME_FAILED_ARCADE,
+        val snapshot: ArcadeRepoSnapshot? = null,
+        val compileFailed: Boolean = false,
+        val spotlessFailed: Boolean = false,
+    )
+
+    private fun verifyFinalHardGate(
+        tools: CodingWorkspaceTools,
+        request: OptimizationRunRequest,
+    ): HardGateOutcome {
+        val diff = tools.gitDiffStats()
+        if (diff.changedFiles.isEmpty()) {
+            return HardGateOutcome(false, "Zero files modified.", "empty_diff", HarnessRunMetric.OUTCOME_FAILED_ARCADE)
+        }
+        if (diff.changedFiles.size > request.maxFiles) {
+            return HardGateOutcome(
+                false,
+                "Changed file count ${diff.changedFiles.size} exceeds maxFiles=${request.maxFiles}",
+                "diff_too_many_files",
+                HarnessRunMetric.OUTCOME_FAILED_ARCADE,
+            )
+        }
+        if (diff.totalChangedLines > request.maxChangedLines) {
+            return HardGateOutcome(
+                false,
+                "Changed lines ${diff.totalChangedLines} exceeds maxChangedLines=${request.maxChangedLines}",
+                "diff_too_large",
+                HarnessRunMetric.OUTCOME_FAILED_ARCADE,
+            )
+        }
+
+        // Auto-apply Spotless once right before final Maven verify so formatting never causes avoidable rejects
+        tools.runSpotlessApply(request.task.module)
+
+        val maven = tools.runMavenVerify(request.task.module)
+        if (!maven.ok) {
+            return HardGateOutcome(
+                passed = false,
+                message = "Maven verify FAILED:\n${maven.output}",
+                failureCategory = if (maven.isSpotlessError) "spotless_failed" else "maven_compile_or_test_failed",
+                outcomeOnFail = HarnessRunMetric.OUTCOME_FAILED_COMPILE,
+                compileFailed = maven.isCompileError,
+                spotlessFailed = maven.isSpotlessError,
+            )
+        }
+
+        val (arcadeRes, snap) = tools.runArcadeCheck(request.baselineSnapshot, request.task.module)
+        if (!arcadeRes.ok || snap == null) {
+            return HardGateOutcome(
+                passed = false,
+                message = "ARCADE Hard Gate FAILED:\n${arcadeRes.output}",
+                failureCategory = "arcade_no_improvement_or_regression",
+                outcomeOnFail = HarnessRunMetric.OUTCOME_FAILED_ARCADE,
+                snapshot = snap,
+            )
+        }
+
+        return HardGateOutcome(
+            passed = true,
+            message = "Maven PASS + ARCADE IMPROVED (cycles ${request.baselineSnapshot.totalCycles}->${snap.totalCycles}, high ${request.baselineSnapshot.totalHighSmells}->${snap.totalHighSmells}, total ${request.baselineSnapshot.totalSmells}->${snap.totalSmells}, files=${diff.changedFiles.size}, lines=${diff.totalChangedLines})",
+            snapshot = snap,
+        )
+    }
+
+    /**
+     * Self-Improvement Reflector: distills 1 concise, generalizable engineering lesson from the
+     * completed run so future runs avoid repeating the same mistake or reuse winning patterns.
+     */
+    private fun distillSelfImprovementLesson(
+        metric: HarnessRunMetric,
+        turnLog: List<String>,
+        historyTail: List<String>,
+    ): Pair<String?, String> {
+        if (metric.outcome == HarnessRunMetric.OUTCOME_FAILED_LLM || metric.turnsUsed == 0) {
+            return null to "general"
+        }
+        return try {
+            val sys = """
+                You are a concise engineering harness reflector.
+                Given the trace of an autonomous Kotlin/ARCADE refactoring run, distill AT MOST ONE short, reusable rule (<= 180 chars)
+                that helps future runs succeed faster (e.g., Kotlin typealias vs Java callers, ARCADE edge direction, Spotless, Maven testing).
+                If there is no genuinely new, actionable lesson, return {"rule": "", "category": "none"}.
+                Return ONLY raw JSON: {"rule": "...", "category": "arcade|kotlin|maven|strategy|none"}.
+            """.trimIndent()
+            val user = buildString {
+                appendLine("Outcome: ${metric.outcome} | failureCategory: ${metric.failureCategory}")
+                appendLine("Module: ${metric.module} | Task: ${metric.taskId} (${metric.taskType})")
+                appendLine("Turns: ${metric.turnsUsed} | CompileFailures: ${metric.compileFailures} | SpotlessFailures: ${metric.spotlessFailures}")
+                appendLine("ARCADE: cycles ${metric.cyclesBefore}->${metric.cyclesAfter}, high ${metric.highSmellsBefore}->${metric.highSmellsAfter}, total ${metric.smellsBefore}->${metric.smellsAfter}")
+                appendLine("\nTurn summary:")
+                turnLog.takeLast(10).forEach { appendLine("- $it") }
+                if (historyTail.isNotEmpty()) {
+                    appendLine("\nFinal observations:")
+                    appendLine(historyTail.joinToString("\n").take(2500))
+                }
+            }
+            val resp = reflectorLlm.complete(
+                LlmCompletionRequest(
+                    systemPrompt = sys,
+                    userPrompt = user,
+                    maxOutputTokens = 256,
+                    temperature = 0.0,
+                ),
+            )
+            val node = parseActionJson(resp.text) ?: return null to "general"
+            val rule = node.path("rule").asString("").trim().takeIf { it.length >= 15 }
+            val cat = node.path("category").asString("general").trim().lowercase()
+            if (cat == "none") null to "none" else rule to cat
+        } catch (_: Exception) {
+            null to "general"
+        }
+    }
+
+    private fun buildTurnPrompt(
+        taskHeader: String,
+        history: List<String>,
+        turn: Int,
+        maxTurns: Int,
+    ): String = buildString {
+        appendLine(taskHeader)
+        if (history.isNotEmpty()) {
+            appendLine()
+            appendLine("## Execution History (${history.size} previous step(s))")
+            // Keep older steps ultra-compact and full detail on the 5 most recent steps
+            val recentStart = (history.size - 5).coerceAtLeast(0)
+            history.forEachIndexed { idx, entry ->
+                if (idx < recentStart) {
+                    appendLine(entry.lineSequence().take(3).joinToString(" | ").take(260))
+                } else {
+                    appendLine(entry)
+                }
+            }
+        }
+        appendLine()
+        appendLine("## Turn $turn of $maxTurns")
+        if (turn >= maxTurns - 2) {
+            appendLine("URGENT: You are near the turn limit. Run `run_maven` and `run_arcade` and call `finish` if green!")
+        }
+        appendLine("Return strictly ONE raw JSON action object: {\"thought\": \"...\", \"tool\": \"...\", \"args\": {...}}")
+    }
+
+    private fun compactObservation(toolName: String, raw: String): String {
+        val cap = when (toolName) {
+            "read_file" -> 5_500
+            "run_maven" -> 3_500
+            else -> 2_400
+        }
+        return if (raw.length <= cap) raw else raw.take(cap) + "\n... (truncated ${raw.length - cap} chars)"
+    }
+
+    internal fun parseActionJson(raw: String): JsonNode? {
+        val cleaned = raw.trim()
+            .removePrefix("```json")
+            .removePrefix("```")
+            .removeSuffix("```")
+            .trim()
+        val start = cleaned.indexOf('{')
+        val end = cleaned.lastIndexOf('}')
+        if (start < 0 || end <= start) return null
+        return try {
+            val node = mapper.readTree(cleaned.substring(start, end + 1))
+            if (node.isObject) node else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+}

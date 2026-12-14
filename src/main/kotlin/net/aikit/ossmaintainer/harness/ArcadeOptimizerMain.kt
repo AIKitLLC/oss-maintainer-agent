@@ -1,0 +1,398 @@
+/*
+ * Copyright 2026 AI Kit LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package net.aikit.ossmaintainer.harness
+
+import net.aikit.ossmaintainer.config.OssMaintainerSettings
+import net.aikit.ossmaintainer.domain.RepoRef
+import net.aikit.ossmaintainer.github.GitHubAppTokenProvider
+import net.aikit.ossmaintainer.github.GitHubRestForkPrPort
+import net.aikit.ossmaintainer.github.GitHubRestReadPort
+import net.aikit.ossmaintainer.github.GitHubStateBranchStore
+import net.aikit.ossmaintainer.guard.DailyBudgetGuard
+import net.aikit.ossmaintainer.guard.KillSwitch
+import net.aikit.ossmaintainer.guard.OutboundGate
+import net.aikit.ossmaintainer.guard.Redactor
+import net.aikit.ossmaintainer.guard.WriteGuard
+import net.aikit.ossmaintainer.llm.FallbackFreeLlmPort
+import net.aikit.ossmaintainer.llm.FreeLlmPort
+import net.aikit.ossmaintainer.llm.GoogleGenAiRestLlmPort
+import net.aikit.ossmaintainer.llm.GuardedLlmPort
+import net.aikit.ossmaintainer.llm.LlmProviderEndpoint
+import tools.jackson.databind.json.JsonMapper
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Clock
+import java.time.Duration
+import java.util.concurrent.TimeUnit
+import kotlin.system.exitProcess
+
+data class OptimizerCliOptions(
+    val targetDir: Path,
+    val targetRepo: RepoRef = RepoRef.FORK,
+    val instructionsPath: Path? = Path.of("instructions/arcade-optimizer/v1.md"),
+    val models: List<String> = DEFAULT_FREE_GEMINI_MODELS,
+    val maxTurns: Int = OptimizationRunRequest.DEFAULT_MAX_TURNS,
+    val maxTasks: Int = 1,
+    val openPr: Boolean = false,
+    val persistState: Boolean = false,
+    val summaryOut: Path? = null,
+    val taskIdFilter: String? = null,
+) {
+    companion object {
+        val DEFAULT_FREE_GEMINI_MODELS = listOf(
+            "gemini-3.5-flash",
+            "gemini-2.5-flash",
+            "gemini-3.5-flash-lite",
+        )
+
+        fun parse(args: Array<String>, env: (String) -> String? = System::getenv): OptimizerCliOptions {
+            var targetDir = env("OSM_OPTIMIZE_TARGET_DIR")?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
+            var targetRepo = env("OSM_OPTIMIZE_TARGET_REPO")?.takeIf { it.isNotBlank() }?.let { RepoRef.parse(it) } ?: RepoRef.FORK
+            var instructionsPath = env("OSM_OPTIMIZE_INSTRUCTIONS")?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
+                ?: Path.of("instructions/arcade-optimizer/v1.md")
+            var models = env("OSM_GEMINI_MODELS")
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.takeIf { it.isNotEmpty() }
+                ?: DEFAULT_FREE_GEMINI_MODELS
+            var maxTurns = env("OSM_OPTIMIZE_MAX_TURNS")?.toIntOrNull() ?: OptimizationRunRequest.DEFAULT_MAX_TURNS
+            var maxTasks = env("OSM_OPTIMIZE_MAX_TASKS")?.toIntOrNull() ?: 1
+            var openPr = env("OSM_OPTIMIZE_OPEN_PR").equals("true", ignoreCase = true)
+            var persistState = env("OSM_PERSIST_STATE").equals("true", ignoreCase = true)
+            var summaryOut = env("OSM_OPTIMIZE_SUMMARY_OUT")?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
+            var taskIdFilter = env("OSM_OPTIMIZE_TASK_ID")?.takeIf { it.isNotBlank() }
+
+            for (arg in args) {
+                when {
+                    arg.startsWith("--target-dir=") -> targetDir = Path.of(arg.removePrefix("--target-dir="))
+                    arg.startsWith("--target-repo=") -> targetRepo = RepoRef.parse(arg.removePrefix("--target-repo="))
+                    arg.startsWith("--instructions=") -> instructionsPath = Path.of(arg.removePrefix("--instructions="))
+                    arg.startsWith("--models=") -> models = arg.removePrefix("--models=").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                    arg.startsWith("--max-turns=") -> maxTurns = arg.removePrefix("--max-turns=").toInt()
+                    arg.startsWith("--max-tasks=") -> maxTasks = arg.removePrefix("--max-tasks=").toInt()
+                    arg == "--open-pr" -> openPr = true
+                    arg == "--persist-state" -> persistState = true
+                    arg.startsWith("--summary-out=") -> summaryOut = Path.of(arg.removePrefix("--summary-out="))
+                    arg.startsWith("--task-id=") -> taskIdFilter = arg.removePrefix("--task-id=").trim().ifEmpty { null }
+                    else -> throw IllegalArgumentException("Unknown argument: $arg")
+                }
+            }
+            val resolvedDir = requireNotNull(targetDir) { "--target-dir=<path> (or OSM_OPTIMIZE_TARGET_DIR) is required" }
+            require(targetRepo != RepoRef.UPSTREAM) { "Refusing to optimize upstream repository ${RepoRef.UPSTREAM}" }
+            require(models.isNotEmpty()) { "models list must not be empty" }
+            return OptimizerCliOptions(
+                targetDir = resolvedDir,
+                targetRepo = targetRepo,
+                instructionsPath = instructionsPath,
+                models = models,
+                maxTurns = maxTurns.coerceIn(1, 25),
+                maxTasks = maxTasks.coerceIn(1, 3),
+                openPr = openPr,
+                persistState = persistState,
+                summaryOut = summaryOut,
+                taskIdFilter = taskIdFilter,
+            )
+        }
+    }
+}
+
+/**
+ * CLI entrypoint for the autonomous Google Free Gemini + Embabel tool-using ARCADE optimizer.
+ * Dry-run by default; pass `--open-pr` to push verified branches and open PRs on the target fork,
+ * and `--persist-state` to persist `harness/metrics.jsonl` and `harness/lessons.json` on `triage-state`.
+ */
+object ArcadeOptimizerMain {
+    private val mapper: JsonMapper = JsonMapper.builder().build()
+
+    @JvmStatic
+    fun main(args: Array<String>) {
+        try {
+            run(OptimizerCliOptions.parse(args))
+        } catch (e: Exception) {
+            System.err.println("ArcadeOptimizerMain error: ${Redactor.excerpt(e.message ?: e.javaClass.simpleName, 240)}")
+            exitProcess(1)
+        }
+    }
+
+    fun run(options: OptimizerCliOptions, clock: Clock = Clock.systemUTC()) {
+        val settings = OssMaintainerSettings(
+            dryRun = !options.openPr && !options.persistState,
+            maxRequestsPerMinute = 30,
+            rateLimitMaxWait = Duration.ofSeconds(60),
+        )
+        val killSwitch = KillSwitch(settings)
+        killSwitch.check()
+        val gate = OutboundGate.from(settings, killSwitch, clock)
+        val dailyBudget = DailyBudgetGuard(maxCallsPerDay = 80, clock = clock)
+        val writeGuard = WriteGuard(settings, killSwitch, allowedPrRepos = setOf(options.targetRepo))
+        val appTokenProvider = GitHubAppTokenProvider.fromEnv(gate = gate, clock = clock)
+        val stateStore = if (options.persistState) {
+            GitHubStateBranchStore(
+                writeGuard = writeGuard,
+                gate = gate,
+                readTokenProvider = appTokenProvider?.let { p -> { p.tokenForRead() } },
+                writeTokenProvider = appTokenProvider?.let { p -> { repo -> p.tokenForStateBranch(repo) } },
+            )
+        } else {
+            null
+        }
+
+        val apiKey = System.getenv("GEMINI_API_KEY")?.trim().orEmpty()
+        require(apiKey.isNotBlank()) { "GEMINI_API_KEY must be set to run Google Free Gemini optimizer" }
+
+        val providerList: List<FreeLlmPort> = options.models.map { modelName ->
+            GuardedLlmPort(
+                delegate = GoogleGenAiRestLlmPort(
+                    endpoint = LlmProviderEndpoint.GeminiApiFree(model = modelName),
+                    credentialSupplier = { apiKey },
+                    requestTimeout = Duration.ofSeconds(60),
+                ),
+                gate = gate,
+                dailyBudget = dailyBudget,
+            )
+        }
+        val primaryLlm: FreeLlmPort = FallbackFreeLlmPort(providerList)
+        val reflectorLlm: FreeLlmPort = providerList.last()
+
+        val profile = InstructionRegistry.loadInstructionProfile(options.instructionsPath)
+        val remoteMetricsFile = runCatching { stateStore?.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.HARNESS_METRICS_PATH) }.getOrNull()
+        val remoteLessonsFile = runCatching { stateStore?.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.HARNESS_LESSONS_PATH) }.getOrNull()
+        val historicalMetrics = InstructionRegistry.parseMetricsJsonl(remoteMetricsFile?.content).toMutableList()
+        var activeLessons = InstructionRegistry.parseLessons(remoteLessonsFile?.content)
+
+        val baseSha = runGit(options.targetDir, listOf("rev-parse", "HEAD")).trim()
+        val baselineSnapshot = ArcadeTaskDiscovery.runArcadeSnapshot(options.targetDir)
+        println(
+            "Baseline ARCADE (${options.targetRepo.fullName}@${baseSha.take(9)}): " +
+                "cycles=${baselineSnapshot.totalCycles}, high=${baselineSnapshot.totalHighSmells}, " +
+                "total=${baselineSnapshot.totalSmells}, specErrors=${baselineSnapshot.specErrors}",
+        )
+
+        val openBranches = fetchOpenPrBranches(options.targetRepo, writeGuard, gate, appTokenProvider)
+        val cooldownIds = InstructionRegistry.cooldownTaskIds(historicalMetrics, currentBaseSha = baseSha, maxConsecutiveFailures = 2)
+        val discovered = ArcadeTaskDiscovery.discoverTasks(
+            repoDir = options.targetDir,
+            snapshot = baselineSnapshot,
+            openBranches = openBranches,
+            cooldownTaskIds = cooldownIds,
+        ).let { all ->
+            if (options.taskIdFilter != null) all.filter { it.taskId == options.taskIdFilter } else all
+        }
+
+        println("Discovered ${discovered.size} eligible task(s) (openBranches=${openBranches.size}, cooldown=${cooldownIds.size}): ${discovered.take(5).map { it.taskId }}")
+
+        val agent = ArcadeCodeOptimizerAgent(
+            llm = primaryLlm,
+            reflectorLlm = reflectorLlm,
+            killSwitch = killSwitch,
+            clock = clock,
+        )
+
+        val runResults = mutableListOf<OptimizationRunResult>()
+        val selectedTasks = discovered.take(options.maxTasks)
+        for (task in selectedTasks) {
+            println("=== Optimizing ${task.taskId} (${task.module}): ${task.description} ===")
+            val worktreeDir = Files.createTempDirectory("osm-opt-${task.taskId}-")
+            Files.deleteIfExists(worktreeDir)
+            try {
+                runGit(options.targetDir, listOf("worktree", "add", "-B", task.branchName, worktreeDir.toAbsolutePath().toString(), "HEAD"))
+                val res = agent.optimize(
+                    OptimizationRunRequest(
+                        targetRepoSlug = options.targetRepo.fullName,
+                        worktreeDir = worktreeDir,
+                        baseSha = baseSha,
+                        task = task,
+                        baselineSnapshot = baselineSnapshot,
+                        instructionProfile = profile,
+                        activeLessons = activeLessons,
+                        maxTurns = options.maxTurns,
+                        openPr = options.openPr,
+                    ),
+                )
+                var finalMetric = res.metric
+                if (res.passedHardGate && options.openPr) {
+                    val prUrl = commitPushAndOpenPr(
+                        worktreeDir = worktreeDir,
+                        targetRepo = options.targetRepo,
+                        task = task,
+                        result = res,
+                        baseline = baselineSnapshot,
+                        appTokenProvider = appTokenProvider,
+                    )
+                    finalMetric = finalMetric.copy(prUrl = prUrl)
+                    println("OPENED PR: $prUrl")
+                }
+
+                historicalMetrics += finalMetric
+                activeLessons = InstructionRegistry.evolveLessons(
+                    existing = activeLessons,
+                    runSucceeded = finalMetric.succeeded,
+                    newRule = res.distilledLesson,
+                    newCategory = res.distilledCategory,
+                    now = clock.instant(),
+                )
+                runResults += res.copy(metric = finalMetric)
+                println(
+                    "RESULT ${task.taskId}: outcome=${finalMetric.outcome}, turns=${finalMetric.turnsUsed}, " +
+                        "cycles=${finalMetric.cyclesBefore}->${finalMetric.cyclesAfter}, " +
+                        "high=${finalMetric.highSmellsBefore}->${finalMetric.highSmellsAfter}, " +
+                        "total=${finalMetric.smellsBefore}->${finalMetric.smellsAfter}, " +
+                        "lesson=${res.distilledLesson ?: "(none)"}",
+                )
+            } finally {
+                runCatching { runGit(options.targetDir, listOf("worktree", "remove", "--force", worktreeDir.toAbsolutePath().toString())) }
+                runCatching { runGit(options.targetDir, listOf("branch", "-D", task.branchName)) }
+            }
+        }
+
+        if (stateStore != null && runResults.isNotEmpty()) {
+            val metricsContent = historicalMetrics.takeLast(500).joinToString("\n") { InstructionRegistry.serializeMetricLine(it) } + "\n"
+            stateStore.writeFile(
+                target = RepoRef.AGENT_REPO,
+                path = GitHubStateBranchStore.HARNESS_METRICS_PATH,
+                content = metricsContent,
+                commitMessage = "chore(harness): record optimizer metrics (${runResults.last().metric.runId})",
+                existingSha = remoteMetricsFile?.sha,
+            )
+            stateStore.writeFile(
+                target = RepoRef.AGENT_REPO,
+                path = GitHubStateBranchStore.HARNESS_LESSONS_PATH,
+                content = InstructionRegistry.serializeLessons(activeLessons),
+                commitMessage = "chore(harness): evolve self-improvement lessons (${activeLessons.size} active)",
+                existingSha = remoteLessonsFile?.sha,
+            )
+            println("Persisted harness/metrics.jsonl and harness/lessons.json to triage-state branch.")
+        }
+
+        val scorecard = InstructionRegistry.computeScorecard(historicalMetrics, activeLessons.size)
+        val summaryMd = buildString {
+            appendLine(InstructionRegistry.formatScorecardMarkdown(scorecard, historicalMetrics))
+            if (runResults.isNotEmpty()) {
+                appendLine()
+                appendLine("### Turn Trace (Latest Run)")
+                runResults.last().turnLog.forEach { appendLine("- $it") }
+                runResults.last().distilledLesson?.let {
+                    appendLine()
+                    appendLine("**Distilled Self-Improvement Lesson:** `$it`")
+                }
+            }
+        }
+        options.summaryOut?.let { outPath ->
+            Files.writeString(outPath, summaryMd)
+        }
+        println(summaryMd)
+    }
+
+    private fun fetchOpenPrBranches(
+        targetRepo: RepoRef,
+        writeGuard: WriteGuard,
+        gate: OutboundGate,
+        appTokenProvider: GitHubAppTokenProvider?,
+    ): Set<String> = runCatching {
+        val port = GitHubRestForkPrPort(
+            writeGuard = writeGuard,
+            gate = gate,
+            readTokenProvider = appTokenProvider?.let { p -> { p.tokenForRead() } },
+        )
+        port.listOpenPullRequests(targetRepo, limit = 30).map { it.headRef }.toSet()
+    }.getOrDefault(emptySet())
+
+    private fun commitPushAndOpenPr(
+        worktreeDir: Path,
+        targetRepo: RepoRef,
+        task: OptimizationTask,
+        result: OptimizationRunResult,
+        baseline: ArcadeRepoSnapshot,
+        appTokenProvider: GitHubAppTokenProvider?,
+    ): String {
+        val token = appTokenProvider?.tokenForForkPr(targetRepo)
+            ?: System.getenv(GitHubRestForkPrPort.FORK_PR_TOKEN_ENV)?.takeIf { it.isNotBlank() }
+            ?: System.getenv("GITHUB_TOKEN")?.takeIf { it.isNotBlank() }
+            ?: error("Missing GitHub App credentials or OSM_GITHUB_FORK_PR_TOKEN to push PR")
+
+        runGit(worktreeDir, listOf("config", "user.name", "aikit-oss-maintainer[bot]"))
+        runGit(worktreeDir, listOf("config", "user.email", "aikit-oss-maintainer[bot]@users.noreply.github.com"))
+        runGit(worktreeDir, listOf("add", "-A"))
+        runGit(worktreeDir, listOf("commit", "-m", task.prTitle))
+
+        val authRemote = "https://x-access-token:$token@github.com/${targetRepo.fullName}.git"
+        runGit(worktreeDir, listOf("push", "--force-with-lease", authRemote, "HEAD:refs/heads/${task.branchName}"))
+
+        val after = result.finalSnapshot ?: baseline
+        val prBody = buildString {
+            appendLine("## Why")
+            appendLine("Autonomously resolves ARCADE Level-2 finding in `${task.module}`: ${task.description}.")
+            appendLine()
+            appendLine("## Architectural Impact (Measured ARCADE 2-Level FQN)")
+            appendLine("| Metric | Before (`main`) | After (PR) | Delta |")
+            appendLine("|---|---:|---:|---:|")
+            appendLine("| Spec Conformance Errors | `${baseline.specErrors}` | `${after.specErrors}` | `${after.specErrors - baseline.specErrors}` |")
+            appendLine("| Level-2 Dependency Cycles | `${baseline.totalCycles}` | `${after.totalCycles}` | `${after.totalCycles - baseline.totalCycles}` |")
+            appendLine("| Level-2 High Smells | `${baseline.totalHighSmells}` | `${after.totalHighSmells}` | `${after.totalHighSmells - baseline.totalHighSmells}` |")
+            appendLine("| Level-2 Total Smells | `${baseline.totalSmells}` | `${after.totalSmells}` | `${after.totalSmells - baseline.totalSmells}` |")
+            appendLine()
+            appendLine("## Source Compatibility & Verification")
+            appendLine("- **Compatibility:** ${result.compatibilityNotes}")
+            appendLine("- **Diff size:** `${result.diffStats.changedFiles.size}` file(s), `+${result.diffStats.addedLines}/-${result.diffStats.deletedLines}` lines")
+            appendLine("- **Local Hard Gate:** `mvn -B -ntp -pl ${task.module} test spotless:check` **PASS** + `scripts/arcade_check.py --levels both` **PASS**")
+            appendLine("- **Agent Harness:** `OssMaintainerArcadeOptimizer` (`${result.metric.instructionVersion}`, `${result.metric.model}`, `${result.metric.turnsUsed}` turns)")
+        }
+
+        val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
+        val uri = URI.create("${GitHubRestReadPort.DEFAULT_BASE_URL}/repos/${targetRepo.owner}/${targetRepo.name}/pulls")
+        val payload = mapper.writeValueAsString(
+            mapOf(
+                "title" to task.prTitle,
+                "head" to task.branchName,
+                "base" to "main",
+                "body" to Redactor.redact(prBody),
+                "draft" to true,
+            ),
+        )
+        val req = HttpRequest.newBuilder(uri)
+            .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8))
+            .timeout(Duration.ofSeconds(20))
+            .header("Accept", "application/vnd.github+json")
+            .header("Content-Type", "application/json")
+            .header("X-GitHub-Api-Version", GitHubRestReadPort.API_VERSION)
+            .header("User-Agent", GitHubRestReadPort.USER_AGENT)
+            .header("Authorization", "Bearer $token")
+            .build()
+        val resp = client.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+        if (resp.statusCode() !in 200..299) {
+            error("GitHub PR creation returned HTTP ${resp.statusCode()}: ${Redactor.excerpt(resp.body(), 200)}")
+        }
+        return mapper.readTree(resp.body()).path("html_url").asString("")
+    }
+
+    private fun runGit(dir: Path, args: List<String>): String {
+        val pb = ProcessBuilder(listOf("git") + args)
+        pb.directory(dir.toFile())
+        pb.redirectErrorStream(true)
+        val proc = pb.start()
+        val out = proc.inputStream.bufferedReader().readText()
+        if (!proc.waitFor(60, TimeUnit.SECONDS) || proc.exitValue() != 0) {
+            error("git ${args.firstOrNull()} failed: ${Redactor.excerpt(out, 240)}")
+        }
+        return out
+    }
+}

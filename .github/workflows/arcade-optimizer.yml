@@ -1,0 +1,106 @@
+name: Autonomous ARCADE Optimizer (Google Free Gemini + Embabel Harness)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_repo:
+        description: "Target fork repository (owner/name)"
+        type: string
+        default: "AIKitLLC/embabel-agent"
+      models:
+        description: "Google Free Gemini model fallback chain (comma-separated)"
+        type: string
+        default: "gemini-3.5-flash,gemini-2.5-flash,gemini-3.5-flash-lite"
+      max_turns:
+        description: "Max tool-using turns per optimization task (1..25)"
+        type: string
+        default: "14"
+      max_tasks:
+        description: "Max tasks attempted per run (1..3)"
+        type: string
+        default: "1"
+      task_id:
+        description: "Optional specific task_id filter (blank = highest-ROI auto-discovery)"
+        type: string
+        default: ""
+      open_pr:
+        description: "Open Draft PR on target fork when Hard Gate passes 100%"
+        type: boolean
+        default: true
+  schedule:
+    # Runs every 4 hours on public GitHub Actions (unlimited free minutes, $0/month).
+    - cron: "23 */4 * * *"
+
+concurrency:
+  group: arcade-optimizer-${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  optimize-target-repo:
+    name: "Google Free Gemini + Embabel Tool-Using ARCADE Optimizer"
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout oss-maintainer-agent
+        uses: actions/checkout@v4
+
+      - name: Checkout target repository
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}
+          path: target-repo
+          fetch-depth: 50
+
+      - name: Set up JDK 21 (Maven cache)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Set up Python 3.12 & uv (for deterministic ARCADE check)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: pip install --quiet uv
+
+      - name: Pre-install target fork Maven dependencies & build oss-maintainer-agent
+        run: |
+          if [[ -f target-repo/pom.xml && -d target-repo/embabel-agent-api ]]; then
+            (cd target-repo && mvn -B -ntp -pl embabel-agent-dependencies,embabel-agent-api,embabel-agent-jdbc,embabel-agent-common/embabel-agent-ai,embabel-agent-rag/embabel-agent-rag-core,embabel-agent-shell,embabel-agent-skills,embabel-agent-mcp/embabel-agent-mcpserver,embabel-agent-observability,embabel-agent-openai -am install -DskipTests -Dspotless.check.skip=true -Dmaven.gitcommitid.skip=true)
+          fi
+          mvn -B -ntp -DskipTests package dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs
+
+      - name: Run Embabel Tool-Using ARCADE Optimizer (Google Free Gemini + Self-Improvement)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OSM_GITHUB_APP_ID: ${{ secrets.OSM_GITHUB_APP_ID }}
+          OSM_GITHUB_APP_INSTALLATION_ID: ${{ secrets.OSM_GITHUB_APP_INSTALLATION_ID }}
+          OSM_GITHUB_APP_PRIVATE_KEY: ${{ secrets.OSM_GITHUB_APP_PRIVATE_KEY }}
+          OSM_KILL_FILE: /tmp/.osm-kill
+        run: |
+          OPEN_PR_FLAG=""
+          if [[ "${{ github.event_name }}" == "schedule" || "${{ inputs.open_pr }}" == "true" ]]; then
+            OPEN_PR_FLAG="--open-pr"
+          fi
+          TASK_FLAG=""
+          if [[ -n "${{ inputs.task_id }}" ]]; then
+            TASK_FLAG="--task-id=${{ inputs.task_id }}"
+          fi
+          APP_JAR="$(ls target/oss-maintainer-agent-*.jar | head -n 1)"
+          java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
+            net.aikit.ossmaintainer.harness.ArcadeOptimizerMain \
+            --target-dir=target-repo \
+            --target-repo="${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}" \
+            --instructions=instructions/arcade-optimizer/v1.md \
+            --models="${{ inputs.models || 'gemini-3.5-flash,gemini-2.5-flash,gemini-3.5-flash-lite' }}" \
+            --max-turns="${{ inputs.max_turns || '14' }}" \
+            --max-tasks="${{ inputs.max_tasks || '1' }}" \
+            --persist-state \
+            --summary-out="${GITHUB_STEP_SUMMARY}" \
+            ${OPEN_PR_FLAG} ${TASK_FLAG}

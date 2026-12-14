@@ -34,6 +34,7 @@ import net.aikit.ossmaintainer.guard.KillSwitchEngaged
 import net.aikit.ossmaintainer.guard.OutboundGate
 import net.aikit.ossmaintainer.guard.Redactor
 import net.aikit.ossmaintainer.guard.WriteGuard
+import net.aikit.ossmaintainer.harness.InstructionRegistry
 import net.aikit.ossmaintainer.llm.FreeLlmProviders
 import net.aikit.ossmaintainer.triage.ArcadeBenchmarkTracker
 import net.aikit.ossmaintainer.triage.FixPlanCache
@@ -623,9 +624,30 @@ object OssMaintainerCli {
         } else {
             emptyList()
         }
-        val markdown = TriageReportFormatter.toMarkdown(
+        val baseMarkdown = TriageReportFormatter.toMarkdown(
             ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan, telemetry, arcadeHealth, arcadeDelta, upstreamArcade, recentRuns, forkPrReviewReport,
         )
+        val harnessScorecardSection = if (stateStore != null) {
+            runCatching {
+                val hMetrics = InstructionRegistry.parseMetricsJsonl(
+                    stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.HARNESS_METRICS_PATH)?.content,
+                )
+                val hLessons = InstructionRegistry.parseLessons(
+                    stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.HARNESS_LESSONS_PATH)?.content,
+                )
+                if (hMetrics.isNotEmpty()) {
+                    "\n\n" + InstructionRegistry.formatScorecardMarkdown(
+                        InstructionRegistry.computeScorecard(hMetrics, hLessons.size),
+                        hMetrics,
+                    )
+                } else {
+                    ""
+                }
+            }.getOrDefault("")
+        } else {
+            ""
+        }
+        val markdown = baseMarkdown + harnessScorecardSection
         val jsonReport = TriageReportFormatter.toJson(
             ranking, syncLag, forkHealth, coveredByForkPr, nextFixPlan, telemetry, arcadeHealth, arcadeDelta, upstreamArcade, recentRuns, forkPrReviewReport,
         )

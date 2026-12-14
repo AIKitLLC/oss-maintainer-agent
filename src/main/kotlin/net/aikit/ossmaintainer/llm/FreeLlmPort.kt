@@ -46,7 +46,7 @@ data class LlmCompletionRequest(
     init {
         require(systemPrompt.isNotBlank()) { "systemPrompt must not be blank" }
         require(userPrompt.isNotBlank()) { "userPrompt must not be blank" }
-        require(maxOutputTokens in 1..4096) { "maxOutputTokens must be 1..4096" }
+        require(maxOutputTokens in 1..8192) { "maxOutputTokens must be 1..8192" }
         require(temperature in 0.0..1.0) { "temperature must be 0.0..1.0" }
     }
 }
@@ -409,7 +409,20 @@ class GoogleGenAiRestLlmPort(
         }
 
         val root = parseJson(responseText)
-        val text = root.path("candidates").path(0).path("content").path("parts").path(0).path("text").asString("")
+        val parts = root.path("candidates").path(0).path("content").path("parts")
+        var text = ""
+        if (parts.isArray) {
+            val sb = StringBuilder()
+            for (part in parts) {
+                if (part.path("thought").asBoolean(false)) continue
+                val chunk = part.path("text").asString("")
+                if (chunk.isNotEmpty()) sb.append(chunk)
+            }
+            text = sb.toString()
+        }
+        if (text.isBlank()) {
+            text = parts.path(0).path("text").asString("")
+        }
         if (text.isBlank()) {
             throw LlmProviderException(providerName, response.statusCode(), "$providerName returned empty candidate text")
         }
