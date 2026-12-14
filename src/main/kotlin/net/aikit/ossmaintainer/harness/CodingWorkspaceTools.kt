@@ -15,7 +15,9 @@
  */
 package net.aikit.ossmaintainer.harness
 
+import net.aikit.ossmaintainer.guard.KillSwitchEngaged
 import net.aikit.ossmaintainer.guard.Redactor
+import net.aikit.ossmaintainer.rulite.RuliteKnowledgeEngine
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
@@ -46,9 +48,89 @@ class CodingWorkspaceTools(
     val repoRoot: Path,
     val allowedModulePrefix: String,
     private val env: Map<String, String> = System.getenv(),
+    private val rulite: RuliteKnowledgeEngine? = null,
+    private val codeGraphHandle: String? = null,
 ) {
     private val normalizedRoot: Path = repoRoot.toAbsolutePath().normalize()
     private val normalizedModulePrefix: String = allowedModulePrefix.trim('/').let { if (it.isEmpty()) "" else "$it/" }
+
+    fun hasCodeGraph(): Boolean = rulite != null && codeGraphHandle != null
+
+    fun graphLookup(name: String, exact: Boolean = false): ToolResult {
+        val engine = rulite
+        val handle = codeGraphHandle
+        if (engine == null || handle == null) {
+            return ToolResult(false, "rul-sqlite codegraph sidecar is not active; use search_code instead.")
+        }
+        val q = name.trim()
+        if (q.length < 2) return ToolResult(false, "ERROR: name must be at least 2 characters")
+        return try {
+            val hits = engine.lookupSymbols(handle, q, exact = exact)
+            if (hits.isEmpty()) {
+                ToolResult(true, "No codegraph symbols matching '$q'")
+            } else {
+                val lines = hits.take(40).joinToString("\n") { h ->
+                    "[${h.kind}] ${h.name} (${h.path}) fan_in=${h.fanIn} fan_out=${h.fanOut}"
+                }
+                ToolResult(true, lines)
+            }
+        } catch (e: KillSwitchEngaged) {
+            throw e
+        } catch (e: Exception) {
+            ToolResult(false, "ERROR in graph_lookup: ${Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160)}")
+        }
+    }
+
+    fun graphBlastRadius(query: String, k: Int = 5, hops: Int = 2): ToolResult {
+        val engine = rulite
+        val handle = codeGraphHandle
+        if (engine == null || handle == null) {
+            return ToolResult(false, "rul-sqlite codegraph sidecar is not active; use search_code instead.")
+        }
+        val q = query.trim()
+        if (q.length < 2) return ToolResult(false, "ERROR: query must be at least 2 characters")
+        return try {
+            val res = engine.blastRadius(handle, q, k = k.coerceIn(1, 20), hops = hops.coerceIn(0, 4))
+            if (res.nodes.isEmpty()) {
+                ToolResult(true, "No codegraph blast radius hits for '$q'")
+            } else {
+                val header = "Affected=${res.affectedNodeCount} (seeds=${res.seedCount}):"
+                val lines = res.nodes.take(35).joinToString("\n") { h ->
+                    "[${h.kind}] ${h.name} (${h.path})"
+                }
+                ToolResult(true, "$header\n$lines")
+            }
+        } catch (e: KillSwitchEngaged) {
+            throw e
+        } catch (e: Exception) {
+            ToolResult(false, "ERROR in graph_blast_radius: ${Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160)}")
+        }
+    }
+
+    fun semanticCodeSearch(query: String, k: Int = 8, kinds: List<String>? = null): ToolResult {
+        val engine = rulite
+        val handle = codeGraphHandle
+        if (engine == null || handle == null) {
+            return ToolResult(false, "rul-sqlite codegraph sidecar is not active; use search_code instead.")
+        }
+        val q = query.trim()
+        if (q.length < 2) return ToolResult(false, "ERROR: query must be at least 2 characters")
+        return try {
+            val hits = engine.semanticCodeSearch(handle, q, k = k.coerceIn(1, 25), kinds = kinds)
+            if (hits.isEmpty()) {
+                ToolResult(true, "No semantic code matches for '$q'")
+            } else {
+                val lines = hits.joinToString("\n") { h ->
+                    "[${h.kind}] ${h.name} (${h.path})"
+                }
+                ToolResult(true, lines)
+            }
+        } catch (e: KillSwitchEngaged) {
+            throw e
+        } catch (e: Exception) {
+            ToolResult(false, "ERROR in semantic_search: ${Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160)}")
+        }
+    }
 
     fun listFiles(relDir: String, maxResults: Int = 60): ToolResult {
         val dir = resolveReadPath(relDir) ?: return ToolResult(false, "ERROR: Invalid or out-of-bounds directory '$relDir'")

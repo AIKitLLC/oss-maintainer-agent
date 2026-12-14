@@ -34,8 +34,11 @@ import net.aikit.ossmaintainer.guard.KillSwitchEngaged
 import net.aikit.ossmaintainer.guard.OutboundGate
 import net.aikit.ossmaintainer.guard.Redactor
 import net.aikit.ossmaintainer.guard.WriteGuard
+import net.aikit.ossmaintainer.harness.HarnessLesson
 import net.aikit.ossmaintainer.harness.InstructionRegistry
 import net.aikit.ossmaintainer.llm.FreeLlmProviders
+import net.aikit.ossmaintainer.rulite.RuliteDoc
+import net.aikit.ossmaintainer.rulite.RuliteKnowledgeEngine
 import net.aikit.ossmaintainer.triage.ArcadeBenchmarkTracker
 import net.aikit.ossmaintainer.triage.FixPlanCache
 import net.aikit.ossmaintainer.triage.FixPlanner
@@ -87,6 +90,9 @@ data class CliOptions(
     val prReviewRepos: List<RepoRef> = listOf(fork),
     val prReviewOnly: Boolean = false,
     val precomputedPrReviewsPath: Path? = null,
+    val ruliteMode: String = "auto",
+    val ruliteMcpBin: Path? = null,
+    val targetRepoDir: Path? = null,
 ) {
     val effectiveStateBranch: String?
         get() = if (persistState) (stateBranch ?: GitHubStateBranchStore.DEFAULT_STATE_BRANCH) else stateBranch
@@ -131,6 +137,9 @@ data class CliOptions(
         }
         require(prReviewRepos.isNotEmpty()) {
             "prReviewRepos must not be empty"
+        }
+        require(ruliteMode in setOf("auto", "off")) {
+            "ruliteMode must be auto or off (got '$ruliteMode')"
         }
     }
 
@@ -185,6 +194,9 @@ data class CliOptions(
                 ?.takeIf { it.isNotEmpty() }
             var prReviewOnly = isTruthy(nonBlank(env, "OSM_PR_REVIEW_ONLY"))
             var precomputedPrReviewsPath = nonBlank(env, "OSM_PRECOMPUTED_PR_REVIEWS")?.let { Path.of(it) }
+            var ruliteMode = nonBlank(env, RuliteKnowledgeEngine.MODE_ENV)?.trim()?.lowercase() ?: "auto"
+            var ruliteMcpBin = nonBlank(env, RuliteKnowledgeEngine.BIN_ENV)?.let { Path.of(it) }
+            var targetRepoDir = nonBlank(env, RuliteKnowledgeEngine.TARGET_REPO_DIR_ENV)?.let { Path.of(it) }
 
             for (arg in args) {
                 when {
@@ -227,6 +239,12 @@ data class CliOptions(
                     }
                     arg.startsWith("--precomputed-pr-reviews=") ->
                         precomputedPrReviewsPath = Path.of(arg.removePrefix("--precomputed-pr-reviews="))
+                    arg.startsWith("--rulite=") ->
+                        ruliteMode = arg.removePrefix("--rulite=").trim().lowercase()
+                    arg.startsWith("--rulite-mcp-bin=") ->
+                        ruliteMcpBin = Path.of(arg.removePrefix("--rulite-mcp-bin="))
+                    arg.startsWith("--target-repo-dir=") ->
+                        targetRepoDir = Path.of(arg.removePrefix("--target-repo-dir="))
                     else -> throw IllegalArgumentException("Unknown argument: $arg")
                 }
             }
@@ -257,6 +275,9 @@ data class CliOptions(
                 prReviewRepos = prReviewRepos ?: listOf(fork),
                 prReviewOnly = prReviewOnly,
                 precomputedPrReviewsPath = precomputedPrReviewsPath,
+                ruliteMode = ruliteMode,
+                ruliteMcpBin = ruliteMcpBin,
+                targetRepoDir = targetRepoDir,
             )
         }
 
@@ -346,6 +367,7 @@ object OssMaintainerCli {
         var remoteArcadeSha: String? = null
         var arcadeState: StoredArcadeBenchmarkState? = null
         var upstreamArcade: net.aikit.ossmaintainer.domain.ArcadeHealthSnapshot? = null
+        var remoteLessons: List<HarnessLesson> = emptyList()
         if (stateStore != null) {
             try {
                 val remoteCache = stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.CACHE_FILE_PATH)
@@ -414,6 +436,14 @@ object OssMaintainerCli {
                     "Warning: could not load upstream ARCADE baseline from $stateBranch: " +
                         Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160),
                 )
+            }
+            try {
+                val rawLessons = stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.HARNESS_LESSONS_PATH)?.content
+                remoteLessons = InstructionRegistry.parseLessons(rawLessons)
+            } catch (e: KillSwitchEngaged) {
+                throw e
+            } catch (_: Exception) {
+                // Optional lessons file
             }
         }
         val guardedGitHub = GuardedGitHubReadPort(
@@ -555,10 +585,106 @@ object OssMaintainerCli {
         }
         val backlog = agent.readBacklog(UpstreamTriageRequest(options.upstream, options.limit))
         val ranking = agent.rank(backlog)
-        val coveredByForkPr = ForkWorkDeduplicator.matchForkPrs(ranking.items, forkHealth?.pullRequests.orEmpty())
-        val fixPlanner = FixPlanner(llm = freeLlm, cache = fixPlanCache)
-        val nextFixPlan = fixPlanner.selectNextCandidate(ranking, coveredByForkPr)?.let { candidate ->
-            fixPlanner.planFix(candidate, targetRepo = options.fork, dryRun = true, sourceRepo = options.upstream)
+        val (ruliteEngine, initialRuliteTelemetry) = RuliteKnowledgeEngine.openIfAvailable(
+            explicitPath = options.ruliteMcpBin,
+            killSwitch = killSwitch,
+            enabled = options.ruliteMode != "off",
+        )
+        val (coveredByForkPr, nextFixPlan, finalRuliteTelemetry) = try {
+            var docHandle: String? = null
+            var codeGraphHandle: String? = null
+            if (ruliteEngine != null) {
+                val docs = buildList {
+                    ranking.items.asSequence()
+                        .filterNot { it.injectionSuspected }
+                        .map { it.item }
+                        .forEach { item ->
+                            add(
+                                RuliteDoc(
+                                    id = "issue:${item.number}",
+                                    kind = "issue",
+                                    title = item.title,
+                                    body = item.body.take(4_000),
+                                    meta = "url=${item.url}",
+                                ),
+                            )
+                        }
+                    forkHealth?.pullRequests.orEmpty()
+                        .filter { it.state.equals("open", ignoreCase = true) || it.merged }
+                        .forEach { pr ->
+                            add(
+                                RuliteDoc(
+                                    id = "pr:${pr.number}",
+                                    kind = "fork_pr",
+                                    title = pr.title,
+                                    body = "branch=${pr.headBranch} state=${pr.state}",
+                                    meta = "url=${pr.url}",
+                                ),
+                            )
+                        }
+                    remoteLessons.forEach { lesson ->
+                        add(
+                            RuliteDoc(
+                                id = "lesson:${lesson.id}",
+                                kind = "lesson",
+                                title = lesson.rule,
+                                body = "category=${lesson.category}",
+                            ),
+                        )
+                    }
+                }
+                if (docs.isNotEmpty()) {
+                    docHandle = try {
+                        ruliteEngine.ingestDocs(docs)
+                    } catch (e: KillSwitchEngaged) {
+                        throw e
+                    } catch (err: Exception) {
+                        System.err.println("Warning: rul-sqlite doc_ingest skipped: ${Redactor.excerpt(err.message ?: err.javaClass.simpleName, 140)}")
+                        null
+                    }
+                }
+                val repoDir = options.targetRepoDir
+                if (repoDir != null && Files.isDirectory(repoDir)) {
+                    codeGraphHandle = try {
+                        ruliteEngine.ingestJvmCodeGraph(repoDir).first
+                    } catch (e: KillSwitchEngaged) {
+                        throw e
+                    } catch (err: Exception) {
+                        System.err.println("Warning: rul-sqlite JVM codegraph skipped: ${Redactor.excerpt(err.message ?: err.javaClass.simpleName, 140)}")
+                        null
+                    }
+                }
+                if (remoteRunsHistory?.content != null) {
+                    try {
+                        ruliteEngine.verifyRunsWithSql(remoteRunsHistory.content)
+                    } catch (e: KillSwitchEngaged) {
+                        throw e
+                    } catch (err: Exception) {
+                        System.err.println("Warning: rul-sqlite sql_query skipped: ${Redactor.excerpt(err.message ?: err.javaClass.simpleName, 140)}")
+                    }
+                }
+            }
+
+            val covered = ForkWorkDeduplicator.matchForkPrs(
+                ranked = ranking.items,
+                forkPrs = forkHealth?.pullRequests.orEmpty(),
+                rulite = ruliteEngine,
+                docHandle = docHandle,
+            )
+            val fixPlanner = FixPlanner(
+                llm = freeLlm,
+                cache = fixPlanCache,
+                rulite = ruliteEngine,
+                docHandle = docHandle,
+                codeGraphHandle = codeGraphHandle,
+            )
+            val plan = fixPlanner.selectNextCandidate(ranking, covered)?.let { candidate ->
+                fixPlanner.planFix(candidate, targetRepo = options.fork, dryRun = true, sourceRepo = options.upstream)
+            }
+            val tel = ruliteEngine?.telemetrySnapshot() ?: initialRuliteTelemetry
+            Triple(covered, plan, tel)
+        } finally {
+            runCatching { ruliteEngine?.close() }
         }
         val forkPrReviewReport: ForkPrReviewBatchReport? = parallelPrReviewFuture?.let { future ->
             try {
@@ -603,6 +729,7 @@ object OssMaintainerCli {
             fixPlanCacheHit = fixPlanCache.hits() > 0,
             installationScope = installationScope,
             runtimeEmbabelVersion = detectRuntimeEmbabelVersion(),
+            rulite = finalRuliteTelemetry,
         )
         val rolling30d = if (stateStore != null) {
             RollingOpsAggregator.summarize(

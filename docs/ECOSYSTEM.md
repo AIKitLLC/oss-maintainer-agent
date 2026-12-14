@@ -29,6 +29,33 @@ GITHUB_LOCAL_INDEXER_GLOBAL=1 github-local-indexer search "NonRetryable" --json
 
 The helper stores indexes under `~/.local/share` (`GITHUB_LOCAL_INDEXER_GLOBAL=1`) so no SQLite files enter the git workspace.
 
+## 2b. `$0` Local Hybrid FTS + Vector + CodeGraph Sidecar (`AIKitLLC/rul-sqlite`, #44)
+
+For low-latency in-run retrieval, duplicate PR detection, Kotlin/Java blast-radius grounding, and columnar run-history analytics inside the `512Mi` / `1 vCPU` Cloud Run Job budget without provisioning Postgres/ParadeDB or adding AGPL dependencies, `oss-maintainer-agent` optionally spawns `rulite-mcp` ([AIKitLLC/rul-sqlite](https://github.com/AIKitLLC/rul-sqlite), `MIT OR Apache-2.0`) over stdio JSON-RPC 2.0 (`--rows 0`) with 100% graceful fallback when the binary is absent:
+
+- **Deduplication (`ForkWorkDeduplicator`)**: Fuses exact `#num`/CamelCase rules with 3-way Reciprocal Rank Fusion (`doc_search mode="hybrid"`: Rul-verified BM25 + F9 compressed FTS + exact F2 128-dim Cosine `nearest_k`) guarded by a strict precision gate (`ftsMatched && bm25Score >= 2.0 && vectorDistance <= 0.60`).
+- **Grounded Planning (`FixPlanner`)**: Injects top related issues/fork PRs/harness lessons plus real Kotlin/Java `graph_blast_radius` symbols/paths into `<rulite_retrieved_context>` (redacted, passive data).
+- **Optimizer Navigation (`CodingWorkspaceTools` / `ArcadeOptimizerMain`)**: Exposes `graph_lookup`, `semantic_search`, and `graph_blast_radius` (`lang="jvm"`) so autonomous refactors inspect symbols and transitive callers in sub-millisecond RPCs.
+- **SQL Analytics (`verifyRunsWithSql`)**: Verifies `triage-state/history/runs.jsonl` metrics (`COUNT`, `AVG`, `SUM`) through `rulite-sql` (`sql_query`).
+
+Build and benchmark commands:
+
+```bash
+./scripts/build-rulite-mcp.sh      # installs ~/.local/bin/rulite-mcp (5.36 MiB native binary)
+./scripts/bench-rulite-sidecar.sh  # reproduces doc/codegraph/SQL timings & RSS below
+```
+
+Measured baseline (`AIKitLLC/rul-sqlite` PR `#225` commit `2232cfcf`, macOS arm64):
+
+| Workload | Result | Peak RSS |
+|---|---|---|
+| `doc_ingest` + 50 queries (`N=1,000` docs, `recall@5=100.0%`) | `11.84 ms` ingest; `hybrid` p50 `0.499 ms`, `fts_all` p50 `0.152 ms` | `8.89 MiB` |
+| `doc_ingest` + 50 queries (`N=5,000` docs, `recall@5=100.0%`) | `56.00 ms` ingest; `100.90 ms` total vs `185.57 ms` Python scan (`hybrid` p50 `1.753 ms`) | `29.81 MiB` |
+| Kotlin codegraph (`oss-maintainer-agent`, `lang=jvm`) | `565` nodes / `1,395` edges in `18.11 ms`; `graph_blast_radius(k=5, hops=2)` in `0.70 ms` | `< 30 MiB` |
+| `rulite-sql` (`500` runs `COUNT/AVG/SUM`) | Exact `[500, 1450.5, 501]` in `2.01 ms` | `< 30 MiB` |
+
+Flags / env vars: `--rulite=auto|off` (`OSM_RULITE_MODE`), `--rulite-mcp-bin=<path>` (`OSM_RULITE_MCP_BIN`), `--target-repo-dir=<path>` (`OSM_TARGET_REPO_DIR`).
+
 ## 3. Architecture, Doctrine & Repo-Wide Score Optimization (`arcade-agent` + `ArcadeAttest` + `redteam-doctrine`)
 
 As documented in [AGENTS.md](../AGENTS.md):

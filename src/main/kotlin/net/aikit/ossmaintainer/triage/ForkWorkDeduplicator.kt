@@ -17,6 +17,8 @@ package net.aikit.ossmaintainer.triage
 
 import net.aikit.ossmaintainer.domain.ForkPrSummary
 import net.aikit.ossmaintainer.domain.RankedItem
+import net.aikit.ossmaintainer.guard.KillSwitchEngaged
+import net.aikit.ossmaintainer.rulite.RuliteKnowledgeEngine
 
 /**
  * Matches ranked upstream issues against existing open or merged fork PRs so operators
@@ -30,18 +32,61 @@ object ForkWorkDeduplicator {
     fun matchForkPrs(
         ranked: List<RankedItem>,
         forkPrs: List<ForkPrSummary>,
+        rulite: RuliteKnowledgeEngine? = null,
+        docHandle: String? = null,
     ): Map<Int, ForkPrSummary> {
         val activeOrMerged = forkPrs.filter { it.state.equals("open", ignoreCase = true) || it.merged }
         if (activeOrMerged.isEmpty()) return emptyMap()
 
+        val prByDocId = activeOrMerged.associateBy { "pr:${it.number}" }
         val matches = LinkedHashMap<Int, ForkPrSummary>()
+        var hybridMatched = 0
         for (item in ranked) {
-            val match = findMatch(item, activeOrMerged)
-            if (match != null) {
-                matches[item.item.number] = match
+            val exact = findMatch(item, activeOrMerged)
+            if (exact != null) {
+                matches[item.item.number] = exact
+                continue
+            }
+            if (rulite != null && docHandle != null && !item.injectionSuspected) {
+                val semantic = findHybridMatch(item, prByDocId, rulite, docHandle)
+                if (semantic != null) {
+                    matches[item.item.number] = semantic
+                    hybridMatched++
+                }
             }
         }
+        if (rulite != null && hybridMatched > 0) {
+            rulite.recordHybridDedupMatches(hybridMatched)
+        }
         return matches
+    }
+
+    private fun findHybridMatch(
+        ranked: RankedItem,
+        prByDocId: Map<String, ForkPrSummary>,
+        rulite: RuliteKnowledgeEngine,
+        docHandle: String,
+    ): ForkPrSummary? {
+        val query = ranked.item.title.trim().ifBlank { ranked.item.body.take(240).trim() }
+        if (query.isBlank()) return null
+        val hits = try {
+            rulite.searchDocs(
+                handle = docHandle,
+                query = query,
+                k = 5,
+                mode = "hybrid",
+                kinds = listOf("fork_pr"),
+            )
+        } catch (e: KillSwitchEngaged) {
+            throw e
+        } catch (_: Exception) {
+            return null
+        }
+        // Precision firewall: scan top hits and pick the first valid open/merged PR passing
+        // F9 inverted-index token match, strong Rul BM25 overlap, and close exact F2 cosine distance.
+        return hits.firstOrNull { hit ->
+            hit.id in prByDocId && hit.ftsMatched && hit.bm25Score >= 2.0 && hit.vectorDistance <= 0.60
+        }?.let { prByDocId[it.id] }
     }
 
     private fun findMatch(ranked: RankedItem, prs: List<ForkPrSummary>): ForkPrSummary? {
