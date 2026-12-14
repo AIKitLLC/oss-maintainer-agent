@@ -22,6 +22,7 @@ import net.aikit.ossmaintainer.guard.KillSwitch
 import net.aikit.ossmaintainer.guard.Redactor
 import net.aikit.ossmaintainer.llm.FreeLlmPort
 import net.aikit.ossmaintainer.llm.LlmCompletionRequest
+import net.aikit.ossmaintainer.rulite.RuliteKnowledgeEngine
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.nio.file.Path
@@ -41,6 +42,8 @@ data class OptimizationRunRequest(
     val maxFiles: Int = 15,
     val maxChangedLines: Int = 400,
     val openPr: Boolean = false,
+    val rulite: RuliteKnowledgeEngine? = null,
+    val codeGraphHandle: String? = null,
 ) {
     init {
         require(maxTurns in 1..25) { "maxTurns must be 1..25" }
@@ -88,6 +91,8 @@ class ArcadeCodeOptimizerAgent(
         val tools = CodingWorkspaceTools(
             repoRoot = request.worktreeDir,
             allowedModulePrefix = request.task.module,
+            rulite = request.rulite,
+            codeGraphHandle = request.codeGraphHandle,
         )
         val systemPrompt = InstructionRegistry.renderSystemPrompt(
             profile = request.instructionProfile,
@@ -132,6 +137,7 @@ class ArcadeCodeOptimizerAgent(
                 turn = turn,
                 maxTurns = request.maxTurns,
                 editsAppliedSoFar = tools.gitDiffStats().changedFiles.size,
+                hasCodeGraph = tools.hasCodeGraph(),
             )
 
             val response = try {
@@ -341,6 +347,25 @@ class ArcadeCodeOptimizerAgent(
                 pathPrefix = args.path("pathPrefix").asString(""),
             ),
         )
+        "graph_lookup" -> ToolExecOutcome(
+            tools.graphLookup(
+                name = args.path("name").asString(""),
+                exact = args.path("exact").asBoolean(false),
+            ),
+        )
+        "graph_blast_radius" -> ToolExecOutcome(
+            tools.graphBlastRadius(
+                query = args.path("query").asString(""),
+                k = args.path("k").asInt(5),
+                hops = args.path("hops").asInt(2),
+            ),
+        )
+        "semantic_search" -> ToolExecOutcome(
+            tools.semanticCodeSearch(
+                query = args.path("query").asString(""),
+                k = args.path("k").asInt(8),
+            ),
+        )
         "read_file" -> ToolExecOutcome(
             tools.readFile(
                 relPath = args.path("path").asString(""),
@@ -513,8 +538,14 @@ class ArcadeCodeOptimizerAgent(
         turn: Int,
         maxTurns: Int,
         editsAppliedSoFar: Int,
+        hasCodeGraph: Boolean = false,
     ): String = buildString {
         appendLine(taskHeader)
+        if (hasCodeGraph) {
+            appendLine()
+            appendLine("### Fast Sidecar Navigation Tools Available (`rul-sqlite`)")
+            appendLine("Prefer these instant indexed lookups before `search_code`: `graph_lookup` (`{\"name\",\"exact\":false}`), `semantic_search` (`{\"query\",\"k\":8}`), `graph_blast_radius` (`{\"query\",\"k\":5,\"hops\":2}`).")
+        }
         if (history.isNotEmpty()) {
             appendLine()
             appendLine("## Execution History (${history.size} previous turn(s))")

@@ -165,6 +165,40 @@ data class RollingOpsSummary(
     val budgetWarning: Boolean,
 )
 
+/** Retrieved match from the local `rul-sqlite` (`rulite-mcp`) F9 FTS + Rul BM25 + F2 exact vector store. */
+data class RuliteRetrievedHit(
+    val id: String,
+    val kind: String,
+    val title: String,
+    val score: Double,
+    val bm25Score: Double,
+    val vectorDistance: Double,
+    val ftsMatched: Boolean,
+)
+
+/** Structural/semantic symbol hint from `rulite-codegraph`. */
+data class RuliteCodeHint(
+    val name: String,
+    val kind: String,
+    val path: String,
+    val fanIn: Int = 0,
+    val fanOut: Int = 0,
+)
+
+/** Runtime telemetry for the optional `rul-sqlite` (`rulite-mcp`) sidecar engine. */
+data class RuliteSidecarTelemetry(
+    val enabled: Boolean,
+    val binaryPath: String? = null,
+    val indexedDocs: Int = 0,
+    val codeGraphNodes: Int = 0,
+    val codeGraphEdges: Int = 0,
+    val queryCount: Int = 0,
+    val totalQueryMs: Long = 0,
+    val hybridDedupMatches: Int = 0,
+    val sqlVerifiedRuns: Int? = null,
+    val fallbackReason: String? = null,
+)
+
 /** Operational telemetry for a single triage run (`M-OPS-EFFICIENCY`). */
 data class RunTelemetry(
     val completedAt: Instant,
@@ -180,6 +214,7 @@ data class RunTelemetry(
     val installationScope: String? = null,
     val rolling30d: RollingOpsSummary? = null,
     val runtimeEmbabelVersion: String? = null,
+    val rulite: RuliteSidecarTelemetry? = null,
 ) {
     val cacheLookups: Int get() = cacheHits + cacheMisses
     val cacheHitRate: Double

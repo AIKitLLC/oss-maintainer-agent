@@ -31,6 +31,7 @@ import net.aikit.ossmaintainer.llm.FreeLlmPort
 import net.aikit.ossmaintainer.llm.GoogleGenAiRestLlmPort
 import net.aikit.ossmaintainer.llm.GuardedLlmPort
 import net.aikit.ossmaintainer.llm.LlmProviderEndpoint
+import net.aikit.ossmaintainer.rulite.RuliteKnowledgeEngine
 import tools.jackson.databind.json.JsonMapper
 import java.net.URI
 import java.net.http.HttpClient
@@ -55,6 +56,8 @@ data class OptimizerCliOptions(
     val persistState: Boolean = false,
     val summaryOut: Path? = null,
     val taskIdFilter: String? = null,
+    val ruliteMode: String = "auto",
+    val ruliteMcpBin: Path? = null,
 ) {
     companion object {
         val DEFAULT_FREE_GEMINI_MODELS = listOf(
@@ -80,6 +83,8 @@ data class OptimizerCliOptions(
             var persistState = env("OSM_PERSIST_STATE").equals("true", ignoreCase = true)
             var summaryOut = env("OSM_OPTIMIZE_SUMMARY_OUT")?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
             var taskIdFilter = env("OSM_OPTIMIZE_TASK_ID")?.takeIf { it.isNotBlank() }
+            var ruliteMode = env("OSM_RULITE_MODE")?.trim()?.lowercase()?.ifEmpty { null } ?: "auto"
+            var ruliteMcpBin = env("OSM_RULITE_MCP_BIN")?.trim()?.takeIf { it.isNotEmpty() }?.let { Path.of(it) }
 
             for (arg in args) {
                 when {
@@ -93,6 +98,8 @@ data class OptimizerCliOptions(
                     arg == "--persist-state" -> persistState = true
                     arg.startsWith("--summary-out=") -> summaryOut = Path.of(arg.removePrefix("--summary-out="))
                     arg.startsWith("--task-id=") -> taskIdFilter = arg.removePrefix("--task-id=").trim().ifEmpty { null }
+                    arg.startsWith("--rulite=") -> ruliteMode = arg.removePrefix("--rulite=").trim().lowercase()
+                    arg.startsWith("--rulite-mcp-bin=") -> ruliteMcpBin = Path.of(arg.removePrefix("--rulite-mcp-bin="))
                     else -> throw IllegalArgumentException("Unknown argument: $arg")
                 }
             }
@@ -110,6 +117,8 @@ data class OptimizerCliOptions(
                 persistState = persistState,
                 summaryOut = summaryOut,
                 taskIdFilter = taskIdFilter,
+                ruliteMode = ruliteMode,
+                ruliteMcpBin = ruliteMcpBin,
             )
         }
     }
@@ -243,6 +252,26 @@ object ArcadeOptimizerMain {
 
         println("Discovered ${discovered.size} eligible task(s) (openBranches=${openBranches.size}, cooldown=${cooldownIds.size}): ${discovered.take(5).map { it.taskId }}")
 
+        val (ruliteEngine, ruliteInit) = RuliteKnowledgeEngine.openIfAvailable(
+            explicitPath = options.ruliteMcpBin,
+            killSwitch = killSwitch,
+            enabled = options.ruliteMode != "off",
+        )
+        val codeGraphHandle: String? = if (ruliteEngine != null) {
+            runCatching {
+                val (handle, stats) = ruliteEngine.ingestJvmCodeGraph(options.targetDir)
+                println("rul-sqlite sidecar indexed JVM codegraph: nodes=${stats.first}, edges=${stats.second}")
+                handle
+            }.onFailure { err ->
+                System.err.println("Warning: rul-sqlite JVM codegraph skipped: ${Redactor.excerpt(err.message ?: err.javaClass.simpleName, 140)}")
+            }.getOrNull()
+        } else {
+            if (options.ruliteMode != "off") {
+                println("rul-sqlite sidecar fallback: ${ruliteInit.fallbackReason}")
+            }
+            null
+        }
+
         val agent = ArcadeCodeOptimizerAgent(
             llm = primaryLlm,
             reflectorLlm = reflectorLlm,
@@ -270,6 +299,8 @@ object ArcadeOptimizerMain {
                             activeLessons = activeLessons,
                             maxTurns = options.maxTurns,
                             openPr = options.openPr,
+                            rulite = ruliteEngine,
+                            codeGraphHandle = codeGraphHandle,
                         ),
                     )
                     var finalMetric = res.metric
@@ -308,6 +339,7 @@ object ArcadeOptimizerMain {
                 }
             }
         } finally {
+            runCatching { ruliteEngine?.close() }
             if (stateStore != null && runResults.isNotEmpty()) {
                 val metricsContent = historicalMetrics.takeLast(500).joinToString("\n") { InstructionRegistry.serializeMetricLine(it) } + "\n"
                 runCatching {

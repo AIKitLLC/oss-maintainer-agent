@@ -234,6 +234,16 @@ object TriageReportFormatter {
             if (!telemetry.runtimeEmbabelVersion.isNullOrBlank()) {
                 appendLine("- **Embabel runtime**: `${Redactor.excerpt(telemetry.runtimeEmbabelVersion, 80)}`")
             }
+            telemetry.rulite?.let { r ->
+                val summary = if (r.enabled) {
+                    val sqlPart = r.sqlVerifiedRuns?.let { ", sqlRuns=`$it`" } ?: ""
+                    val graphPart = if (r.codeGraphNodes > 0) ", codegraph=`${r.codeGraphNodes}n/${r.codeGraphEdges}e`" else ""
+                    "`active` (docs=`${r.indexedDocs}`$graphPart, queries=`${r.queryCount}` in `${r.totalQueryMs}ms`, hybridDedup=`${r.hybridDedupMatches}`$sqlPart)"
+                } else {
+                    "`fallback` (${Redactor.excerpt(r.fallbackReason ?: "unavailable", 100)})"
+                }
+                appendLine("- **rul-sqlite sidecar**: $summary")
+            }
             telemetry.rolling30d?.let { r ->
                 val p50Sec = String.format(Locale.US, "%.2fs", r.p50DurationMs / 1000.0)
                 val p95Sec = String.format(Locale.US, "%.2fs", r.p95DurationMs / 1000.0)
@@ -424,6 +434,20 @@ object TriageReportFormatter {
                     "fixPlanCacheHit" to t.fixPlanCacheHit,
                     "installationScope" to t.installationScope?.let { Redactor.excerpt(it, 30) },
                     "runtimeEmbabelVersion" to t.runtimeEmbabelVersion?.let { Redactor.excerpt(it, 80) },
+                    "rulite" to t.rulite?.let { rl ->
+                        linkedMapOf(
+                            "enabled" to rl.enabled,
+                            "binaryPath" to rl.binaryPath?.let { Redactor.excerpt(it, 40) },
+                            "indexedDocs" to rl.indexedDocs,
+                            "codeGraphNodes" to rl.codeGraphNodes,
+                            "codeGraphEdges" to rl.codeGraphEdges,
+                            "queryCount" to rl.queryCount,
+                            "totalQueryMs" to rl.totalQueryMs,
+                            "hybridDedupMatches" to rl.hybridDedupMatches,
+                            "sqlVerifiedRuns" to rl.sqlVerifiedRuns,
+                            "fallbackReason" to rl.fallbackReason?.let { Redactor.excerpt(it, 120) },
+                        )
+                    },
                     "rolling30d" to t.rolling30d?.let { r ->
                         linkedMapOf(
                             "windowDays" to r.windowDays,
