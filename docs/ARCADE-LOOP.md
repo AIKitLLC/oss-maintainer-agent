@@ -1,0 +1,92 @@
+# ARCADE closed loop for Embabel Agent
+
+This repository already contains the pieces of an improvement loop. `arcade-speed-loop.yml`
+closes the gap between "optimizer opened a PR" and "next optimizer task is running" without a
+human in the loop.
+
+## Loop at a glance
+
+```text
+  hourly (Cloud Scheduler -> repository_dispatch)
+            |
+            v
+  arcade-optimizer.yml ---- picks up to 2 ARCADE tasks (cycle / high smell)
+            |                 tool-using agent -> Maven + Spotless + ARCADE hard gates
+            |                 opens a Draft PR on AIKitLLC/embabel-agent (auto/arcade-*)
+            v
+  embabel-agent CI --------- 4/4 checks: ARCADE gate, Maven verify, Arcade Analysis, Redteam
+            |
+            v
+  arcade-speed-loop.yml ---- every 10 min (fast lane)
+            |                 ForkPrReviewMergeAgent: scope lock + CI + diff policy + LLM review
+            |                 mark ready -> squash-merge -> branch deleted
+            |                 if merged: --dispatch-optimizer (repository_dispatch) -> next run
+            v
+  main CI ------------------ baseline improves; next task is discovered from the new HEAD
+```
+
+`harness/metrics.jsonl` and `harness/lessons.json` on the `triage-state` branch carry the
+outcome of every run back into the next optimizer run (cooldowns, instruction version win-rates,
+distilled lessons).
+
+## Components
+
+| Part | Where | Trigger | Role |
+|---|---|---|---|
+| Optimizer | `.github/workflows/arcade-optimizer.yml` | hourly repository_dispatch + workflow_dispatch | Find an ARCADE task, optimize, verify gates, open a Draft PR |
+| Speed loop (fast lane) | `.github/workflows/arcade-speed-loop.yml` | `*/10 * * * *` + workflow_dispatch | Review, mark ready, squash-merge eligible auto PRs; re-dispatch the optimizer after a merge |
+| CI gates | `AIKitLLC/embabel-agent` workflows | on PR / push | ARCADE spec & ArcadeAttest gate, Maven verify (JDK 21), Arcade Architecture Analysis, Redteam Doctrine Gate |
+| Review + merge | `ForkPrReviewMergeAgent` via `OssMaintainerCli --pr-review-only --auto-merge-fork-prs` | called by the speed loop | 4/4 CI on exact head SHA, diff policy (Kotlin src only, <=15 files, <=400 lines, no secrets), LLM second opinion, atomic squash merge |
+| Shared state | `triage-state` branch: `harness/metrics.jsonl`, `harness/lessons.json` | by the optimizer (`--persist-state`) | Cooldown for repeated failures, scorecard, distilled lessons |
+
+## Fast lane details
+
+`arcade-speed-loop.yml` only reviews PRs that the existing reviewer already accepts:
+
+- same-repo PR in `AIKitLLC/embabel-agent`, base `main`, branch prefix `auto/arcade-` (also `auto/fix-`),
+  allowed author (`aikit-oss-maintainer[bot]`),
+- 4/4 required CI checks `completed/success` on the exact head SHA,
+- allowed paths, max 15 files / 400 changed lines, Apache header on new Kotlin files, no deleted tests,
+  no forbidden patterns, no secrets,
+- the semantic LLM review must approve at LOW/MEDIUM risk.
+
+When a merge happens (the CLI prints `-> MERGED (`), the next step runs
+`OssMaintainerCli --dispatch-optimizer` which sends the `arcade-optimize` repository_dispatch, so
+the next optimizer run starts immediately instead of waiting for the hourly schedule.
+
+The hourly schedule remains a backup. Both paths use the same `arcade-optimizer-*` concurrency
+group, so runs never overlap.
+
+## Configuration (repository secrets)
+
+Already present for the optimizer workflow:
+
+| Secret | Use |
+|---|---|
+| `GEMINI_API_KEY` | Optimizer + semantic review (Google Free Gemini) |
+| `OSM_GITHUB_APP_ID`, `OSM_GITHUB_APP_INSTALLATION_ID`, `OSM_GITHUB_APP_PRIVATE_KEY` | GitHub App for review, merge, state branch and repository_dispatch |
+
+Optional: add the Colab/NInfer endpoint secrets from `deploy/colab/README.md` to let the optimizer
+try Qwen4-35B-A3B first and fall back to Gemini. The speed loop itself is LLM-light and can stay on
+Gemini.
+
+## Safety / rollback
+
+- Kill switch: set repo variable `OSM_KILL=true` or disable the two workflows in the Actions tab.
+- The speed loop never touches upstream `embabel/embabel-agent`; the reviewer is scope-locked to the fork.
+- It merges only PRs whose CI is green, policy allows and the reviewer approves; the merge is
+  pinned to the audited head SHA.
+- Rollback: disable `arcade-speed-loop.yml`; the hourly optimizer keeps opening Draft PRs for manual
+  review/merge as before.
+
+## Verify
+
+```bash
+# latest optimizer runs and outcomes
+gh run list -R AIKitLLC/oss-maintainer-agent -L 10
+gh run view <run-id> -R AIKitLLC/oss-maintainer-agent --log | grep -E "Baseline ARCADE|RESULT|Overall Pass Rate"
+# speed loop runs
+gh run list -R AIKitLLC/oss-maintainer-agent -w arcade-speed-loop.yml -L 5
+# state on the triage-state branch
+gh api "repos/AIKitLLC/oss-maintainer-agent/contents/harness/metrics.jsonl?ref=triage-state" --jq .content | base64 -d | tail -3
+```
