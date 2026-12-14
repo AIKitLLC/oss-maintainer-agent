@@ -70,6 +70,15 @@ data class OptimizationTask(
  */
 object ArcadeTaskDiscovery {
     private val mapper: JsonMapper = JsonMapper.builder().build()
+
+    /**
+     * Module-level lock: when an open auto/arcade-* PR branch belongs to a task in module M,
+     * every task in M is blocked (same-module PRs conflict after one of them merges, e.g. #35 -> #36).
+     */
+    fun blockedModulesByOpenBranches(
+        allTasks: List<OptimizationTask>,
+        openBranches: Set<String>,
+    ): Set<String> = allTasks.filter { it.branchName in openBranches }.map { it.module }.toSet()
     private val PACKAGE_REGEX = Regex("^\\s*package\\s+([A-Za-z0-9_.]+)", RegexOption.MULTILINE)
     private val IMPORT_REGEX = Regex("^\\s*import\\s+([A-Za-z0-9_.]+)", RegexOption.MULTILINE)
 

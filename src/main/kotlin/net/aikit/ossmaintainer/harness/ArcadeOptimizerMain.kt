@@ -388,16 +388,30 @@ object ArcadeOptimizerMain {
 
         val openBranches = fetchOpenPrBranches(options.targetRepo, writeGuard, gate, appTokenProvider)
         val cooldownIds = InstructionRegistry.cooldownTaskIds(historicalMetrics, currentBaseSha = baseSha, maxConsecutiveFailures = 2)
+
+        // Module-level lock: an open auto/arcade-* PR on module M blocks ALL M tasks. Same-module tasks
+        // edited by two overlapping runs conflict after one merges (PR #35 -> #36 on 2026-12-14).
+        // The unfiltered candidate list maps open branch -> module (branch names derive from task ids).
+        val blockedModules = ArcadeTaskDiscovery.blockedModulesByOpenBranches(
+            allTasks = ArcadeTaskDiscovery.discoverTasks(
+                repoDir = options.targetDir,
+                snapshot = baselineSnapshot,
+                openBranches = emptySet(),
+                cooldownTaskIds = emptySet(),
+            ),
+            openBranches = openBranches,
+        )
+
         val discovered = ArcadeTaskDiscovery.discoverTasks(
             repoDir = options.targetDir,
             snapshot = baselineSnapshot,
             openBranches = openBranches,
             cooldownTaskIds = cooldownIds,
-        ).let { all ->
+        ).filter { it.module !in blockedModules }.let { all ->
             if (options.taskIdFilter != null) all.filter { it.taskId == options.taskIdFilter } else all
         }
 
-        println("Discovered ${discovered.size} eligible task(s) (openBranches=${openBranches.size}, cooldown=${cooldownIds.size}): ${discovered.take(5).map { it.taskId }}")
+        println("Discovered ${discovered.size} eligible task(s) (openBranches=${openBranches.size}, blockedModules=${blockedModules.size}, cooldown=${cooldownIds.size}): ${discovered.take(5).map { it.taskId }}")
 
         val (ruliteEngine, ruliteInit) = RuliteKnowledgeEngine.openIfAvailable(
             explicitPath = options.ruliteMcpBin,
