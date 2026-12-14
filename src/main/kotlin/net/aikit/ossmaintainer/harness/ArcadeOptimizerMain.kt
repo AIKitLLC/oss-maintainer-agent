@@ -369,7 +369,7 @@ object ArcadeOptimizerMain {
             appendLine("## Source Compatibility & Verification")
             appendLine("- **Compatibility:** ${result.compatibilityNotes}")
             appendLine("- **Diff size:** `${result.diffStats.changedFiles.size}` file(s), `+${result.diffStats.addedLines}/-${result.diffStats.deletedLines}` lines")
-            appendLine("- **Local Hard Gate:** `mvn -B -ntp -pl ${task.module} test spotless:check` **PASS** + `scripts/arcade_check.py --levels both` **PASS**")
+            appendLine("- **Local Hard Gate:** `mvn -B -ntp -pl ${task.module} test spotless:check` **PASS** + downstream `-pl ${task.module} -amd test-compile` **PASS** + `scripts/arcade_check.py --levels both` **PASS** (zero per-module regression)")
             appendLine("- **Agent Harness:** `OssMaintainerArcadeOptimizer` (`${result.metric.instructionVersion}`, `${result.metric.model}`, `${result.metric.turnsUsed}` turns)")
         }
 

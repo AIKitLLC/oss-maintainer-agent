@@ -14,7 +14,7 @@ on:
       max_turns:
         description: "Max tool-using turns per optimization task (1..25)"
         type: string
-        default: "16"
+        default: "20"
       max_tasks:
         description: "Max tasks attempted per run (1..3)"
         type: string
@@ -28,8 +28,8 @@ on:
         type: boolean
         default: true
   schedule:
-    # Runs every 4 hours on public GitHub Actions (unlimited free minutes, $0/month).
-    - cron: "23 */4 * * *"
+    # Intensive hourly autonomous optimization on public GitHub Actions (unlimited free minutes, $0/month; off-minute :17 avoids :00 lag).
+    - cron: "17 * * * *"
 
 concurrency:
   group: arcade-optimizer-${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}
@@ -73,7 +73,7 @@ jobs:
       - name: Pre-install target fork Maven dependencies & build oss-maintainer-agent
         run: |
           if [[ -f target-repo/pom.xml && -d target-repo/embabel-agent-api ]]; then
-            (cd target-repo && mvn -B -ntp -pl embabel-agent-dependencies,embabel-agent-api,embabel-agent-jdbc,embabel-agent-common/embabel-agent-ai,embabel-agent-rag/embabel-agent-rag-core,embabel-agent-shell,embabel-agent-skills,embabel-agent-mcp/embabel-agent-mcpserver,embabel-agent-observability,embabel-agent-openai,embabel-agent-autoconfigure/models/embabel-agent-byok-autoconfigure,embabel-agent-autoconfigure/models/embabel-agent-oci-genai-autoconfigure -am install -DskipTests -Dspotless.check.skip=true -Dmaven.gitcommitid.skip=true)
+            (cd target-repo && mvn -B -ntp install -DskipTests -Dspotless.check.skip=true -Dmaven.gitcommitid.skip=true)
           fi
           mvn -B -ntp -DskipTests package dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs
 
@@ -100,7 +100,7 @@ jobs:
             --target-repo="${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}" \
             --instructions=instructions/arcade-optimizer/v2.md \
             --models="${{ inputs.models || 'gemini-3.5-flash,gemini-2.5-flash,gemini-3.5-flash-lite' }}" \
-            --max-turns="${{ inputs.max_turns || '16' }}" \
+            --max-turns="${{ inputs.max_turns || '20' }}" \
             --max-tasks="${{ inputs.max_tasks || '2' }}" \
             --persist-state \
             --summary-out="${GITHUB_STEP_SUMMARY}" \

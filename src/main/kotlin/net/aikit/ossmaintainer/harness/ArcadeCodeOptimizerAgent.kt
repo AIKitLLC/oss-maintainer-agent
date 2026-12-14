@@ -234,8 +234,37 @@ class ArcadeCodeOptimizerAgent(
             }
         }
 
-        // If turns ran out after edits without calling finish, do NOT pass; record exact failure category.
-        val finalDiff = tools.gitDiffStats()
+        // Auto-finish rescue: if the agent already achieved strict ARCADE improvement on the final turn
+        // without an extra turn left to invoke `finish`, still run the full ironclad Hard Gate!
+        var finalDiff = tools.gitDiffStats()
+        if (!passedHardGate &&
+            outcome != HarnessRunMetric.OUTCOME_FAILED_LLM &&
+            finalDiff.changedFiles.isNotEmpty() &&
+            latestSnapshot != null &&
+            CodingWorkspaceTools.isStrictArcadeImprovement(request.baselineSnapshot, latestSnapshot)
+        ) {
+            val rescueGate = verifyFinalHardGate(tools = tools, request = request)
+            latestSnapshot = rescueGate.snapshot ?: latestSnapshot
+            if (rescueGate.compileFailed) compileFailures++
+            if (rescueGate.spotlessFailed) spotlessFailures++
+            if (rescueGate.passed) {
+                passedHardGate = true
+                outcome = if (request.openPr) {
+                    HarnessRunMetric.OUTCOME_PR_OPENED
+                } else {
+                    HarnessRunMetric.OUTCOME_VERIFIED_DRY_RUN
+                }
+                failureCategory = ""
+                finishSummary = request.task.prTitle
+                finishCompat = "Verified with full module tests, Spotless, downstream -amd test-compile, and zero-regression 2-Level ARCADE FQN gate."
+                turnLog += "Auto-Finish [HARD_GATE PASS]: ${rescueGate.message}"
+                finalDiff = tools.gitDiffStats()
+            } else {
+                failureCategory = rescueGate.failureCategory
+                outcome = rescueGate.outcomeOnFail
+                turnLog += "Auto-Finish [HARD_GATE REJECTED]: $failureCategory"
+            }
+        }
         if (!passedHardGate && failureCategory.isBlank()) {
             failureCategory = "max_turns_exhausted(${request.maxTurns})"
             outcome = HarnessRunMetric.OUTCOME_FAILED_BUDGET
@@ -396,6 +425,18 @@ class ArcadeCodeOptimizerAgent(
                 outcomeOnFail = HarnessRunMetric.OUTCOME_FAILED_COMPILE,
                 compileFailed = maven.isCompileError,
                 spotlessFailed = maven.isSpotlessError,
+            )
+        }
+
+        // Ironclad cross-module compatibility gate: compile ALL downstream dependent modules + their tests
+        val downstream = tools.runDownstreamCompileCheck(request.task.module)
+        if (!downstream.ok) {
+            return HardGateOutcome(
+                passed = false,
+                message = "Downstream cross-module compile gate FAILED:\n${downstream.output}",
+                failureCategory = "downstream_module_compile_failed",
+                outcomeOnFail = HarnessRunMetric.OUTCOME_FAILED_COMPILE,
+                compileFailed = true,
             )
         }
 

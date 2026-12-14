@@ -178,7 +178,7 @@ class CodingWorkspaceTools(
     }
 
     fun runSpotlessApply(module: String): ToolResult {
-        val safeMod = module.trim().ifEmpty { allowedModulePrefix }
+        val safeMod = allowedModulePrefix.trim().ifEmpty { module.trim() }
         if (!isValidMavenModule(safeMod)) return ToolResult(false, "ERROR: Invalid module '$safeMod'")
         val res = runProcess(
             listOf("mvn", "-B", "-ntp", "-pl", safeMod, "spotless:apply", "-Dmaven.gitcommitid.skip=true"),
@@ -191,7 +191,7 @@ class CodingWorkspaceTools(
     }
 
     fun runMavenVerify(module: String): ToolResult {
-        val safeMod = module.trim().ifEmpty { allowedModulePrefix }
+        val safeMod = allowedModulePrefix.trim().ifEmpty { module.trim() }
         if (!isValidMavenModule(safeMod)) return ToolResult(false, "ERROR: Invalid module '$safeMod'")
         val res = runProcess(
             listOf(
@@ -230,6 +230,42 @@ class CodingWorkspaceTools(
             output = "FAIL (exit=${res.first}) on $safeMod:\n$errorLines",
             isCompileError = !isSpotless,
             isSpotlessError = isSpotless,
+        )
+    }
+
+    /**
+     * Compiles all downstream Maven modules that depend on [module] (`-pl <module> -amd test-compile`)
+     * to guarantee moving/aliasing Kotlin/Java types breaks ZERO cross-module callers before PR creation.
+     */
+    fun runDownstreamCompileCheck(module: String): ToolResult {
+        val safeMod = allowedModulePrefix.trim().ifEmpty { module.trim() }
+        if (!isValidMavenModule(safeMod)) return ToolResult(false, "ERROR: Invalid module '$safeMod'")
+        val res = runProcess(
+            listOf(
+                "mvn",
+                "-B",
+                "-ntp",
+                "-pl",
+                safeMod,
+                "-amd",
+                "test-compile",
+                "-Dmaven.gitcommitid.skip=true",
+            ),
+            timeoutSec = 420,
+        )
+        if (res.first == 0) {
+            return ToolResult(true, "PASS: Downstream dependent modules compiled cleanly (-pl $safeMod -amd test-compile)")
+        }
+        val errorLines = res.second.lineSequence()
+            .filter { it.startsWith("[ERROR]") || it.contains("error:") || it.contains("Unresolved reference") || it.contains("cannot find symbol") }
+            .toList()
+            .takeLast(45)
+            .joinToString("\n")
+            .ifBlank { tailLines(res.second, 45) }
+        return ToolResult(
+            ok = false,
+            output = "FAIL (exit=${res.first}) downstream compile (-pl $safeMod -amd test-compile):\n$errorLines",
+            isCompileError = true,
         )
     }
 
@@ -371,9 +407,18 @@ class CodingWorkspaceTools(
 
         fun isStrictArcadeImprovement(before: ArcadeRepoSnapshot, after: ArcadeRepoSnapshot): Boolean {
             if (after.specErrors > 0 || after.unmappedEntities > 0) return false
+            if (after.specWarnings > before.specWarnings) return false
             if (after.totalCycles > before.totalCycles) return false
             if (after.totalHighSmells > before.totalHighSmells) return false
             if (after.totalSmells > before.totalSmells) return false
+            // Zero per-module regression across the entire repository
+            val beforeByMod = before.modules.associateBy { it.module }
+            for (afterMod in after.modules) {
+                val prev = beforeByMod[afterMod.module] ?: continue
+                if (afterMod.cycleCount > prev.cycleCount) return false
+                if (afterMod.highSmellCount > prev.highSmellCount) return false
+                if (afterMod.totalSmellCount > prev.totalSmellCount) return false
+            }
             return after.totalCycles < before.totalCycles ||
                 after.totalHighSmells < before.totalHighSmells ||
                 after.totalSmells < before.totalSmells

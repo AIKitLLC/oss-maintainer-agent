@@ -153,6 +153,20 @@ class ArcadeOptimizerHarnessTest {
             assertTrue(CodingWorkspaceTools.isStrictArcadeImprovement(snap, improved))
             assertFalse(CodingWorkspaceTools.isStrictArcadeImprovement(snap, snap))
             assertFalse(CodingWorkspaceTools.isStrictArcadeImprovement(snap, improved.copy(specErrors = 1)))
+            assertFalse(CodingWorkspaceTools.isStrictArcadeImprovement(snap, improved.copy(specWarnings = 1)))
+            // Zero per-module regression: improving module 2 while regressing module 1 must FAIL
+            val regressedMod1 = ArcadeRepoSnapshot(
+                specErrors = 0,
+                specWarnings = 0,
+                unmappedEntities = 0,
+                modules = listOf(
+                    snap.modules[0].copy(
+                        smells = snap.modules[0].smells + ArcadeSmellEntry("Concern Overload", "medium", listOf("com.embabel.agent.shell.extra"), "New smell"),
+                    ),
+                    snap.modules[1].copy(smells = emptyList()),
+                ),
+            )
+            assertFalse(CodingWorkspaceTools.isStrictArcadeImprovement(snap, regressedMod1))
         } finally {
             tmpDir.toFile().deleteRecursively()
         }
