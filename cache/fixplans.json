@@ -214,5 +214,17 @@
     "testFirstSteps" : [ "Write a failing test simulating a slow tool execution inside the tool loop where the total duration exceeds the attempt timeout but individual LLM calls pass qu", "Refactor timeout application so that `executeWithTimeout` wraps only the model request invocations rather than the entire `doTransform` loop.", "Verify test passes and check architecture score for zero cycles." ],
     "riskNotes" : [ "Ensure timeout semantics remain clear for callers expecting a total execution bound.", "Verify exception contract consistency for timeout exceptions thrown inside the inner loop." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2346@2026-12-14T15:07:17Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2346,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2346",
+    "issueTitleExcerpt" : "LLM call timeout covers the whole tool loop, so slow tools trigger retries that repeat them",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2346-llm-call-timeout-covers-the-whole-to",
+    "summary" : "Move the timeout boundary from the entire attempt in AbstractLlmOperations to individual LLM model requests inside ToolLoopLlmOperations to prevent slow tool executions from triggering duplicate retries.",
+    "suspectedScope" : "embabel-core/AbstractLlmOperations.kt, embabel-core/ToolLoopLlmOperations.kt",
+    "testFirstSteps" : [ "Write a failing unit test in ToolLoopLlmOperationsTest simulating a slow tool execution that exceeds the global timeout but has quick individual model calls.", "Refactor executeWithTimeout out of AbstractLlmOperations.Attempts.attempt and apply timeout boundaries strictly to individual model request transformations in T", "Verify that the test passes, check that persistence/restore symmetry and N+1 query guards remain intact, and validate the 2-level ARCADE FQN architecture score." ],
+    "riskNotes" : [ "Ensure timeout semantics do not break existing downstream callers relying on overall attempt timeouts.", "Maintain exception contract consistency by throwing domain-specific timeout/persistence exceptions instead of generic runtime exceptions.", "Preserve observability & trajectory capture (trace_id, turn_index) during granular model request timeouts." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
