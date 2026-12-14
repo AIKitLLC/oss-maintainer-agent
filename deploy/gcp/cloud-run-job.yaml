@@ -46,6 +46,11 @@ spec:
                   value: gemini,openrouter,nvidia,groq
                 - name: OSM_GEMINI_MODEL
                   value: gemini-3.5-flash-lite
+                # $0 local F9 FTS + Rul BM25 + exact F2 vector sidecar (~30 MiB peak RSS within 512Mi budget)
+                - name: OSM_RULITE_MODE
+                  value: auto
+                - name: OSM_RULITE_MCP_BIN
+                  value: /usr/local/bin/rulite-mcp
                 # Secret Manager reference to an API key created on an UNBILLED
                 # Gemini API Free Tier project (hard $0 cap).
                 - name: GOOGLE_API_KEY
