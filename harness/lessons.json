@@ -1,0 +1,8 @@
+[ {
+  "id" : "L-18808",
+  "rule" : "For cycle breaking tasks, immediately run ARCADE first to inspect cycle edges rather than spending turns reading unrelated files.",
+  "category" : "arcade",
+  "createdAt" : "2026-12-14T03:26:48.468288685Z",
+  "appliedCount" : 0,
+  "successCount" : 0
+} ]
