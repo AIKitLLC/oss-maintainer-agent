@@ -1,0 +1,87 @@
+name: ARCADE Speed Loop (auto-review -> merge -> re-dispatch)
+
+# Fast lane for the Embabel Agent improvement loop.
+#
+# Every 10 minutes it runs the existing ForkPrReviewMergeAgent over open auto/arcade-* PRs:
+#   - requires the 4/4 CI checks to be green on the exact head SHA, the deterministic diff
+#     policy, and an LLM second opinion;
+#   - marks the PR ready, squash-merges it (deleting the branch), then immediately dispatches
+#     the next ARCADE optimizer run by repository_dispatch, so the loop does not wait for the
+#     hourly Cloud Scheduler dispatch.
+#
+# The hourly repository_dispatch and arcade-optimizer.yml stay unchanged (same concurrency
+# group), so this workflow is an additive fast path. Disable it in the Actions tab to roll back.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arcade-speed-loop
+  cancel-in-progress: false
+
+jobs:
+  speed-loop:
+    name: "ARCADE speed loop (review -> merge -> dispatch)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout oss-maintainer-agent
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21 (Maven cache)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Build oss-maintainer-agent
+        run: mvn -B -ntp -DskipTests package dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs
+
+      - name: Auto-review and merge eligible ARCADE PRs
+        id: review
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OSM_GITHUB_APP_ID: ${{ secrets.OSM_GITHUB_APP_ID }}
+          OSM_GITHUB_APP_INSTALLATION_ID: ${{ secrets.OSM_GITHUB_APP_INSTALLATION_ID }}
+          OSM_GITHUB_APP_PRIVATE_KEY: ${{ secrets.OSM_GITHUB_APP_PRIVATE_KEY }}
+          OSM_LLM_PROVIDERS: gemini
+          OSM_KILL_FILE: /tmp/.osm-kill
+        run: |
+          set -o pipefail
+          APP_JAR="$(find target -maxdepth 1 -type f -name 'oss-maintainer-agent-*.jar' | head -n 1)"
+          LOG="${RUNNER_TEMP}/arcade-speed-loop-review.log"
+          set +e
+          java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
+            net.aikit.ossmaintainer.cli.OssMaintainerCli \
+            --pr-review-only \
+            --auto-merge-fork-prs \
+            --pr-review-repos=AIKitLLC/embabel-agent \
+            --auto-merge-branch-prefixes=auto/arcade-,auto/fix- \
+            --llm=auto | tee "${LOG}"
+          rc=${PIPESTATUS[0]}
+          set -e
+          merged=$(grep -c -- "-> MERGED (" "${LOG}" || true)
+          echo "review_rc=${rc}" >> "${GITHUB_OUTPUT}"
+          echo "merged=${merged}" >> "${GITHUB_OUTPUT}"
+          echo "review_rc=${rc} merged=${merged}"
+          exit "${rc}"
+
+      - name: Dispatch next ARCADE optimizer after a merge (speed path)
+        if: steps.review.outputs.merged != '0'
+        env:
+          OSM_GITHUB_APP_ID: ${{ secrets.OSM_GITHUB_APP_ID }}
+          OSM_GITHUB_APP_INSTALLATION_ID: ${{ secrets.OSM_GITHUB_APP_INSTALLATION_ID }}
+          OSM_GITHUB_APP_PRIVATE_KEY: ${{ secrets.OSM_GITHUB_APP_PRIVATE_KEY }}
+          OSM_KILL_FILE: /tmp/.osm-kill
+        run: |
+          APP_JAR="$(find target -maxdepth 1 -type f -name 'oss-maintainer-agent-*.jar' | head -n 1)"
+          java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
+            net.aikit.ossmaintainer.cli.OssMaintainerCli \
+            --dispatch-optimizer
