@@ -98,6 +98,11 @@ jobs:
       - name: Run Embabel Tool-Using ARCADE Optimizer (Google Free Gemini + Self-Improvement)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # Optional Colab/NInfer burst endpoint (deploy/colab/README.md). Empty secret = Gemini-only.
+          OSM_COLAB_LLM_URL: ${{ secrets.OSM_COLAB_LLM_URL }}
+          OSM_COLAB_LLM_API_KEY: ${{ secrets.OSM_COLAB_LLM_API_KEY }}
+          OSM_COLAB_LLM_MODEL: ${{ vars.OSM_COLAB_LLM_MODEL || 'Qwen4-35B-A3B' }}
+          OSM_COLAB_LLM_TIMEOUT_SEC: ${{ vars.OSM_COLAB_LLM_TIMEOUT_SEC || '120' }}
           OSM_GITHUB_APP_ID: ${{ secrets.OSM_GITHUB_APP_ID }}
           OSM_GITHUB_APP_INSTALLATION_ID: ${{ secrets.OSM_GITHUB_APP_INSTALLATION_ID }}
           OSM_GITHUB_APP_PRIVATE_KEY: ${{ secrets.OSM_GITHUB_APP_PRIVATE_KEY }}
