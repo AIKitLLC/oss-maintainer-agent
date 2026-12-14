@@ -116,7 +116,7 @@ jobs:
           if [[ -n "${{ inputs.task_id }}" ]]; then
             TASK_FLAG="--task-id=${{ inputs.task_id }}"
           fi
-          APP_JAR="$(ls target/oss-maintainer-agent-*.jar | head -n 1)"
+          APP_JAR="$(find target -maxdepth 1 -type f -name 'oss-maintainer-agent-*.jar' | head -n 1)"
           java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
             net.aikit.ossmaintainer.harness.ArcadeOptimizerMain \
             --target-dir=target-repo \
@@ -130,3 +130,16 @@ jobs:
             --persist-state \
             --summary-out="${GITHUB_STEP_SUMMARY}" \
             ${OPEN_PR_FLAG} ${TASK_FLAG}
+
+      - name: Trigger ARCADE speed loop (post-run hand-off)
+        if: always()
+        env:
+          OSM_GITHUB_APP_ID: ${{ secrets.OSM_GITHUB_APP_ID }}
+          OSM_GITHUB_APP_INSTALLATION_ID: ${{ secrets.OSM_GITHUB_APP_INSTALLATION_ID }}
+          OSM_GITHUB_APP_PRIVATE_KEY: ${{ secrets.OSM_GITHUB_APP_PRIVATE_KEY }}
+          OSM_KILL_FILE: /tmp/.osm-kill
+        run: |
+          APP_JAR="$(find target -maxdepth 1 -type f -name 'oss-maintainer-agent-*.jar' | head -n 1)"
+          java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
+            net.aikit.ossmaintainer.cli.OssMaintainerCli \
+            --dispatch-speed-loop

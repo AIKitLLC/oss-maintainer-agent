@@ -311,6 +311,12 @@ object OssMaintainerCli {
             net.aikit.ossmaintainer.harness.ArcadeOptimizerMain.dispatchViaGitHubApp()
             return
         }
+        if (args.any { it == "--dispatch-speed-loop" }) {
+            net.aikit.ossmaintainer.harness.ArcadeOptimizerMain.dispatchViaGitHubApp(
+                eventType = net.aikit.ossmaintainer.harness.ArcadeOptimizerMain.ARCADE_SPEED_LOOP_EVENT,
+            )
+            return
+        }
         val options = CliOptions.resolve(args)
         val publishEnabled = options.publishStatus || options.postStatusComment
         val writeEnabled = publishEnabled || options.persistState || options.autoReviewForkPrs || options.autoMergeForkPrs

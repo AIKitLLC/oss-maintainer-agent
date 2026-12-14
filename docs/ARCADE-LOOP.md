@@ -41,7 +41,7 @@ distilled lessons).
 
 ## Fast lane details
 
-Triggers: the primary one is `workflow_run` (fires as soon as an `arcade-optimizer` run completes, i.e. right after a PR is opened). GitHub's 10-minute cron can be delayed, so it is only a backstop; `repository_dispatch` (`arcade-speed-loop`) lets an external scheduler trigger the loop too.
+Triggers: the reliable one is an explicit post-run hand-off: the last step of `arcade-optimizer.yml` (`if: always()`) calls `OssMaintainerCli --dispatch-speed-loop`, which sends `repository_dispatch` with event type `arcade-speed-loop` (same App-token mechanism as `--dispatch-optimizer`). `workflow_run` on the ARCADE optimizer is also configured as a belt-and-braces trigger; GitHub's 10-minute cron is only a backstop because schedule runs on this repo are often delayed by hours.
 
 Because PR CI takes ~13 minutes, the review step polls: while it sees `WAITING_FOR_CI` it sleeps 50 s and retries (up to 18 attempts / ~15 minutes) instead of ending the run. Once the four checks are green it merges and re-dispatches the optimizer in the same run.
 
