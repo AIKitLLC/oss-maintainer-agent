@@ -4,13 +4,13 @@
   "dryRun" : false,
   "syncLag" : {
     "ahead" : 44,
-    "behind" : 0,
-    "inSync" : true,
-    "checkedAt" : "2026-12-14T11:21:28.204666464Z"
+    "behind" : 1,
+    "inSync" : false,
+    "checkedAt" : "2026-12-14T12:21:27.063826335Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-14T11:21:29.017162725Z",
+    "checkedAt" : "2026-12-14T12:21:27.863367065Z",
     "recentCiRuns" : [ {
       "id" : 49271328829,
       "workflowName" : "Deploy Snapshots",
@@ -1089,8 +1089,8 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-14T11:21:31.964450133Z",
-    "durationMs" : 8678,
+    "completedAt" : "2026-12-14T12:21:29.239209717Z",
+    "durationMs" : 6947,
     "cacheHits" : 59,
     "cacheMisses" : 0,
     "cacheHitRate" : 1.0,
@@ -1104,17 +1104,17 @@
     "runtimeEmbabelVersion" : "embabel-agent-api 1.5.6-SNAPSHOT (fork AIKitLLC/embabel-agent@d0c5cbc5e)",
     "rolling30d" : {
       "windowDays" : 30,
-      "runCount" : 481,
-      "p50DurationMs" : 7670,
+      "runCount" : 484,
+      "p50DurationMs" : 7665,
       "p95DurationMs" : 18408,
-      "avgCacheHitRate" : 0.9962806156768093,
+      "avgCacheHitRate" : 0.9963064833005894,
       "totalLlmCallsUsed" : 119,
-      "totalLlmCallsSaved" : 25643,
+      "totalLlmCallsSaved" : 25823,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 36007.200000000004,
-      "projectedMonthlyGibSeconds" : 18003.600000000002,
-      "freeTierVcpuPercent" : 20.004,
-      "freeTierGibPercent" : 5.001,
+      "projectedMonthlyVcpuSeconds" : 35996.4,
+      "projectedMonthlyGibSeconds" : 17998.2,
+      "freeTierVcpuPercent" : 19.998,
+      "freeTierGibPercent" : 4.9995,
       "budgetWarning" : false
     }
   },
@@ -1167,7 +1167,7 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-14T11:21:27.647090867Z",
+    "checkedAt" : "2026-12-14T12:21:26.530669159Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-,auto/fix-",
     "scannedOpenPrs" : 0,
