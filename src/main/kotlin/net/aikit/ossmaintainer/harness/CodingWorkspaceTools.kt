@@ -15,6 +15,7 @@
  */
 package net.aikit.ossmaintainer.harness
 
+import net.aikit.ossmaintainer.guard.KillSwitchEngaged
 import net.aikit.ossmaintainer.guard.Redactor
 import net.aikit.ossmaintainer.rulite.RuliteKnowledgeEngine
 import java.nio.file.Files
@@ -73,6 +74,8 @@ class CodingWorkspaceTools(
                 }
                 ToolResult(true, lines)
             }
+        } catch (e: KillSwitchEngaged) {
+            throw e
         } catch (e: Exception) {
             ToolResult(false, "ERROR in graph_lookup: ${Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160)}")
         }
@@ -97,6 +100,8 @@ class CodingWorkspaceTools(
                 }
                 ToolResult(true, "$header\n$lines")
             }
+        } catch (e: KillSwitchEngaged) {
+            throw e
         } catch (e: Exception) {
             ToolResult(false, "ERROR in graph_blast_radius: ${Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160)}")
         }
@@ -120,6 +125,8 @@ class CodingWorkspaceTools(
                 }
                 ToolResult(true, lines)
             }
+        } catch (e: KillSwitchEngaged) {
+            throw e
         } catch (e: Exception) {
             ToolResult(false, "ERROR in semantic_search: ${Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160)}")
         }

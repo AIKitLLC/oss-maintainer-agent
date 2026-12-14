@@ -145,12 +145,16 @@ class RuliteMcpClient private constructor(
                 stdout.readLine()
             }.get(timeout.toMillis().coerceAtLeast(100L), TimeUnit.MILLISECONDS)
         } catch (e: TimeoutException) {
-            close()
+            close(force = true)
             throw RuliteMcpException("rulite-mcp RPC '$method' timed out after ${timeout.toMillis()}ms", e)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            close(force = true)
+            throw RuliteMcpException("rulite-mcp RPC '$method' interrupted", e)
         } catch (e: ExecutionException) {
             throw RuliteMcpException("rulite-mcp RPC '$method' failed: ${Redactor.excerpt(e.cause?.message ?: "io", 180)}", e.cause)
         } catch (e: Exception) {
-            throw RuliteMcpException("rulite-mcp RPC '$method' interrupted: ${Redactor.excerpt(e.message ?: "error", 180)}", e)
+            throw RuliteMcpException("rulite-mcp RPC '$method' failed: ${Redactor.excerpt(e.message ?: "error", 180)}", e)
         }
 
         if (line == null) {
@@ -171,10 +175,23 @@ class RuliteMcpClient private constructor(
     }
 
     override fun close() {
+        close(force = false)
+    }
+
+    private fun close(force: Boolean) {
+        if (force) {
+            // Destroy child first so a wedged stdin.write()/flush() unblocks without monitor deadlock.
+            runCatching { process.destroyForcibly() }
+            runCatching { process.waitFor(1000, TimeUnit.MILLISECONDS) }
+            runCatching { stdin.close() }
+            runCatching { stdout.close() }
+            return
+        }
         runCatching { stdin.close() }
         runCatching {
             if (!process.waitFor(1500, TimeUnit.MILLISECONDS)) {
                 process.destroyForcibly()
+                process.waitFor(500, TimeUnit.MILLISECONDS)
             }
         }
         runCatching { stdout.close() }
@@ -182,7 +199,10 @@ class RuliteMcpClient private constructor(
 
     companion object {
         private const val PROTOCOL_VERSION = "2024-11-05"
-        private val SECRET_ENV_PATTERN = Regex("(TOKEN|KEY|SECRET|PASS|AUTH|CREDENTIAL)", RegexOption.IGNORE_CASE)
+        private val SECRET_ENV_PATTERN = Regex(
+            "(TOKEN|KEY|SECRET|PASS|AUTH|CREDENTIAL|JDBC|DATABASE_URL|DSN|COOKIE|PRIVATE)",
+            RegexOption.IGNORE_CASE,
+        )
 
         /** Filter parent environment before passing to child subprocesses. */
         internal fun scrubEnvironment(env: MutableMap<String, String>) {

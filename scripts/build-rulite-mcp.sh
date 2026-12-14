@@ -3,7 +3,7 @@
 set -euo pipefail
 
 RULITE_REPO="${RULITE_REPO:-https://github.com/AIKitLLC/rul-sqlite.git}"
-RULITE_REF="${RULITE_REF:-feat/jvm-codegraph-and-doc-channel}"
+RULITE_REF="${RULITE_REF:-f99bb43e5c1a41716bb2fae0b489b42e8e3fdf04}"
 RULITE_INSTALL_DIR="${RULITE_INSTALL_DIR:-${HOME}/.local/bin}"
 WORK_DIR="${RULITE_BUILD_DIR:-/tmp/rulite-mcp-build-$$}"
 
@@ -17,12 +17,15 @@ if ! command -v cargo >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "Cloning ${RULITE_REPO} @ ${RULITE_REF}..."
-git clone --depth 1 --branch "${RULITE_REF}" "${RULITE_REPO}" "${WORK_DIR}"
+echo "Fetching ${RULITE_REPO} @ ${RULITE_REF}..."
+mkdir -p "${WORK_DIR}"
+git -C "${WORK_DIR}" init -q
+git -C "${WORK_DIR}" fetch --depth 1 "${RULITE_REPO}" "${RULITE_REF}"
+git -C "${WORK_DIR}" checkout -q FETCH_HEAD
 PINNED_SHA="$(git -C "${WORK_DIR}" rev-parse --short HEAD)"
 
 echo "Building rulite-mcp (release) at ${PINNED_SHA}..."
-cargo build --release --manifest-path "${WORK_DIR}/Cargo.toml" -p rulite-mcp
+cargo build --locked --release --manifest-path "${WORK_DIR}/Cargo.toml" -p rulite-mcp --bin rulite-mcp
 
 mkdir -p "${RULITE_INSTALL_DIR}"
 cp "${WORK_DIR}/target/release/rulite-mcp" "${RULITE_INSTALL_DIR}/rulite-mcp"

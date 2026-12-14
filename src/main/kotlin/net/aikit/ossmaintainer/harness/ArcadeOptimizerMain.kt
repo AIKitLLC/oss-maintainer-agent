@@ -23,6 +23,7 @@ import net.aikit.ossmaintainer.github.GitHubRestReadPort
 import net.aikit.ossmaintainer.github.GitHubStateBranchStore
 import net.aikit.ossmaintainer.guard.DailyBudgetGuard
 import net.aikit.ossmaintainer.guard.KillSwitch
+import net.aikit.ossmaintainer.guard.KillSwitchEngaged
 import net.aikit.ossmaintainer.guard.OutboundGate
 import net.aikit.ossmaintainer.guard.Redactor
 import net.aikit.ossmaintainer.guard.WriteGuard
@@ -106,6 +107,7 @@ data class OptimizerCliOptions(
             val resolvedDir = requireNotNull(targetDir) { "--target-dir=<path> (or OSM_OPTIMIZE_TARGET_DIR) is required" }
             require(targetRepo != RepoRef.UPSTREAM) { "Refusing to optimize upstream repository ${RepoRef.UPSTREAM}" }
             require(models.isNotEmpty()) { "models list must not be empty" }
+            require(ruliteMode in setOf("auto", "off")) { "ruliteMode must be auto or off (got '$ruliteMode')" }
             return OptimizerCliOptions(
                 targetDir = resolvedDir,
                 targetRepo = targetRepo,
@@ -257,31 +259,34 @@ object ArcadeOptimizerMain {
             killSwitch = killSwitch,
             enabled = options.ruliteMode != "off",
         )
-        val codeGraphHandle: String? = if (ruliteEngine != null) {
-            runCatching {
-                val (handle, stats) = ruliteEngine.ingestJvmCodeGraph(options.targetDir)
-                println("rul-sqlite sidecar indexed JVM codegraph: nodes=${stats.first}, edges=${stats.second}")
-                handle
-            }.onFailure { err ->
-                System.err.println("Warning: rul-sqlite JVM codegraph skipped: ${Redactor.excerpt(err.message ?: err.javaClass.simpleName, 140)}")
-            }.getOrNull()
-        } else {
-            if (options.ruliteMode != "off") {
-                println("rul-sqlite sidecar fallback: ${ruliteInit.fallbackReason}")
-            }
-            null
-        }
-
-        val agent = ArcadeCodeOptimizerAgent(
-            llm = primaryLlm,
-            reflectorLlm = reflectorLlm,
-            killSwitch = killSwitch,
-            clock = clock,
-        )
-
         val runResults = mutableListOf<OptimizationRunResult>()
         val selectedTasks = discovered.take(options.maxTasks)
         try {
+            val codeGraphHandle: String? = if (ruliteEngine != null) {
+                try {
+                    val (handle, stats) = ruliteEngine.ingestJvmCodeGraph(options.targetDir)
+                    println("rul-sqlite sidecar indexed JVM codegraph: nodes=${stats.first}, edges=${stats.second}")
+                    handle
+                } catch (e: KillSwitchEngaged) {
+                    throw e
+                } catch (err: Exception) {
+                    System.err.println("Warning: rul-sqlite JVM codegraph skipped: ${Redactor.excerpt(err.message ?: err.javaClass.simpleName, 140)}")
+                    null
+                }
+            } else {
+                if (options.ruliteMode != "off") {
+                    println("rul-sqlite sidecar fallback: ${ruliteInit.fallbackReason}")
+                }
+                null
+            }
+
+            val agent = ArcadeCodeOptimizerAgent(
+                llm = primaryLlm,
+                reflectorLlm = reflectorLlm,
+                killSwitch = killSwitch,
+                clock = clock,
+            )
+
             for (task in selectedTasks) {
                 println("=== Optimizing ${task.taskId} (${task.module}): ${task.description} ===")
                 val worktreeDir = Files.createTempDirectory("osm-opt-${task.taskId}-")

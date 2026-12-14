@@ -24,16 +24,23 @@ import net.aikit.ossmaintainer.domain.RunTelemetry
 import net.aikit.ossmaintainer.domain.TriageRanking
 import net.aikit.ossmaintainer.guard.KillSwitch
 import net.aikit.ossmaintainer.guard.KillSwitchEngaged
+import net.aikit.ossmaintainer.harness.CodingWorkspaceTools
+import net.aikit.ossmaintainer.harness.OptimizerCliOptions
 import net.aikit.ossmaintainer.rulite.RuliteKnowledgeEngine
 import net.aikit.ossmaintainer.rulite.RuliteMcpClient
+import net.aikit.ossmaintainer.rulite.RuliteMcpException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.api.io.TempDir
 import tools.jackson.databind.json.JsonMapper
+import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermission
+import java.time.Duration
 import java.time.Instant
 
 class RuliteMcpClientTest {
@@ -49,6 +56,9 @@ class RuliteMcpClientTest {
             "AWS_SECRET_ACCESS_KEY" to "aws-secret",
             "CUSTOM_AUTH_HEADER" to "Bearer abc",
             "DB_PASSWORD" to "hunter2",
+            "OSM_JDBC_URL" to "jdbc:postgresql://localhost/osm",
+            "DATABASE_URL" to "postgres://user:pass@host/db",
+            "SESSION_COOKIE" to "cookie-val",
         )
         RuliteMcpClient.scrubEnvironment(env)
 
@@ -80,24 +90,73 @@ class RuliteMcpClientTest {
     }
 
     @Test
-    fun `openIfAvailable propagates KillSwitchEngaged when kill file or env is active`() {
-        val bin = RuliteKnowledgeEngine.resolveBinaryPath()
+    fun `openIfAvailable propagates KillSwitchEngaged deterministically`(@TempDir tempDir: Path) {
+        val stubBin = tempDir.resolve("stub-rulite-mcp")
+        Files.writeString(stubBin, "#!/bin/sh\nexit 0\n")
+        Files.setPosixFilePermissions(
+            stubBin,
+            setOf(
+                PosixFilePermission.OWNER_READ,
+                PosixFilePermission.OWNER_WRITE,
+                PosixFilePermission.OWNER_EXECUTE,
+            ),
+        )
         val settings = OssMaintainerSettings(dryRun = true)
         val engagedKillSwitch = KillSwitch(settings, env = { key -> if (key == "OSM_KILL") "1" else null })
 
-        if (bin != null) {
-            assertThrows<KillSwitchEngaged> {
-                RuliteKnowledgeEngine.openIfAvailable(
-                    explicitPath = bin,
-                    killSwitch = engagedKillSwitch,
-                    enabled = true,
-                )
-            }
+        assertThrows<KillSwitchEngaged> {
+            RuliteKnowledgeEngine.openIfAvailable(
+                explicitPath = stubBin,
+                killSwitch = engagedKillSwitch,
+                enabled = true,
+            )
         }
     }
 
     @Test
-    fun `CliOptions resolves rulite flags and env overrides and rejects invalid modes`() {
+    fun `client enforces timeout and forcibly terminates hung child without deadlock`(@TempDir tempDir: Path) {
+        val hangStub = tempDir.resolve("hang-rulite-mcp")
+        Files.writeString(
+            hangStub,
+            """
+            #!/bin/sh
+            read -r init_line
+            printf '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05"}}\n'
+            read -r notif_line
+            sleep 30
+            """.trimIndent() + "\n",
+        )
+        Files.setPosixFilePermissions(
+            hangStub,
+            setOf(
+                PosixFilePermission.OWNER_READ,
+                PosixFilePermission.OWNER_WRITE,
+                PosixFilePermission.OWNER_EXECUTE,
+            ),
+        )
+
+        val killSwitch = KillSwitch(OssMaintainerSettings(dryRun = true))
+        val client = RuliteMcpClient.start(hangStub, killSwitch = killSwitch, timeout = Duration.ofMillis(250))
+        val startMs = System.currentTimeMillis()
+        assertThrows<RuliteMcpException> {
+            client.execute("describe")
+        }
+        val elapsedMs = System.currentTimeMillis() - startMs
+        assertTrue(elapsedMs < 5_000, "Timeout cleanup took too long: ${elapsedMs}ms")
+        client.close()
+    }
+
+    @Test
+    fun `CodingWorkspaceTools fails closed cleanly without sidecar`(@TempDir tempDir: Path) {
+        val tools = CodingWorkspaceTools(repoRoot = tempDir, allowedModulePrefix = "")
+        assertFalse(tools.hasCodeGraph())
+        assertFalse(tools.graphLookup("FixPlanner").ok)
+        assertFalse(tools.graphBlastRadius("FixPlanner").ok)
+        assertFalse(tools.semanticCodeSearch("FixPlanner").ok)
+    }
+
+    @Test
+    fun `CliOptions and OptimizerCliOptions resolve rulite flags and reject invalid modes`() {
         val opts = CliOptions.resolve(
             args = arrayOf(
                 "--rulite=off",
@@ -114,7 +173,7 @@ class RuliteMcpClientTest {
             args = emptyArray(),
             env = { key ->
                 when (key) {
-                    RuliteKnowledgeEngine.MODE_ENV -> "auto"
+                    RuliteKnowledgeEngine.MODE_ENV -> " auto "
                     RuliteKnowledgeEngine.BIN_ENV -> "/usr/local/bin/rulite-mcp"
                     RuliteKnowledgeEngine.TARGET_REPO_DIR_ENV -> "/work/embabel"
                     else -> null
@@ -127,6 +186,9 @@ class RuliteMcpClientTest {
 
         assertThrows<IllegalArgumentException> {
             CliOptions.parse(arrayOf("--rulite=bogus"))
+        }
+        assertThrows<IllegalArgumentException> {
+            OptimizerCliOptions.parse(arrayOf("--target-dir=/tmp/repo", "--rulite=bogus"), env = { null })
         }
     }
 
@@ -169,5 +231,14 @@ class RuliteMcpClientTest {
         assertEquals(125, ruliteNode.path("indexedDocs").asInt())
         assertEquals(2, ruliteNode.path("hybridDedupMatches").asInt())
         assertEquals(42, ruliteNode.path("sqlVerifiedRuns").asInt())
+
+        val fallbackTel = activeTel.copy(
+            rulite = RuliteSidecarTelemetry(enabled = false, fallbackReason = "rulite-mcp binary not found"),
+        )
+        val fallbackMd = TriageReportFormatter.toMarkdown(ranking, telemetry = fallbackTel)
+        assertTrue(fallbackMd.contains("**rul-sqlite sidecar**: `fallback` (rulite-mcp binary not found)"))
+        val fallbackJson = JsonMapper.builder().build().readTree(TriageReportFormatter.toJson(ranking, telemetry = fallbackTel))
+        assertFalse(fallbackJson.path("telemetry").path("rulite").path("enabled").asBoolean())
+        assertEquals("rulite-mcp binary not found", fallbackJson.path("telemetry").path("rulite").path("fallbackReason").asString(""))
     }
 }

@@ -67,13 +67,13 @@ object ForkWorkDeduplicator {
         rulite: RuliteKnowledgeEngine,
         docHandle: String,
     ): ForkPrSummary? {
-        val query = "${ranked.item.title} ${ranked.item.body.take(400)}".trim()
+        val query = ranked.item.title.trim().ifBlank { ranked.item.body.take(240).trim() }
         if (query.isBlank()) return null
         val hits = try {
             rulite.searchDocs(
                 handle = docHandle,
                 query = query,
-                k = 3,
+                k = 5,
                 mode = "hybrid",
                 kinds = listOf("fork_pr"),
             )
@@ -82,14 +82,11 @@ object ForkWorkDeduplicator {
         } catch (_: Exception) {
             return null
         }
-        val top = hits.firstOrNull() ?: return null
-        // Precision firewall: require at least one exact F9 inverted-index token match,
-        // strong Rul BM25 overlap, and close exact F2 cosine distance.
-        return if (top.ftsMatched && top.bm25Score >= 2.0 && top.vectorDistance <= 0.50) {
-            prByDocId[top.id]
-        } else {
-            null
-        }
+        // Precision firewall: scan top hits and pick the first valid open/merged PR passing
+        // F9 inverted-index token match, strong Rul BM25 overlap, and close exact F2 cosine distance.
+        return hits.firstOrNull { hit ->
+            hit.id in prByDocId && hit.ftsMatched && hit.bm25Score >= 2.0 && hit.vectorDistance <= 0.60
+        }?.let { prByDocId[it.id] }
     }
 
     private fun findMatch(ranked: RankedItem, prs: List<ForkPrSummary>): ForkPrSummary? {

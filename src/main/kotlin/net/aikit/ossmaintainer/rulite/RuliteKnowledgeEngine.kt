@@ -64,6 +64,7 @@ class RuliteKnowledgeEngine(
     private var totalQueryMs: Long = 0L
     private var hybridDedupMatches: Int = 0
     private var sqlVerifiedRuns: Int? = null
+    private var sqlTableSeq: Int = 0
 
     @Synchronized
     fun describe(): JsonNode = timedCall {
@@ -268,7 +269,7 @@ class RuliteKnowledgeEngine(
             .toList()
         if (rows.isEmpty()) return null
 
-        val tableName = "osm_runs_${System.nanoTime() and 0xFFFFFF}"
+        val tableName = "osm_runs_${++sqlTableSeq}"
         return timedCall {
             client.execute(
                 "sql_query",
@@ -393,14 +394,17 @@ class RuliteKnowledgeEngine(
                     enabled = false,
                     fallbackReason = "rulite-mcp binary not found (set $BIN_ENV or run scripts/build-rulite-mcp.sh)",
                 )
+            var client: RuliteMcpClient? = null
             return try {
-                val client = RuliteMcpClient.start(resolved, killSwitch = killSwitch, timeout = timeout, rows = 0)
+                client = RuliteMcpClient.start(resolved, killSwitch = killSwitch, timeout = timeout, rows = 0)
                 val engine = RuliteKnowledgeEngine(client, resolved)
                 engine.describe()
                 engine to engine.telemetrySnapshot()
             } catch (e: KillSwitchEngaged) {
+                runCatching { client?.close() }
                 throw e
             } catch (e: Exception) {
+                runCatching { client?.close() }
                 null to RuliteSidecarTelemetry(
                     enabled = false,
                     binaryPath = resolved.fileName?.toString(),

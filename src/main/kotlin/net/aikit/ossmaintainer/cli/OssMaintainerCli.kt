@@ -194,7 +194,7 @@ data class CliOptions(
                 ?.takeIf { it.isNotEmpty() }
             var prReviewOnly = isTruthy(nonBlank(env, "OSM_PR_REVIEW_ONLY"))
             var precomputedPrReviewsPath = nonBlank(env, "OSM_PRECOMPUTED_PR_REVIEWS")?.let { Path.of(it) }
-            var ruliteMode = nonBlank(env, RuliteKnowledgeEngine.MODE_ENV)?.lowercase() ?: "auto"
+            var ruliteMode = nonBlank(env, RuliteKnowledgeEngine.MODE_ENV)?.trim()?.lowercase() ?: "auto"
             var ruliteMcpBin = nonBlank(env, RuliteKnowledgeEngine.BIN_ENV)?.let { Path.of(it) }
             var targetRepoDir = nonBlank(env, RuliteKnowledgeEngine.TARGET_REPO_DIR_ENV)?.let { Path.of(it) }
 
@@ -595,28 +595,33 @@ object OssMaintainerCli {
             var codeGraphHandle: String? = null
             if (ruliteEngine != null) {
                 val docs = buildList {
-                    backlog.items.forEach { item ->
-                        add(
-                            RuliteDoc(
-                                id = "issue:${item.number}",
-                                kind = "issue",
-                                title = item.title,
-                                body = item.body.take(4_000),
-                                meta = "url=${item.url}",
-                            ),
-                        )
-                    }
-                    forkHealth?.pullRequests.orEmpty().forEach { pr ->
-                        add(
-                            RuliteDoc(
-                                id = "pr:${pr.number}",
-                                kind = "fork_pr",
-                                title = pr.title,
-                                body = "branch=${pr.headBranch} state=${pr.state}",
-                                meta = "url=${pr.url}",
-                            ),
-                        )
-                    }
+                    ranking.items.asSequence()
+                        .filterNot { it.injectionSuspected }
+                        .map { it.item }
+                        .forEach { item ->
+                            add(
+                                RuliteDoc(
+                                    id = "issue:${item.number}",
+                                    kind = "issue",
+                                    title = item.title,
+                                    body = item.body.take(4_000),
+                                    meta = "url=${item.url}",
+                                ),
+                            )
+                        }
+                    forkHealth?.pullRequests.orEmpty()
+                        .filter { it.state.equals("open", ignoreCase = true) || it.merged }
+                        .forEach { pr ->
+                            add(
+                                RuliteDoc(
+                                    id = "pr:${pr.number}",
+                                    kind = "fork_pr",
+                                    title = pr.title,
+                                    body = "branch=${pr.headBranch} state=${pr.state}",
+                                    meta = "url=${pr.url}",
+                                ),
+                            )
+                        }
                     remoteLessons.forEach { lesson ->
                         add(
                             RuliteDoc(
@@ -629,22 +634,34 @@ object OssMaintainerCli {
                     }
                 }
                 if (docs.isNotEmpty()) {
-                    docHandle = runCatching { ruliteEngine.ingestDocs(docs) }
-                        .onFailure { err ->
-                            System.err.println("Warning: rul-sqlite doc_ingest skipped: ${Redactor.excerpt(err.message ?: err.javaClass.simpleName, 140)}")
-                        }.getOrNull()
+                    docHandle = try {
+                        ruliteEngine.ingestDocs(docs)
+                    } catch (e: KillSwitchEngaged) {
+                        throw e
+                    } catch (err: Exception) {
+                        System.err.println("Warning: rul-sqlite doc_ingest skipped: ${Redactor.excerpt(err.message ?: err.javaClass.simpleName, 140)}")
+                        null
+                    }
                 }
                 val repoDir = options.targetRepoDir
                 if (repoDir != null && Files.isDirectory(repoDir)) {
-                    codeGraphHandle = runCatching {
-                        val (gh, _) = ruliteEngine.ingestJvmCodeGraph(repoDir)
-                        gh
-                    }.onFailure { err ->
+                    codeGraphHandle = try {
+                        ruliteEngine.ingestJvmCodeGraph(repoDir).first
+                    } catch (e: KillSwitchEngaged) {
+                        throw e
+                    } catch (err: Exception) {
                         System.err.println("Warning: rul-sqlite JVM codegraph skipped: ${Redactor.excerpt(err.message ?: err.javaClass.simpleName, 140)}")
-                    }.getOrNull()
+                        null
+                    }
                 }
                 if (remoteRunsHistory?.content != null) {
-                    runCatching { ruliteEngine.verifyRunsWithSql(remoteRunsHistory.content) }
+                    try {
+                        ruliteEngine.verifyRunsWithSql(remoteRunsHistory.content)
+                    } catch (e: KillSwitchEngaged) {
+                        throw e
+                    } catch (err: Exception) {
+                        System.err.println("Warning: rul-sqlite sql_query skipped: ${Redactor.excerpt(err.message ?: err.javaClass.simpleName, 140)}")
+                    }
                 }
             }
 
