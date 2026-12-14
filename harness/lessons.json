@@ -3,27 +3,41 @@
   "rule" : "For cycle breaking tasks, immediately run ARCADE first to inspect cycle edges rather than spending turns reading unrelated files.",
   "category" : "arcade",
   "createdAt" : "2026-12-14T03:26:48.468288685Z",
-  "appliedCount" : 3,
-  "successCount" : 0
+  "appliedCount" : 5,
+  "successCount" : 1
 }, {
   "id" : "L-19935",
   "rule" : "Check all Java and Kotlin callers across test and main sources for import updates before moving classes to new packages.",
   "category" : "kotlin",
   "createdAt" : "2026-12-14T03:45:35.727372Z",
-  "appliedCount" : 2,
-  "successCount" : 0
+  "appliedCount" : 4,
+  "successCount" : 1
 }, {
   "id" : "L-21081",
   "rule" : "For complex multi-file ARCADE cycle breaking tasks, batch edits earlier or scope down the cycle target to avoid max turn exhaustion.",
   "category" : "arcade",
   "createdAt" : "2026-12-14T04:04:41.489871806Z",
-  "appliedCount" : 1,
-  "successCount" : 0
+  "appliedCount" : 3,
+  "successCount" : 1
 }, {
   "id" : "L-21284",
   "rule" : "Ensure all downstream modules in the Maven reactor compile successfully after refactoring shared classes to prevent downstream compile failures.",
   "category" : "maven",
   "createdAt" : "2026-12-14T04:08:04.842972335Z",
+  "appliedCount" : 2,
+  "successCount" : 1
+}, {
+  "id" : "L-27266",
+  "rule" : "Verify all abstract methods are implemented when splitting or moving classes into subpackages to avoid compilation failures.",
+  "category" : "kotlin",
+  "createdAt" : "2026-12-14T05:47:46.456422674Z",
+  "appliedCount" : 1,
+  "successCount" : 1
+}, {
+  "id" : "L-27384",
+  "rule" : "When resolving concern overload in monolithic packages, partition helper classes into focused sub-packages (e.g., prompt, render) and update all cross-file references.",
+  "category" : "arcade",
+  "createdAt" : "2026-12-14T05:49:44.221879288Z",
   "appliedCount" : 0,
   "successCount" : 0
 } ]
