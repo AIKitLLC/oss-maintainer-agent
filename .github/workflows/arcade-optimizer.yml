@@ -53,6 +53,7 @@ jobs:
           repository: ${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}
           path: target-repo
           fetch-depth: 50
+          persist-credentials: false
 
       - name: Set up JDK 21 (Maven cache)
         uses: actions/setup-java@v5

@@ -209,78 +209,84 @@ object ArcadeOptimizerMain {
 
         val runResults = mutableListOf<OptimizationRunResult>()
         val selectedTasks = discovered.take(options.maxTasks)
-        for (task in selectedTasks) {
-            println("=== Optimizing ${task.taskId} (${task.module}): ${task.description} ===")
-            val worktreeDir = Files.createTempDirectory("osm-opt-${task.taskId}-")
-            Files.deleteIfExists(worktreeDir)
-            try {
-                runGit(options.targetDir, listOf("worktree", "add", "-B", task.branchName, worktreeDir.toAbsolutePath().toString(), "HEAD"))
-                val res = agent.optimize(
-                    OptimizationRunRequest(
-                        targetRepoSlug = options.targetRepo.fullName,
-                        worktreeDir = worktreeDir,
-                        baseSha = baseSha,
-                        task = task,
-                        baselineSnapshot = baselineSnapshot,
-                        instructionProfile = profile,
-                        activeLessons = activeLessons,
-                        maxTurns = options.maxTurns,
-                        openPr = options.openPr,
-                    ),
-                )
-                var finalMetric = res.metric
-                if (res.passedHardGate && options.openPr) {
-                    val prUrl = commitPushAndOpenPr(
-                        worktreeDir = worktreeDir,
-                        targetRepo = options.targetRepo,
-                        task = task,
-                        result = res,
-                        baseline = baselineSnapshot,
-                        appTokenProvider = appTokenProvider,
+        try {
+            for (task in selectedTasks) {
+                println("=== Optimizing ${task.taskId} (${task.module}): ${task.description} ===")
+                val worktreeDir = Files.createTempDirectory("osm-opt-${task.taskId}-")
+                Files.deleteIfExists(worktreeDir)
+                try {
+                    runGit(options.targetDir, listOf("worktree", "add", "-B", task.branchName, worktreeDir.toAbsolutePath().toString(), "HEAD"))
+                    val res = agent.optimize(
+                        OptimizationRunRequest(
+                            targetRepoSlug = options.targetRepo.fullName,
+                            worktreeDir = worktreeDir,
+                            baseSha = baseSha,
+                            task = task,
+                            baselineSnapshot = baselineSnapshot,
+                            instructionProfile = profile,
+                            activeLessons = activeLessons,
+                            maxTurns = options.maxTurns,
+                            openPr = options.openPr,
+                        ),
                     )
-                    finalMetric = finalMetric.copy(prUrl = prUrl)
-                    println("OPENED PR: $prUrl")
+                    var finalMetric = res.metric
+                    if (res.passedHardGate && options.openPr) {
+                        val prUrl = commitPushAndOpenPr(
+                            worktreeDir = worktreeDir,
+                            targetRepo = options.targetRepo,
+                            task = task,
+                            result = res,
+                            baseline = baselineSnapshot,
+                            appTokenProvider = appTokenProvider,
+                        )
+                        finalMetric = finalMetric.copy(prUrl = prUrl)
+                        println("OPENED PR: $prUrl")
+                    }
+
+                    historicalMetrics += finalMetric
+                    activeLessons = InstructionRegistry.evolveLessons(
+                        existing = activeLessons,
+                        runSucceeded = finalMetric.succeeded,
+                        newRule = res.distilledLesson,
+                        newCategory = res.distilledCategory,
+                        now = clock.instant(),
+                    )
+                    runResults += res.copy(metric = finalMetric)
+                    println(
+                        "RESULT ${task.taskId}: outcome=${finalMetric.outcome}, turns=${finalMetric.turnsUsed}, " +
+                            "cycles=${finalMetric.cyclesBefore}->${finalMetric.cyclesAfter}, " +
+                            "high=${finalMetric.highSmellsBefore}->${finalMetric.highSmellsAfter}, " +
+                            "total=${finalMetric.smellsBefore}->${finalMetric.smellsAfter}, " +
+                            "lesson=${res.distilledLesson ?: "(none)"}",
+                    )
+                } finally {
+                    runCatching { runGit(options.targetDir, listOf("worktree", "remove", "--force", worktreeDir.toAbsolutePath().toString())) }
+                    runCatching { runGit(options.targetDir, listOf("branch", "-D", task.branchName)) }
                 }
-
-                historicalMetrics += finalMetric
-                activeLessons = InstructionRegistry.evolveLessons(
-                    existing = activeLessons,
-                    runSucceeded = finalMetric.succeeded,
-                    newRule = res.distilledLesson,
-                    newCategory = res.distilledCategory,
-                    now = clock.instant(),
-                )
-                runResults += res.copy(metric = finalMetric)
-                println(
-                    "RESULT ${task.taskId}: outcome=${finalMetric.outcome}, turns=${finalMetric.turnsUsed}, " +
-                        "cycles=${finalMetric.cyclesBefore}->${finalMetric.cyclesAfter}, " +
-                        "high=${finalMetric.highSmellsBefore}->${finalMetric.highSmellsAfter}, " +
-                        "total=${finalMetric.smellsBefore}->${finalMetric.smellsAfter}, " +
-                        "lesson=${res.distilledLesson ?: "(none)"}",
-                )
-            } finally {
-                runCatching { runGit(options.targetDir, listOf("worktree", "remove", "--force", worktreeDir.toAbsolutePath().toString())) }
-                runCatching { runGit(options.targetDir, listOf("branch", "-D", task.branchName)) }
             }
-        }
-
-        if (stateStore != null && runResults.isNotEmpty()) {
-            val metricsContent = historicalMetrics.takeLast(500).joinToString("\n") { InstructionRegistry.serializeMetricLine(it) } + "\n"
-            stateStore.writeFile(
-                target = RepoRef.AGENT_REPO,
-                path = GitHubStateBranchStore.HARNESS_METRICS_PATH,
-                content = metricsContent,
-                commitMessage = "chore(harness): record optimizer metrics (${runResults.last().metric.runId})",
-                existingSha = remoteMetricsFile?.sha,
-            )
-            stateStore.writeFile(
-                target = RepoRef.AGENT_REPO,
-                path = GitHubStateBranchStore.HARNESS_LESSONS_PATH,
-                content = InstructionRegistry.serializeLessons(activeLessons),
-                commitMessage = "chore(harness): evolve self-improvement lessons (${activeLessons.size} active)",
-                existingSha = remoteLessonsFile?.sha,
-            )
-            println("Persisted harness/metrics.jsonl and harness/lessons.json to triage-state branch.")
+        } finally {
+            if (stateStore != null && runResults.isNotEmpty()) {
+                val metricsContent = historicalMetrics.takeLast(500).joinToString("\n") { InstructionRegistry.serializeMetricLine(it) } + "\n"
+                runCatching {
+                    stateStore.writeFile(
+                        target = RepoRef.AGENT_REPO,
+                        path = GitHubStateBranchStore.HARNESS_METRICS_PATH,
+                        content = metricsContent,
+                        commitMessage = "chore(harness): record optimizer metrics (${runResults.last().metric.runId})",
+                        existingSha = remoteMetricsFile?.sha,
+                    )
+                    stateStore.writeFile(
+                        target = RepoRef.AGENT_REPO,
+                        path = GitHubStateBranchStore.HARNESS_LESSONS_PATH,
+                        content = InstructionRegistry.serializeLessons(activeLessons),
+                        commitMessage = "chore(harness): evolve self-improvement lessons (${activeLessons.size} active)",
+                        existingSha = remoteLessonsFile?.sha,
+                    )
+                    println("Persisted harness/metrics.jsonl and harness/lessons.json to triage-state branch.")
+                }.onFailure { err ->
+                    System.err.println("Warning: failed to persist harness state: ${Redactor.excerpt(err.message ?: err.javaClass.simpleName, 160)}")
+                }
+            }
         }
 
         val scorecard = InstructionRegistry.computeScorecard(historicalMetrics, activeLessons.size)
@@ -335,7 +341,17 @@ object ArcadeOptimizerMain {
         runGit(worktreeDir, listOf("commit", "-m", task.prTitle))
 
         val authRemote = "https://x-access-token:$token@github.com/${targetRepo.fullName}.git"
-        runGit(worktreeDir, listOf("push", "--force-with-lease", authRemote, "HEAD:refs/heads/${task.branchName}"))
+        runGit(
+            worktreeDir,
+            listOf(
+                "-c",
+                "http.https://github.com/.extraheader=",
+                "push",
+                "--force-with-lease",
+                authRemote,
+                "HEAD:refs/heads/${task.branchName}",
+            ),
+        )
 
         val after = result.finalSnapshot ?: baseline
         val prBody = buildString {
