@@ -83,6 +83,7 @@ class ArcadeCodeOptimizerAgent(
     private val clock: Clock = Clock.systemUTC(),
 ) {
     private val mapper: JsonMapper = JsonMapper.builder().build()
+    private val codegraphToolNames = setOf("graph_lookup", "graph_blast_radius", "semantic_search")
 
     @Action
     @AchievesGoal(description = "Run a bounded tool-using refactor loop, enforce Maven + ARCADE hard gates, and distill a self-improvement lesson.")
@@ -103,6 +104,7 @@ class ArcadeCodeOptimizerAgent(
 
         var turnsUsed = 0
         var llmCalls = 0
+        var codegraphCalls = 0
         var compileFailures = 0
         var spotlessFailures = 0
         var lastModel = llm.modelName
@@ -126,13 +128,28 @@ class ArcadeCodeOptimizerAgent(
             appendLine(request.task.edgeSummary)
         }
 
+        val taskHeaderWithCodegraph = if (tools.hasCodeGraph()) {
+            val seedQuery = request.task.targetPackages
+                .joinToString(" ") { it.substringAfterLast('.') }
+                .ifBlank { request.task.description }
+            val blast = tools.graphBlastRadius(seedQuery.take(300), k = 5, hops = 2)
+            if (blast.ok && blast.output.isNotBlank()) {
+                taskHeader + "\n\n### Preloaded Codegraph Blast Radius (rul-sqlite)" +
+                    "\n" + blast.output.take(2000)
+            } else {
+                taskHeader
+            }
+        } else {
+            taskHeader
+        }
+
         var finishTriggeredAndPassed = false
         for (turn in 1..request.maxTurns) {
             killSwitch.check()
             turnsUsed = turn
 
             val userPrompt = buildTurnPrompt(
-                taskHeader = taskHeader,
+                taskHeader = taskHeaderWithCodegraph,
                 history = history,
                 turn = turn,
                 maxTurns = request.maxTurns,
@@ -179,6 +196,7 @@ class ArcadeCodeOptimizerAgent(
             val turnToolsUsed = mutableListOf<String>()
             for ((toolName, args) in actionItems.take(5)) {
                 turnToolsUsed += toolName
+                if (toolName in codegraphToolNames) codegraphCalls++
                 if (toolName == "finish") {
                     finishSummary = args.path("summary").asString("").trim().ifBlank { request.task.prTitle }
                     finishCompat = args.path("compatibilityNotes").asString("").trim()
@@ -302,6 +320,7 @@ class ArcadeCodeOptimizerAgent(
             highSmellsAfter = afterSnap.totalHighSmells,
             outcome = outcome,
             failureCategory = failureCategory,
+            codegraphCalls = codegraphCalls,
             durationSec = durationSec,
         )
 
@@ -543,8 +562,15 @@ class ArcadeCodeOptimizerAgent(
         appendLine(taskHeader)
         if (hasCodeGraph) {
             appendLine()
-            appendLine("### Fast Sidecar Navigation Tools Available (`rul-sqlite`)")
-            appendLine("Prefer these instant indexed lookups before `search_code`: `graph_lookup` (`{\"name\",\"exact\":false}`), `semantic_search` (`{\"query\",\"k\":8}`), `graph_blast_radius` (`{\"query\",\"k\":5,\"hops\":2}`).")
+            appendLine("### Codegraph Sidecar ALREADY INDEXED — USE IT FIRST (`rul-sqlite`)")
+            appendLine("Turn 1 MUST include at least one codegraph action before any `read_file`:")
+            appendLine("- `graph_blast_radius` (query, k=5, hops=2)")
+            appendLine("- `graph_lookup` (name, exact=false)")
+            appendLine("- `semantic_search` (query, k=8)")
+            appendLine("These return affected symbols, fan-in hubs and related files in milliseconds; then read only the files they point to.")
+            if (turn == 1) {
+                appendLine("FIRST TURN REQUIREMENT: begin your actions array with `graph_blast_radius` (plus optional graph_lookup/semantic_search). Do NOT start with five read_file calls.")
+            }
         }
         if (history.isNotEmpty()) {
             appendLine()
