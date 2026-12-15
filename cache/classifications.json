@@ -307,13 +307,6 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
-  "embabel/embabel-agent#2347@2026-12-14T23:42:15Z" : {
-    "kind" : "BUG",
-    "confidence" : 0.9,
-    "rationale" : "Killing an agent process fails to stop in-progress work, resulting in incorrect behavior.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
   "embabel/embabel-agent#2349@2026-12-14T20:20:27Z" : {
     "kind" : "BUG",
     "confidence" : 0.95,
@@ -325,6 +318,27 @@
     "kind" : "BUG",
     "confidence" : 0.9,
     "rationale" : "Timeout covers the whole tool loop causing slow tools to trigger unintended retries.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2346@2026-12-15T01:55:50Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.9,
+    "rationale" : "Timeout incorrectly covers the whole tool loop instead of individual requests, causing wrong retries.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2349@2026-12-15T01:51:39Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Chunks survive deletion after index reopening due to missing parent ID storage.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2347@2026-12-14T23:42:15Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.9,
+    "rationale" : "Killing an agent process fails to stop in-progress work, resulting in incorrect behavior.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
