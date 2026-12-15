@@ -310,5 +310,17 @@
     "testFirstSteps" : [ "Write a failing unit test in ToolLoopLlmOperationsTest mocking a slow tool execution that exceeds the global timeout, ensuring it does not trigger an outer retr", "Adjust AbstractLlmOperations and ToolLoopLlmOperations so that the timeout applies exclusively to model invocation steps rather than the aggregate tool loop.", "Verify regression tests pass and confirm zero inter-module cycles or persistence/observability invariant violations." ],
     "riskNotes" : [ "Ensure persistence/restore symmetry and trajectory capture are preserved across retry attempts.", "Watch out for multi-pass query or N+1 tool invocation side-effects during retries." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2346@2026-12-15T21:19:19Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2346,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2346",
+    "issueTitleExcerpt" : "LLM call timeout covers the whole tool loop, so slow tools trigger retries that repeat them",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2346-llm-call-timeout-covers-the-whole-to",
+    "summary" : "Move the timeout boundary from the outer attempt down to individual LLM model requests inside ToolLoopLlmOperations to prevent slow tools from causing repeated execution and false timeouts.",
+    "suspectedScope" : "AbstractLlmOperations, ToolLoopLlmOperations",
+    "testFirstSteps" : [ "Write a failing unit test asserting that a slow tool execution inside a tool loop does not trigger an overall attempt timeout if individual model requests finis", "Refactor ToolLoopLlmOperations to apply executeWithTimeout per model request rather than wrapping the entire doTransform block.", "Verify tests pass and ensure ARCADE FQN architecture score and retry/observability invariants remain intact." ],
+    "riskNotes" : [ "Ensure timeout semantics for non-tool-loop operations remain unaffected.", "Verify that metrics and event listeners correctly capture per-request timings rather than aggregate loop time.", "Maintain Persistence/Restore Symmetry and Exception Contract Consistency invariants during any retry adjustments." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
