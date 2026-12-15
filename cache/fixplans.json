@@ -226,5 +226,17 @@
     "testFirstSteps" : [ "Write a failing unit test in ToolLoopLlmOperationsTest simulating a slow tool execution that exceeds the global timeout but has quick individual model calls.", "Refactor executeWithTimeout out of AbstractLlmOperations.Attempts.attempt and apply timeout boundaries strictly to individual model request transformations in T", "Verify that the test passes, check that persistence/restore symmetry and N+1 query guards remain intact, and validate the 2-level ARCADE FQN architecture score." ],
     "riskNotes" : [ "Ensure timeout semantics do not break existing downstream callers relying on overall attempt timeouts.", "Maintain exception contract consistency by throwing domain-specific timeout/persistence exceptions instead of generic runtime exceptions.", "Preserve observability & trajectory capture (trace_id, turn_index) during granular model request timeouts." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2346@2026-12-15T01:55:50Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2346,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2346",
+    "issueTitleExcerpt" : "LLM call timeout covers the whole tool loop, so slow tools trigger retries that repeat them",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2346-llm-call-timeout-covers-the-whole-to",
+    "summary" : "Move timeout boundary from the outer attempt down to individual LLM model requests within ToolLoopLlmOperations to prevent slow tools from triggering loop retries.",
+    "suspectedScope" : "AbstractLlmOperations, ToolLoopLlmOperations",
+    "testFirstSteps" : [ "Write a failing unit test in ToolLoopLlmOperationsTest simulating a slow tool execution that exceeds the global attempt timeout while individual model calls are", "Refactor execution flow to apply timeout specifically to model execution steps instead of wrapping the entire tool loop in executeWithTimeout.", "Verify test passes and check that architecture score and persistence/restore symmetry invariants remain intact." ],
+    "riskNotes" : [ "Ensure total execution time limits or per-tool timeouts are not completely unguided if callers rely on an aggregate upper bound.", "Check exception contract consistency when timeout occurs within a tool loop iteration." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
