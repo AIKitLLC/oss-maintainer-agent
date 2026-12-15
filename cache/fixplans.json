@@ -238,5 +238,17 @@
     "testFirstSteps" : [ "Write a failing unit test in ToolLoopLlmOperationsTest simulating a slow tool execution that exceeds the global attempt timeout while individual model calls are", "Refactor execution flow to apply timeout specifically to model execution steps instead of wrapping the entire tool loop in executeWithTimeout.", "Verify test passes and check that architecture score and persistence/restore symmetry invariants remain intact." ],
     "riskNotes" : [ "Ensure total execution time limits or per-tool timeouts are not completely unguided if callers rely on an aggregate upper bound.", "Check exception contract consistency when timeout occurs within a tool loop iteration." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2346@2026-12-15T02:45:44Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2346,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2346",
+    "issueTitleExcerpt" : "LLM call timeout covers the whole tool loop, so slow tools trigger retries that repeat them",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2346-llm-call-timeout-covers-the-whole-to",
+    "summary" : "Move timeout boundary from the outer attempt down to individual model requests inside ToolLoopLlmOperations to prevent slow tools from triggering request retries and duplicate executions.",
+    "suspectedScope" : "embabel-core/AbstractLlmOperations.kt, embabel-core/ToolLoopLlmOperations.kt",
+    "testFirstSteps" : [ "Write a failing unit test in ToolLoopLlmOperationsTest mocking a slow tool execution that exceeds the global timeout but has fast model calls.", "Refactor executeWithTimeout inside AbstractLlmOperations/ToolLoopLlmOperations so the timeout bounds individual model calls rather than the entire tool loop.", "Verify the test passes, check persistence/restore symmetry, and ensure zero inter-module architecture cycles." ],
+    "riskNotes" : [ "Timeout semantics change: overall tool-loop max duration must now rely on individual call timeouts or explicit tool-level bounds.", "Ensure exception contracts (e.g., timeout exceptions) correctly maintain typed domain exception conventions without raw IllegalArgumentExceptions.", "Preserve observability & trajectory capture (trace_id, turn_index, retry_of) across retried tool loop passes." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
