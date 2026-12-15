@@ -6,11 +6,11 @@
     "ahead" : 48,
     "behind" : 0,
     "inSync" : true,
-    "checkedAt" : "2026-12-15T09:00:55.399252164Z"
+    "checkedAt" : "2026-12-15T09:21:53.688485428Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-15T09:00:56.272227653Z",
+    "checkedAt" : "2026-12-15T09:21:54.497826855Z",
     "recentCiRuns" : [ {
       "id" : 49482588268,
       "workflowName" : "Deploy Snapshots",
@@ -380,7 +380,7 @@
       "url" : "https://github.com/AIKitLLC/embabel-agent/pull/2"
     } ]
   },
-  "triagedCount" : 65,
+  "triagedCount" : 64,
   "items" : [ {
     "rank" : 1,
     "number" : 2346,
@@ -1076,17 +1076,6 @@
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Request for a new feature to support dynamic schema types in form binding.)", "updated 123 day(s) ago" ]
   }, {
     "rank" : 64,
-    "number" : 706,
-    "url" : "https://github.com/embabel/embabel-agent/issues/706",
-    "kind" : "OTHER",
-    "score" : 0.19921568627450983,
-    "commentCount" : 1,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Support defaults for form binding",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.80: Request for a new feature to support defaults for form binding.)", "updated 123 day(s) ago" ]
-  }, {
-    "rank" : 65,
     "number" : 2208,
     "url" : "https://github.com/embabel/embabel-agent/issues/2208",
     "kind" : "OTHER",
@@ -1110,9 +1099,9 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-15T09:00:58.179607870Z",
-    "durationMs" : 8730,
-    "cacheHits" : 58,
+    "completedAt" : "2026-12-15T09:21:55.888328252Z",
+    "durationMs" : 7740,
+    "cacheHits" : 57,
     "cacheMisses" : 0,
     "cacheHitRate" : 1.0,
     "cacheEntries" : 107,
@@ -1128,9 +1117,9 @@
       "runCount" : 501,
       "p50DurationMs" : 7713,
       "p95DurationMs" : 22978,
-      "avgCacheHitRate" : 0.9979911461627171,
+      "avgCacheHitRate" : 0.9979916691460875,
       "totalLlmCallsUsed" : 83,
-      "totalLlmCallsSaved" : 27308,
+      "totalLlmCallsSaved" : 27315,
       "projectedRunsPerMonth" : 2160,
       "projectedMonthlyVcpuSeconds" : 36100.08,
       "projectedMonthlyGibSeconds" : 18050.04,
@@ -1188,7 +1177,7 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-15T09:00:54.989177757Z",
+    "checkedAt" : "2026-12-15T09:21:53.257792902Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-,auto/fix-",
     "scannedOpenPrs" : 1,
