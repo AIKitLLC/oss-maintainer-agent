@@ -335,27 +335,6 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
-  "embabel/embabel-agent#706@2026-08-13T16:27:46Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.8,
-    "rationale" : "Request for a new feature to support defaults for form binding.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#818@2026-08-13T16:26:26Z" : {
-    "kind" : "DOCS_TEST_GAP",
-    "confidence" : 0.85,
-    "rationale" : "The issue requests documenting Spring Security integration patterns and process identities.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#1868@2026-08-13T15:38:32Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.95,
-    "rationale" : "Issue proposes a new architecture for safety guardrails and provider abstractions.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
   "embabel/embabel-agent#2346@2026-12-15T10:26:28Z" : {
     "kind" : "BUG",
     "confidence" : 0.9,
@@ -385,6 +364,20 @@
     "model" : "gemini-3.5-flash-lite"
   },
   "embabel/embabel-agent#2346@2026-12-15T15:04:07Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.9,
+    "rationale" : "Timeout covers the whole tool loop causing unintended retries on slow tool execution.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2328@2026-12-12T19:58:09Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Tool execution retry incorrectly re-runs already executed tool calls causing duplicates.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2346@2026-12-15T21:19:19Z" : {
     "kind" : "BUG",
     "confidence" : 0.9,
     "rationale" : "Timeout covers the whole tool loop causing unintended retries on slow tool execution.",
@@ -423,13 +416,6 @@
     "kind" : "OTHER",
     "confidence" : 1.0,
     "rationale" : "This is a feature proposal for a new mutating tool call hook API.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2328@2026-12-12T19:58:09Z" : {
-    "kind" : "BUG",
-    "confidence" : 0.95,
-    "rationale" : "Tool execution retry incorrectly re-runs already executed tool calls causing duplicates.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
@@ -780,6 +766,27 @@
     "kind" : "OTHER",
     "confidence" : 0.9,
     "rationale" : "Request for a new feature to support dynamic schema types in form binding.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#706@2026-08-13T16:27:46Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.8,
+    "rationale" : "Request for a new feature to support defaults for form binding.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#818@2026-08-13T16:26:26Z" : {
+    "kind" : "DOCS_TEST_GAP",
+    "confidence" : 0.85,
+    "rationale" : "The issue requests documenting Spring Security integration patterns and process identities.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#1868@2026-08-13T15:38:32Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.95,
+    "rationale" : "Issue proposes a new architecture for safety guardrails and provider abstractions.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   }
