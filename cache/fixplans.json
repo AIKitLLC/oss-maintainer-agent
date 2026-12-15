@@ -274,5 +274,17 @@
     "testFirstSteps" : [ "Write a failing unit test in ToolLoopLlmOperationsTest simulating a slow tool execution that exceeds the global timeout but completes successfully.", "Refactor execution timeout wrapping so that executeWithTimeout protects individual model requests rather than the outer doTransform loop.", "Verify test passes and check the architecture score for cycle/dependency regressions." ],
     "riskNotes" : [ "Ensure exception contracts preserve specific timeout and persistence exceptions without falling back to raw IllegalArgumentException.", "Validate that Observability & Trajectory Capture fields (such as trace_id and retry_of) are updated correctly during retry and timeout events." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2346@2026-12-15T11:34:52Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2346,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2346",
+    "issueTitleExcerpt" : "LLM call timeout covers the whole tool loop, so slow tools trigger retries that repeat them",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2346-llm-call-timeout-covers-the-whole-to",
+    "summary" : "Move the timeout boundary from the entire attempt in AbstractLlmOperations to individual model requests inside ToolLoopLlmOperations to prevent slow tool executions from triggering retries.",
+    "suspectedScope" : "AbstractLlmOperations, ToolLoopLlmOperations",
+    "testFirstSteps" : [ "Write a failing unit test simulating a slow tool execution inside the tool loop where the overall timeout exceeds but individual model requests finish fast.", "Refactor timeout application so executeWithTimeout wraps individual LLM calls rather than the entire tool loop transformation.", "Verify test passes and check that architectural FQN boundaries and persistence/retry invariants remain preserved." ],
+    "riskNotes" : [ "Ensure timeout semantics don't accidentally break existing expectations for maximum overall wall-clock execution time if expected by clients.", "Maintain Multi-Pass and Persistence/Restore symmetry invariants when wrapping individual LLM requests." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
