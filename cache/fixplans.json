@@ -286,5 +286,17 @@
     "testFirstSteps" : [ "Write a failing unit test simulating a slow tool execution inside the tool loop where the overall timeout exceeds but individual model requests finish fast.", "Refactor timeout application so executeWithTimeout wraps individual LLM calls rather than the entire tool loop transformation.", "Verify test passes and check that architectural FQN boundaries and persistence/retry invariants remain preserved." ],
     "riskNotes" : [ "Ensure timeout semantics don't accidentally break existing expectations for maximum overall wall-clock execution time if expected by clients.", "Maintain Multi-Pass and Persistence/Restore symmetry invariants when wrapping individual LLM requests." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2346@2026-12-15T14:23:40Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2346,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2346",
+    "issueTitleExcerpt" : "LLM call timeout covers the whole tool loop, so slow tools trigger retries that repeat them",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2346-llm-call-timeout-covers-the-whole-to",
+    "summary" : "Move the timeout boundary from the outer attempt down to individual model requests inside ToolLoopLlmOperations to prevent slow tools from triggering unintended retries.",
+    "suspectedScope" : "AbstractLlmOperations, ToolLoopLlmOperations",
+    "testFirstSteps" : [ "Write a failing test verifying that a slow tool execution exceeding the overall timeout does not fail the parent attempt if individual model requests finish wit", "Refactor ToolLoopLlmOperations and AbstractLlmOperations to apply executeWithTimeout per model request rather than wrapping the entire doTransform tool loop.", "Verify the fix with unit tests and ensure no ARCADE FQN architecture violations or persistence/restore symmetry regressions occur." ],
+    "riskNotes" : [ "Ensure timeout semantics for total execution time versus per-model-request timeout are clearly documented to avoid breaking callers relying on total wall-clock ", "Verify exception contract consistency so timeout failures throw appropriate typed domain exceptions." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
