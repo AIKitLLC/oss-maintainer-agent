@@ -181,6 +181,7 @@ data class RuliteCodeHint(
     val name: String,
     val kind: String,
     val path: String,
+    val line: Int = 0,
     val fanIn: Int = 0,
     val fanOut: Int = 0,
 )

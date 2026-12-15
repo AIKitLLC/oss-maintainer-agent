@@ -36,7 +36,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.local/bin/rulite-mcp
-          key: rulite-mcp-${{ runner.os }}-f99bb43e5c1a41716bb2fae0b489b42e8e3fdf04
+          key: rulite-mcp-${{ runner.os }}-e642942367357cf5ff7eda704c0d937abcf1fcca
       - name: Build rulite-mcp sidecar on cache miss & export env
         run: |
           if [ ! -x "$HOME/.local/bin/rulite-mcp" ]; then
