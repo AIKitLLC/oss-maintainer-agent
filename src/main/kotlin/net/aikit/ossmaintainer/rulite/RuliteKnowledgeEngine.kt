@@ -333,6 +333,7 @@ class RuliteKnowledgeEngine(
         name = node.path("name").asString(""),
         kind = node.path("kind").asString(""),
         path = node.path("path").asString(""),
+        line = node.path("line").asInt(0),
         fanIn = node.path("fan_in").asInt(0),
         fanOut = node.path("fan_out").asInt(0),
     )

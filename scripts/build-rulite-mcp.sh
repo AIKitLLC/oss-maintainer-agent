@@ -3,7 +3,7 @@
 set -euo pipefail
 
 RULITE_REPO="${RULITE_REPO:-https://github.com/AIKitLLC/rul-sqlite.git}"
-RULITE_REF="${RULITE_REF:-f99bb43e5c1a41716bb2fae0b489b42e8e3fdf04}"
+RULITE_REF="${RULITE_REF:-e642942367357cf5ff7eda704c0d937abcf1fcca}"
 RULITE_INSTALL_DIR="${RULITE_INSTALL_DIR:-${HOME}/.local/bin}"
 WORK_DIR="${RULITE_BUILD_DIR:-/tmp/rulite-mcp-build-$$}"
 

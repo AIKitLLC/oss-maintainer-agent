@@ -92,6 +92,12 @@ The optimizer already ingests a JVM codegraph with the `rulite-mcp` sidecar (17k
 - preloads a blast-radius block into the task header before Turn 1 (works even if the model does not call the tool);
 - records `codegraphCalls` in `harness/metrics.jsonl` (backward compatible: missing field = 0) so adoption is measurable against turns/success.
 
+### 2026-12-15 — 50-turn budget + rulite-codegraph 0.2.0
+
+- `OptimizationRunRequest.DEFAULT_MAX_TURNS` is now `50` and the `--max-turns` cap rose from 25 to 50; the `arcade-optimizer.yml` workflow default is 50 (job timeout 45 → 75 min) so a task can use the full budget.
+- The `rulite-mcp` pin moved `f99bb43` → `e642942` (`AIKitLLC/rul-sqlite` 0.2.0 line / `rulite-codegraph` sidecar bundle): pure-Rust codegraph frontends (TS oxc AST, SCIP, C/C++/PHP), CSR Kosaraju + bitset BFS, and 1-based declaration `line` numbers on node payloads.
+- `graph_lookup` / `graph_blast_radius` / `semantic_search` now print `path:line`, so the model can read the exact range instead of whole files.
+
 ## Verify
 
 ```bash

@@ -46,11 +46,12 @@ data class OptimizationRunRequest(
     val codeGraphHandle: String? = null,
 ) {
     init {
-        require(maxTurns in 1..25) { "maxTurns must be 1..25" }
+        require(maxTurns in 1..MAX_TURNS_LIMIT) { "maxTurns must be 1..$MAX_TURNS_LIMIT" }
     }
 
     companion object {
-        const val DEFAULT_MAX_TURNS = 14
+        const val MAX_TURNS_LIMIT = 50
+        const val DEFAULT_MAX_TURNS = 50
     }
 }
 

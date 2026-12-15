@@ -121,7 +121,7 @@ data class OptimizerCliOptions(
                 targetRepo = targetRepo,
                 instructionsPath = instructionsPath,
                 models = models,
-                maxTurns = maxTurns.coerceIn(1, 25),
+                maxTurns = maxTurns.coerceIn(1, OptimizationRunRequest.MAX_TURNS_LIMIT),
                 maxTasks = maxTasks.coerceIn(1, 3),
                 openPr = openPr,
                 persistState = persistState,

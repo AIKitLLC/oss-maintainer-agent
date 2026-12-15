@@ -70,7 +70,8 @@ class CodingWorkspaceTools(
                 ToolResult(true, "No codegraph symbols matching '$q'")
             } else {
                 val lines = hits.take(40).joinToString("\n") { h ->
-                    "[${h.kind}] ${h.name} (${h.path}) fan_in=${h.fanIn} fan_out=${h.fanOut}"
+                    val where = if (h.line > 0) "${h.path}:${h.line}" else h.path
+                    "[${h.kind}] ${h.name} ($where) fan_in=${h.fanIn} fan_out=${h.fanOut}"
                 }
                 ToolResult(true, lines)
             }
@@ -96,7 +97,8 @@ class CodingWorkspaceTools(
             } else {
                 val header = "Affected=${res.affectedNodeCount} (seeds=${res.seedCount}):"
                 val lines = res.nodes.take(35).joinToString("\n") { h ->
-                    "[${h.kind}] ${h.name} (${h.path})"
+                    val where = if (h.line > 0) "${h.path}:${h.line}" else h.path
+                    "[${h.kind}] ${h.name} ($where)"
                 }
                 ToolResult(true, "$header\n$lines")
             }
@@ -121,7 +123,8 @@ class CodingWorkspaceTools(
                 ToolResult(true, "No semantic code matches for '$q'")
             } else {
                 val lines = hits.joinToString("\n") { h ->
-                    "[${h.kind}] ${h.name} (${h.path})"
+                    val where = if (h.line > 0) "${h.path}:${h.line}" else h.path
+                    "[${h.kind}] ${h.name} ($where)"
                 }
                 ToolResult(true, lines)
             }

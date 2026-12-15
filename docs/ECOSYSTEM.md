@@ -35,7 +35,7 @@ For low-latency in-run retrieval, duplicate PR detection, Kotlin/Java blast-radi
 
 - **Deduplication (`ForkWorkDeduplicator`)**: Fuses exact `#num`/CamelCase rules with 3-way Reciprocal Rank Fusion (`doc_search mode="hybrid"`: Rul-verified BM25 + F9 compressed FTS + exact F2 128-dim Cosine `nearest_k`) guarded by a strict precision gate (`ftsMatched && bm25Score >= 2.0 && vectorDistance <= 0.60`).
 - **Grounded Planning (`FixPlanner`)**: Injects top related issues/fork PRs/harness lessons plus real Kotlin/Java `graph_blast_radius` symbols/paths into `<rulite_retrieved_context>` (redacted, passive data).
-- **Optimizer Navigation (`CodingWorkspaceTools` / `ArcadeOptimizerMain`)**: Exposes `graph_lookup`, `semantic_search`, and `graph_blast_radius` (`lang="jvm"`) so autonomous refactors inspect symbols and transitive callers in sub-millisecond RPCs.
+- **Optimizer Navigation (`CodingWorkspaceTools` / `ArcadeOptimizerMain`)**: Exposes `graph_lookup`, `semantic_search`, and `graph_blast_radius` (`lang="jvm"`) so autonomous refactors inspect symbols and transitive callers in sub-millisecond RPCs; with `rulite-codegraph` 0.2.0 (`AIKitLLC/rul-sqlite@e642942`) node rows also carry a 1-based declaration line and render as `path:line`.
 - **SQL Analytics (`verifyRunsWithSql`)**: Verifies `triage-state/history/runs.jsonl` metrics (`COUNT`, `AVG`, `SUM`) through `rulite-sql` (`sql_query`).
 
 Build and benchmark commands:
