@@ -3,15 +3,50 @@
   "repo" : "embabel/embabel-agent",
   "dryRun" : false,
   "syncLag" : {
-    "ahead" : 48,
-    "behind" : 4,
-    "inSync" : false,
-    "checkedAt" : "2026-12-16T13:41:12.534211811Z"
+    "ahead" : 49,
+    "behind" : 0,
+    "inSync" : true,
+    "checkedAt" : "2026-12-16T15:41:14.043146598Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-16T13:41:13.301084871Z",
+    "checkedAt" : "2026-12-16T15:41:14.941506353Z",
     "recentCiRuns" : [ {
+      "id" : 49832962607,
+      "workflowName" : "Deploy Snapshots",
+      "status" : "completed",
+      "conclusion" : "skipped",
+      "createdAt" : "2026-12-16T15:27:55Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/49832962607"
+    }, {
+      "id" : 49832943398,
+      "workflowName" : "Build",
+      "status" : "completed",
+      "conclusion" : "skipped",
+      "createdAt" : "2026-12-16T15:27:50Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/49832943398"
+    }, {
+      "id" : 49832941345,
+      "workflowName" : "Arcade Architecture Analysis",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-16T15:27:49Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/49832941345"
+    }, {
+      "id" : 49832941102,
+      "workflowName" : "Redteam Doctrine Gate",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-16T15:27:49Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/49832941102"
+    }, {
+      "id" : 49832940861,
+      "workflowName" : "CI (full)",
+      "status" : "completed",
+      "conclusion" : "failure",
+      "createdAt" : "2026-12-16T15:27:49Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/49832940861"
+    }, {
       "id" : 49482588268,
       "workflowName" : "Deploy Snapshots",
       "status" : "completed",
@@ -46,41 +81,6 @@
       "conclusion" : "success",
       "createdAt" : "2026-12-15T06:49:55Z",
       "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/49482580766"
-    }, {
-      "id" : 49482580742,
-      "workflowName" : "Publish Docs",
-      "status" : "completed",
-      "conclusion" : "skipped",
-      "createdAt" : "2026-12-15T06:49:55Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/49482580742"
-    }, {
-      "id" : 49404993613,
-      "workflowName" : "Deploy Snapshots",
-      "status" : "completed",
-      "conclusion" : "skipped",
-      "createdAt" : "2026-12-14T22:07:52Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/49404993613"
-    }, {
-      "id" : 49404954038,
-      "workflowName" : "Build",
-      "status" : "completed",
-      "conclusion" : "skipped",
-      "createdAt" : "2026-12-14T22:07:39Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/49404954038"
-    }, {
-      "id" : 49404952529,
-      "workflowName" : "Redteam Doctrine Gate",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-14T22:07:38Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/49404952529"
-    }, {
-      "id" : 49404952428,
-      "workflowName" : "Arcade Architecture Analysis",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-14T22:07:38Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/49404952428"
     } ],
     "pullRequests" : [ {
       "number" : 36,
@@ -1090,12 +1090,12 @@
     "number" : 1868,
     "url" : "https://github.com/embabel/embabel-agent/issues/1868",
     "kind" : "OTHER",
-    "score" : 0.198961038961039,
+    "score" : 0.19870967741935486,
     "commentCount" : 0,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Guardrails - MLCommons Safety Standards Generalization",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: Issue proposes a new architecture for safety guardrails and provider abstractions.", "updated 124 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: Issue proposes a new architecture for safety guardrails and provider abstractions.", "updated 125 day(s) ago" ]
   }, {
     "rank" : 66,
     "number" : 2208,
@@ -1121,17 +1121,17 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-16T13:41:17.287588337Z",
-    "durationMs" : 9897,
-    "cacheHits" : 57,
-    "cacheMisses" : 2,
-    "cacheHitRate" : 0.9661016949152542,
+    "completedAt" : "2026-12-16T15:41:18.214170081Z",
+    "durationMs" : 10227,
+    "cacheHits" : 59,
+    "cacheMisses" : 0,
+    "cacheHitRate" : 1.0,
     "cacheEntries" : 122,
-    "llmCallsUsed" : 3,
+    "llmCallsUsed" : 0,
     "maxLlmCallsPerDay" : 100,
     "authMode" : "github-app",
     "stateBranch" : "triage-state",
-    "fixPlanCacheHit" : false,
+    "fixPlanCacheHit" : true,
     "installationScope" : "all",
     "runtimeEmbabelVersion" : "embabel-agent-api 1.5.6-SNAPSHOT (fork AIKitLLC/embabel-agent@d0c5cbc5e)",
     "rolling30d" : {
@@ -1139,9 +1139,9 @@
       "runCount" : 501,
       "p50DurationMs" : 7655,
       "p95DurationMs" : 18408,
-      "avgCacheHitRate" : 0.9977186311787072,
+      "avgCacheHitRate" : 0.9977220956719818,
       "totalLlmCallsUsed" : 97,
-      "totalLlmCallsSaved" : 28025,
+      "totalLlmCallsSaved" : 28067,
       "projectedRunsPerMonth" : 2160,
       "projectedMonthlyVcpuSeconds" : 35974.8,
       "projectedMonthlyGibSeconds" : 17987.4,
@@ -1152,17 +1152,17 @@
   },
   "arcadeHealth" : {
     "repo" : "AIKitLLC/embabel-agent",
-    "commitSha" : "d0c1dccd4bb0fbc1c3692838bebd9e7ee5580832",
-    "workflowRunId" : 49482580868,
-    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/49482580868",
-    "analyzedAt" : "2026-12-15T06:50:09.785278Z",
+    "commitSha" : "b34b83ab784608c987aacb7aca059682eba9cc8c",
+    "workflowRunId" : 49832941345,
+    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/49832941345",
+    "analyzedAt" : "2026-12-16T15:28:09.957435Z",
     "components" : 52,
-    "entities" : 7184,
-    "edges" : 43658,
-    "balancedArchitectureScore" : 0.4114,
+    "entities" : 7194,
+    "edges" : 43734,
+    "balancedArchitectureScore" : 0.4115,
     "principleAlignmentScore" : 0.6507,
     "dependencyHealth" : 0.9931,
-    "rci" : 0.6973,
+    "rci" : 0.6976,
     "turboMq" : 9.871,
     "twoWayPairRatio" : 0.0,
     "totalSmells" : 30,
@@ -1179,8 +1179,8 @@
     "level2CleanModules" : 31,
     "delta" : {
       "baselineCommitSha" : "7ec616a16272d5930683bafa90fe9faf3a425b90",
-      "snapshotCount" : 25,
-      "balancedScoreDelta" : -8.000000000000229E-4,
+      "snapshotCount" : 26,
+      "balancedScoreDelta" : -7.000000000000339E-4,
       "principleAlignmentDelta" : 0.0,
       "totalSmellsDelta" : 0,
       "cyclicDependenciesDelta" : 0
@@ -1199,7 +1199,7 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-16T13:41:11.952929744Z",
+    "checkedAt" : "2026-12-16T15:41:13.575637516Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-,auto/fix-",
     "scannedOpenPrs" : 0,
