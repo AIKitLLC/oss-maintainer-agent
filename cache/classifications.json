@@ -412,6 +412,27 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#2315@2026-12-06T15:05:56Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "NoSuchMethodError caused by a breaking API change in the Anthropic Java SDK.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2315@2026-12-16T10:33:49Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "NoSuchMethodError caused by a binary compatibility break in the Anthropic Java SDK 3.x.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#1716@2026-12-16T07:10:39Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "It requests expanding core API features and provider integrations for native thinking content support.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2346@2026-12-16T05:08:01Z" : {
     "kind" : "BUG",
     "confidence" : 0.85,
@@ -472,13 +493,6 @@
     "kind" : "BUG",
     "confidence" : 0.95,
     "rationale" : "Processes rebuilt from snapshots lose their tracked spend, bypassing cost limits unexpectedly.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#1716@2026-12-16T07:10:39Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "It requests expanding core API features and provider integrations for native thinking content support.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
@@ -619,13 +633,6 @@
     "kind" : "OTHER",
     "confidence" : 0.9,
     "rationale" : "This is a feature request and architectural discussion to support multiple unknown conditions.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2315@2026-12-06T15:05:56Z" : {
-    "kind" : "BUG",
-    "confidence" : 0.95,
-    "rationale" : "NoSuchMethodError caused by a breaking API change in the Anthropic Java SDK.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
