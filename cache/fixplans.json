@@ -370,5 +370,17 @@
     "testFirstSteps" : [ "Write a failing unit test simulating a slow tool execution inside the tool loop where the total attempt timeout exceeds but model requests are fast.", "Refactor executeWithTimeout in AbstractLlmOperations/ToolLoopLlmOperations to scope timeouts per model request rather than the entire tool execution loop.", "Verify test passes and check architecture score invariants (no new cycles, N+1 query guard, persistence symmetry)." ],
     "riskNotes" : [ "Changing timeout boundaries might affect existing clients relying on total tool-loop timeout limits.", "Ensure exception contracts and observability metrics (embeddingCost, tokens/usage) remain correctly captured per model invocation." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2346@2026-12-16T13:28:52Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2346,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2346",
+    "issueTitleExcerpt" : "Async Tool as a vehicle to control slow tools (a.k.a LLM call timeout covers the whole tool loop, so slow tools trigger ",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2346-async-tool-as-a-vehicle-to-control-s",
+    "summary" : "Move timeout boundary from the outer attempt down to individual model requests within the tool loop in AbstractLlmOperations/ToolLoopLlmOperations to prevent slow tools from triggering unintended retries.",
+    "suspectedScope" : "embabel-core/src/main/kotlin/.../AbstractLlmOperations.kt, ToolLoopLlmOperations.kt",
+    "testFirstSteps" : [ "Write a failing unit test asserting that a slow tool execution does not cause the outer attempt timeout to fire and re-run model requests.", "Refactor executeWithTimeout and doTransform in ToolLoopLlmOperations to scope timeouts around model requests rather than the entire tool loop.", "Verify tests pass and ensure ARCADE architecture score and persistence/retry invariants remain unaffected." ],
+    "riskNotes" : [ "Ensure total execution time budgets are handled correctly if tool execution has separate bounds.", "Verify no violation of Multi-Pass / N+1 Query Guard or Observability metrics during tool loop retries." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
