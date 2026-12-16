@@ -334,5 +334,17 @@
     "testFirstSteps" : [ "Write a failing unit test simulating a slow tool execution inside ToolLoopLlmOperations that exceeds the aggregate attempt timeout under the current architectur", "Refactor executeWithTimeout and doTransform to apply the timeout per individual LLM model request rather than wrapping the entire tool loop.", "Verify test passes and check the ARCADE architecture score and invariant 2 (N+1 query guard/timeout granularity)." ],
     "riskNotes" : [ "Ensure timeout semantics remain consistent for non-tool LLM operations.", "Verify exception contract consistency so timeout exceptions throw appropriate domain exceptions rather than raw runtime exceptions." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2347@2026-12-14T23:42:15Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2347,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2347",
+    "issueTitleExcerpt" : "Killing an agent process doesn't stop the work in progress",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2347-killing-an-agent-process-doesn-t-sto",
+    "summary" : "Implement active thread interruption and cancellation check points in agent process execution loops upon kill() to truly halt in-flight model/tool work.",
+    "suspectedScope" : "locate symbol/module referenced in issue #2347",
+    "testFirstSteps" : [ "Write a failing integration test where an agent process running a long tool/model call is killed, asserting that execution halts immediately and results are not", "Store the executing thread reference or cancellation token within the agent process state during execution.", "Update kill() to interrupt the running thread and add loop-iteration status checks before saving results, then verify ARCADE architecture score." ],
+    "riskNotes" : [ "Ensure thread interruption does not leave database connections or resources leaked or locked.", "Preserve Persistence/Restore Symmetry when recording the killed state and termination timestamp." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
