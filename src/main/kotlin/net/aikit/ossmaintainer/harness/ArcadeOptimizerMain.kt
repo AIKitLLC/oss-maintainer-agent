@@ -54,6 +54,13 @@ import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.system.exitProcess
 
+/**
+ * Per-run LLM call budget has to cover every configured turn plus a small reflection/retry
+ * headroom. The old flat 80-call cap cut a 50-turn x 2-task run short mid-task.
+ */
+internal fun optimizerLlmBudget(maxTurns: Int, maxTasks: Int): Int =
+    (maxTurns * maxTasks + 20).coerceAtMost(DailyBudgetGuard.HARD_MAX_LLM_CALLS_PER_DAY)
+
 data class OptimizerCliOptions(
     val targetDir: Path,
     val targetRepo: RepoRef = RepoRef.FORK,
@@ -315,7 +322,10 @@ object ArcadeOptimizerMain {
         val killSwitch = KillSwitch(settings)
         killSwitch.check()
         val gate = OutboundGate.from(settings, killSwitch, clock)
-        val dailyBudget = DailyBudgetGuard(maxCallsPerDay = 80, clock = clock)
+        val dailyBudget = DailyBudgetGuard(
+            maxCallsPerDay = optimizerLlmBudget(options.maxTurns, options.maxTasks),
+            clock = clock,
+        )
         val writeGuard = WriteGuard(settings, killSwitch, allowedPrRepos = setOf(options.targetRepo))
         val appTokenProvider = GitHubAppTokenProvider.fromEnv(gate = gate, clock = clock)
         val stateStore = if (options.persistState) {

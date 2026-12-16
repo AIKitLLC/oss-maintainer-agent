@@ -20,6 +20,7 @@ import net.aikit.ossmaintainer.harness.InstructionProfile
 import net.aikit.ossmaintainer.harness.OptimizationRunRequest
 import net.aikit.ossmaintainer.harness.OptimizationTask
 import net.aikit.ossmaintainer.harness.OptimizerCliOptions
+import net.aikit.ossmaintainer.harness.optimizerLlmBudget
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -66,5 +67,12 @@ class OptimizerMaxTurnsTest {
         assertTrue(content.contains("Turns 6-50"))
         assertTrue(content.contains("Codegraph 0.2.0"))
         assertTrue(content.contains("path:line"))
+    }
+
+    @Test
+    fun `llm budget covers the full 50-turn times 2-task run and stays within the hard cap`() {
+        assertEquals(120, optimizerLlmBudget(maxTurns = 50, maxTasks = 2))
+        assertEquals(70, optimizerLlmBudget(maxTurns = 50, maxTasks = 1))
+        assertEquals(200, optimizerLlmBudget(maxTurns = 50, maxTasks = 9))
     }
 }
