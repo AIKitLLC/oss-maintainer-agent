@@ -346,5 +346,17 @@
     "testFirstSteps" : [ "Write a failing integration test where an agent process running a long tool/model call is killed, asserting that execution halts immediately and results are not", "Store the executing thread reference or cancellation token within the agent process state during execution.", "Update kill() to interrupt the running thread and add loop-iteration status checks before saving results, then verify ARCADE architecture score." ],
     "riskNotes" : [ "Ensure thread interruption does not leave database connections or resources leaked or locked.", "Preserve Persistence/Restore Symmetry when recording the killed state and termination timestamp." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2346@2026-12-16T04:01:33Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2346,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2346",
+    "issueTitleExcerpt" : "Async Tool as a vehicle to control slow tools (a.k.a LLM call timeout covers the whole tool loop, so slow tools trigger ",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2346-async-tool-as-a-vehicle-to-control-s",
+    "summary" : "Move timeout boundary from the entire attempt down to individual LLM model requests within ToolLoopLlmOperations to prevent slow tool executions from triggering retries.",
+    "suspectedScope" : "embabel-core/src/main/kotlin/.../AbstractLlmOperations.kt, ToolLoopLlmOperations.kt",
+    "testFirstSteps" : [ "Write a failing unit test asserting that a slow tool execution taking longer than the model request timeout does not trigger attempt-level retries.", "Refactor executeWithTimeout inside AbstractLlmOperations/ToolLoopLlmOperations to scope timeouts per model request rather than the aggregate tool loop.", "Verify test passes and check architecture score for 0 inter-module cycles and no new package smells." ],
+    "riskNotes" : [ "Ensure persistence and restore symmetry preserves existing retry/cost accounting metrics.", "Check N+1 query and timeout exception contracts to avoid raw IllegalArgumentExceptions." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
