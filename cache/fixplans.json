@@ -322,5 +322,17 @@
     "testFirstSteps" : [ "Write a failing unit test asserting that a slow tool execution inside a tool loop does not trigger an overall attempt timeout if individual model requests finis", "Refactor ToolLoopLlmOperations to apply executeWithTimeout per model request rather than wrapping the entire doTransform block.", "Verify tests pass and ensure ARCADE FQN architecture score and retry/observability invariants remain intact." ],
     "riskNotes" : [ "Ensure timeout semantics for non-tool-loop operations remain unaffected.", "Verify that metrics and event listeners correctly capture per-request timings rather than aggregate loop time.", "Maintain Persistence/Restore Symmetry and Exception Contract Consistency invariants during any retry adjustments." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2346@2026-12-16T02:53:15Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2346,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2346",
+    "issueTitleExcerpt" : "LLM call timeout covers the whole tool loop, so slow tools trigger retries that repeat them",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2346-llm-call-timeout-covers-the-whole-to",
+    "summary" : "Move timeout boundary from the outer attempt down to individual LLM model requests within the tool loop in AbstractLlmOperations and ToolLoopLlmOperations to prevent slow tool executions from triggering retries.",
+    "suspectedScope" : "AbstractLlmOperations, ToolLoopLlmOperations",
+    "testFirstSteps" : [ "Write a failing unit test simulating a slow tool execution inside ToolLoopLlmOperations that exceeds the aggregate attempt timeout under the current architectur", "Refactor executeWithTimeout and doTransform to apply the timeout per individual LLM model request rather than wrapping the entire tool loop.", "Verify test passes and check the ARCADE architecture score and invariant 2 (N+1 query guard/timeout granularity)." ],
+    "riskNotes" : [ "Ensure timeout semantics remain consistent for non-tool LLM operations.", "Verify exception contract consistency so timeout exceptions throw appropriate domain exceptions rather than raw runtime exceptions." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
