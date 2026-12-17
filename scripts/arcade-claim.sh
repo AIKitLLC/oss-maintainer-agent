@@ -20,13 +20,25 @@ fi
 case "${CMD}" in
   list)
     # Public read-only query; prints comma-separated active taskIds to stdout.
-    curl -sfL -H "Accept: application/vnd.github+json" \
-      "https://api.github.com/repos/${CLAIM_REPO}/issues?state=open&labels=${CLAIM_LABEL}&per_page=50" \
-      | "${py_bin}" - "${CLAIM_TTL_SEC}" <<'PY'
+    RAW_JSON=""
+    if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+      RAW_JSON="$(gh api "repos/${CLAIM_REPO}/issues?state=open&labels=${CLAIM_LABEL}&per_page=50" 2>/dev/null || echo '[]')"
+    else
+      AUTH_HDR=()
+      [[ -n "${GITHUB_TOKEN:-}" ]] && AUTH_HDR=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
+      RAW_JSON="$(curl -sfL -H "Accept: application/vnd.github+json" -H "User-Agent: oss-maintainer-agent" "${AUTH_HDR[@]}" \
+        "https://api.github.com/repos/${CLAIM_REPO}/issues?state=open&labels=${CLAIM_LABEL}&per_page=50" 2>/dev/null || echo '[]')"
+    fi
+    printf '%s' "${RAW_JSON:-[]}" | "${py_bin}" - "${CLAIM_TTL_SEC}" <<'PY'
 import datetime, json, sys
 ttl = int(sys.argv[1])
 now = datetime.datetime.now(datetime.timezone.utc)
-items = json.load(sys.stdin)
+try:
+    items = json.loads(sys.stdin.read() or "[]")
+except Exception:
+    items = []
+if not isinstance(items, list):
+    items = []
 active = []
 for it in items:
     if "pull_request" in it:
