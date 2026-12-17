@@ -80,6 +80,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: maven
+
+      - name: Configure public Maven Central & ensure fork artifacts
+        if: github.event_name != 'schedule' || steps.kill.outputs.engaged != 'true'
+        run: |
+          mkdir -p ~/.m2
+          cp .mvn/public-maven-settings.xml ~/.m2/settings.xml
+          bash scripts/install-fork-embabel.sh
 
       - name: Restore cached rulite-mcp sidecar
         if: github.event_name != 'schedule' || steps.kill.outputs.engaged != 'true'

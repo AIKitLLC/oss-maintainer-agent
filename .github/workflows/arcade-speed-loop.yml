@@ -15,7 +15,8 @@ name: ARCADE Speed Loop (auto-review -> merge -> re-dispatch)
 # group), so this workflow is an additive fast path. Disable it in the Actions tab to roll back.
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    # Lightweight 2-hour fallback (exits in ~2s via precheck when no open auto/* PRs exist).
+    - cron: "0 */2 * * *"
   workflow_dispatch:
   repository_dispatch:
     types: [arcade-speed-loop]
@@ -31,8 +32,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  precheck:
+    name: "Fast check for open auto/arcade-* or auto/fix-* PRs"
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      has_open_prs: ${{ steps.check.outputs.has_open_prs }}
+    steps:
+      - name: Check AIKitLLC/embabel-agent open PRs (no checkout, no JDK)
+        id: check
+        run: |
+          COUNT=$(curl -sfL -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/AIKitLLC/embabel-agent/pulls?state=open&per_page=30" \
+            | jq '[.[] | select(.head.ref | startswith("auto/arcade-") or startswith("auto/fix-"))] | length')
+          echo "Open matching PRs on AIKitLLC/embabel-agent: ${COUNT}"
+          if [ "${COUNT}" -gt 0 ]; then
+            echo "has_open_prs=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "has_open_prs=false" >> "${GITHUB_OUTPUT}"
+          fi
+
   speed-loop:
     name: "ARCADE speed loop (review -> merge -> dispatch)"
+    needs: precheck
+    if: needs.precheck.outputs.has_open_prs == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -47,6 +70,12 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+
+      - name: Configure public Maven Central settings & ensure fork artifacts
+        run: |
+          mkdir -p ~/.m2
+          cp .mvn/public-maven-settings.xml ~/.m2/settings.xml
+          bash scripts/install-fork-embabel.sh
 
       - name: Build oss-maintainer-agent
         run: mvn -B -ntp -DskipTests package dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs

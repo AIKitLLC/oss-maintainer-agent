@@ -29,7 +29,11 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Install pinned AIKitLLC/embabel-agent fork modules
+      - name: Configure public Maven Central settings
+        run: |
+          mkdir -p ~/.m2
+          cp .mvn/public-maven-settings.xml ~/.m2/settings.xml
+      - name: Install embabel-build & pinned AIKitLLC/embabel-agent fork modules
         run: bash scripts/install-fork-embabel.sh
       - name: Restore cached rulite-mcp sidecar
         id: rulite-cache

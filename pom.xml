@@ -35,10 +35,10 @@
     </properties>
 
     <repositories>
-        <!-- Required only to resolve embabel-build-parent:2.0.6-SNAPSHOT metadata when using local fork 1.5.6-SNAPSHOT -->
+        <!-- Optional AIKitLLC GitHub Packages snapshot repo (embabel-build + fork artifacts also installable from source via scripts/install-fork-embabel.sh) -->
         <repository>
-            <id>embabel-snapshots</id>
-            <url>https://repo.embabel.com/artifactory/libs-snapshot</url>
+            <id>github-aikitllc</id>
+            <url>https://maven.pkg.github.com/AIKitLLC/embabel-agent</url>
             <releases>
                 <enabled>false</enabled>
             </releases>

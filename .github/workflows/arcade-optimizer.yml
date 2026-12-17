@@ -14,17 +14,21 @@ on:
       max_turns:
         description: "Max tool-using turns per optimization task (1..50)"
         type: string
-        default: "50"
+        default: "28"
       max_tasks:
         description: "Max tasks attempted per run (1..3)"
         type: string
         default: "2"
+      instructions:
+        description: "Instruction profile path (default v2.md: proven 16.7% pass rate vs v3 0/62)"
+        type: string
+        default: "instructions/arcade-optimizer/v2.md"
       task_id:
         description: "Optional specific task_id filter (blank = highest-ROI auto-discovery)"
         type: string
         default: ""
       open_pr:
-        description: "Open Draft PR on target fork when Hard Gate passes 100%"
+        description: "Open Ready PR on target fork when Hard Gate passes 100%"
         type: boolean
         default: true
   schedule:
@@ -88,14 +92,24 @@ jobs:
           echo "OSM_RULITE_MODE=auto" >> "$GITHUB_ENV"
           echo "OSM_RULITE_MCP_BIN=$HOME/.local/bin/rulite-mcp" >> "$GITHUB_ENV"
 
-      - name: Pre-install target fork Maven dependencies & build oss-maintainer-agent
+      - name: Configure public Maven Central settings & pre-install target fork
         run: |
+          mkdir -p ~/.m2
+          cp .mvn/public-maven-settings.xml ~/.m2/settings.xml
+          # Fast-path install embabel-build parent POMs from public source if not cached
+          if [ ! -f "$HOME/.m2/repository/com/embabel/build/embabel-build-parent/2.0.6-SNAPSHOT/embabel-build-parent-2.0.6-SNAPSHOT.pom" ]; then
+            BUILD_TMP="$(mktemp -d)"
+            git clone --depth 1 -q https://github.com/embabel/embabel-build.git "$BUILD_TMP"
+            mvn -B -ntp -Dspotless.check.skip=true -Dspotless.apply.skip=true -f "$BUILD_TMP/pom.xml" install
+            rm -rf "$BUILD_TMP"
+          fi
           if [[ -f target-repo/pom.xml && -d target-repo/embabel-agent-api ]]; then
-            (cd target-repo && mvn -B -ntp -pl embabel-agent-dependencies,embabel-agent-api,embabel-agent-jdbc,embabel-agent-common/embabel-agent-ai,embabel-agent-rag/embabel-agent-rag-core,embabel-agent-rag/embabel-agent-rag-pipeline,embabel-agent-rag/embabel-agent-rag-lucene,embabel-agent-shell,embabel-agent-skills,embabel-agent-mcp/embabel-agent-mcpserver,embabel-agent-observability,embabel-agent-openai,embabel-agent-autoconfigure/models/embabel-agent-byok-autoconfigure,embabel-agent-autoconfigure/models/embabel-agent-oci-genai-autoconfigure -am install -DskipTests -Dspotless.check.skip=true -Dmaven.gitcommitid.skip=true)
+            (cd target-repo && mvn -B -ntp -T 1C -pl embabel-agent-dependencies,embabel-agent-api,embabel-agent-jdbc,embabel-agent-common/embabel-agent-ai,embabel-agent-rag/embabel-agent-rag-core,embabel-agent-rag/embabel-agent-rag-pipeline,embabel-agent-rag/embabel-agent-rag-lucene,embabel-agent-shell,embabel-agent-skills,embabel-agent-mcp/embabel-agent-mcpserver,embabel-agent-observability,embabel-agent-openai,embabel-agent-autoconfigure/models/embabel-agent-byok-autoconfigure,embabel-agent-autoconfigure/models/embabel-agent-oci-genai-autoconfigure -am install -DskipTests -Dmaven.test.skip=false -Dspotless.check.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -Dmaven.gitcommitid.skip=true)
           fi
           mvn -B -ntp -DskipTests package dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs
 
       - name: Run Embabel Tool-Using ARCADE Optimizer (Google Free Gemini + Self-Improvement)
+        id: optimize
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           # Optional Colab/NInfer burst endpoint (deploy/colab/README.md). Empty secret = Gemini-only.
@@ -107,7 +121,9 @@ jobs:
           OSM_GITHUB_APP_INSTALLATION_ID: ${{ secrets.OSM_GITHUB_APP_INSTALLATION_ID }}
           OSM_GITHUB_APP_PRIVATE_KEY: ${{ secrets.OSM_GITHUB_APP_PRIVATE_KEY }}
           OSM_KILL_FILE: /tmp/.osm-kill
+          OSM_MAVEN_OFFLINE: "true"
         run: |
+          set -o pipefail
           OPEN_PR_FLAG=""
           if [[ "${{ github.event_name }}" == "schedule" || "${{ github.event_name }}" == "repository_dispatch" || "${{ inputs.open_pr }}" == "true" ]]; then
             OPEN_PR_FLAG="--open-pr"
@@ -116,23 +132,27 @@ jobs:
           if [[ -n "${{ inputs.task_id }}" ]]; then
             TASK_FLAG="--task-id=${{ inputs.task_id }}"
           fi
+          LOG="${RUNNER_TEMP}/arcade-optimizer.log"
           APP_JAR="$(find target -maxdepth 1 -type f -name 'oss-maintainer-agent-*.jar' | head -n 1)"
           java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
             net.aikit.ossmaintainer.harness.ArcadeOptimizerMain \
             --target-dir=target-repo \
             --target-repo="${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}" \
-            --instructions=instructions/arcade-optimizer/v3.md \
+            --instructions="${{ inputs.instructions || 'instructions/arcade-optimizer/v2.md' }}" \
             --models="${{ inputs.models || 'gemini-3.5-flash,gemini-2.5-flash,gemini-3.5-flash-lite' }}" \
-            --max-turns="${{ inputs.max_turns || '50' }}" \
+            --max-turns="${{ inputs.max_turns || '28' }}" \
             --max-tasks="${{ inputs.max_tasks || '2' }}" \
             --rulite=auto \
             --rulite-mcp-bin="${OSM_RULITE_MCP_BIN}" \
             --persist-state \
             --summary-out="${GITHUB_STEP_SUMMARY}" \
-            ${OPEN_PR_FLAG} ${TASK_FLAG}
+            ${OPEN_PR_FLAG} ${TASK_FLAG} | tee "${LOG}"
+          opened_prs=$(grep -c '^OPENED PR:' "${LOG}" || true)
+          echo "opened_prs=${opened_prs}" >> "${GITHUB_OUTPUT}"
+          echo "Optimizer opened_prs=${opened_prs}"
 
-      - name: Trigger ARCADE speed loop (post-run hand-off)
-        if: always()
+      - name: Trigger ARCADE speed loop (post-run hand-off only when PR opened)
+        if: steps.optimize.outputs.opened_prs != '0' && steps.optimize.outputs.opened_prs != ''
         env:
           OSM_GITHUB_APP_ID: ${{ secrets.OSM_GITHUB_APP_ID }}
           OSM_GITHUB_APP_INSTALLATION_ID: ${{ secrets.OSM_GITHUB_APP_INSTALLATION_ID }}

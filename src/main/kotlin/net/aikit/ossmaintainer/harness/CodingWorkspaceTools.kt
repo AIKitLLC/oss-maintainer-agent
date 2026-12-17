@@ -262,11 +262,23 @@ class CodingWorkspaceTools(
         return ToolResult(true, "OK: Deleted '$relPath'")
     }
 
+    private fun mavenBaseCommand(): List<String> {
+        val cmd = mutableListOf("mvn", "-B", "-ntp")
+        if (System.getenv("OSM_MAVEN_OFFLINE")?.equals("true", ignoreCase = true) == true) {
+            cmd += "-o"
+        }
+        val settingsPath = System.getenv("OSM_MAVEN_SETTINGS")?.trim().orEmpty()
+        if (settingsPath.isNotEmpty() && Files.isRegularFile(Path.of(settingsPath))) {
+            cmd += listOf("-s", settingsPath)
+        }
+        return cmd
+    }
+
     fun runSpotlessApply(module: String): ToolResult {
         val safeMod = allowedModulePrefix.trim().ifEmpty { module.trim() }
         if (!isValidMavenModule(safeMod)) return ToolResult(false, "ERROR: Invalid module '$safeMod'")
         val res = runProcess(
-            listOf("mvn", "-B", "-ntp", "-pl", safeMod, "spotless:apply", "-Dmaven.gitcommitid.skip=true"),
+            mavenBaseCommand() + listOf("-pl", safeMod, "spotless:apply", "-Dmaven.gitcommitid.skip=true"),
             timeoutSec = 180,
         )
         return ToolResult(
@@ -279,10 +291,7 @@ class CodingWorkspaceTools(
         val safeMod = allowedModulePrefix.trim().ifEmpty { module.trim() }
         if (!isValidMavenModule(safeMod)) return ToolResult(false, "ERROR: Invalid module '$safeMod'")
         val res = runProcess(
-            listOf(
-                "mvn",
-                "-B",
-                "-ntp",
+            mavenBaseCommand() + listOf(
                 "-pl",
                 safeMod,
                 "test",
@@ -326,10 +335,7 @@ class CodingWorkspaceTools(
         val safeMod = allowedModulePrefix.trim().ifEmpty { module.trim() }
         if (!isValidMavenModule(safeMod)) return ToolResult(false, "ERROR: Invalid module '$safeMod'")
         val res = runProcess(
-            listOf(
-                "mvn",
-                "-B",
-                "-ntp",
+            mavenBaseCommand() + listOf(
                 "-pl",
                 safeMod,
                 "-amd",

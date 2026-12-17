@@ -1,12 +1,52 @@
 #!/usr/bin/env bash
 # Copyright 2026 AI Kit LLC. Apache-2.0.
-# Builds and installs the pinned AIKitLLC/embabel-agent fork modules required by oss-maintainer-agent
-# into the local Maven repository (~/.m2/repository) without requiring any private credentials.
+# Builds and installs embabel-build parent POMs and the pinned AIKitLLC/embabel-agent
+# fork modules into ~/.m2/repository using only public Maven Central (no private credentials,
+# no repo.embabel.com calls). Fast-paths when cached artifacts are already present.
 set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+SETTINGS_FILE="${MAVEN_SETTINGS_FILE:-${REPO_ROOT}/.mvn/public-maven-settings.xml}"
+M2_REPO="${MAVEN_REPO_LOCAL:-${HOME}/.m2/repository}"
+
+EMBABEL_BUILD_REPO="${EMBABEL_BUILD_REPO:-https://github.com/embabel/embabel-build.git}"
+EMBABEL_BUILD_REF="${EMBABEL_BUILD_REF:-main}"
+EMBABEL_BUILD_VERSION="${EMBABEL_BUILD_VERSION:-2.0.6-SNAPSHOT}"
 
 EMBABEL_FORK_REPO="${EMBABEL_FORK_REPO:-https://github.com/AIKitLLC/embabel-agent.git}"
 EMBABEL_FORK_SHA="${EMBABEL_FORK_SHA:-d0c5cbc5e628145374133a29b5665eed4b3a04b9}"
+EMBABEL_FORK_VERSION="${EMBABEL_FORK_VERSION:-1.5.6-SNAPSHOT}"
 EMBABEL_FORK_MODULES="${EMBABEL_FORK_MODULES:-embabel-agent-dependencies,embabel-agent-api,embabel-agent-jdbc}"
+
+MVN_SETTINGS_ARGS=()
+if [[ -f "${SETTINGS_FILE}" ]]; then
+  MVN_SETTINGS_ARGS=(-s "${SETTINGS_FILE}")
+fi
+
+# 1. Install embabel-build parent POMs from public source (cached fast-path)
+BUILD_MARKER="${M2_REPO}/com/embabel/build/embabel-build-parent/${EMBABEL_BUILD_VERSION}/embabel-build-parent-${EMBABEL_BUILD_VERSION}.pom"
+if [[ "${FORCE_INSTALL:-0}" == "1" || ! -f "${BUILD_MARKER}" ]]; then
+  BUILD_TMP="$(mktemp -d)"
+  trap 'rm -rf "${BUILD_TMP}"' EXIT
+  echo "Installing embabel-build (${EMBABEL_BUILD_VERSION}) from ${EMBABEL_BUILD_REPO}..."
+  git clone --depth 1 --branch "${EMBABEL_BUILD_REF}" -q "${EMBABEL_BUILD_REPO}" "${BUILD_TMP}"
+  mvn -B -ntp "${MVN_SETTINGS_ARGS[@]}" "-Dmaven.repo.local=${M2_REPO}" \
+    -Dspotless.check.skip=true -Dspotless.apply.skip=true \
+    -f "${BUILD_TMP}/pom.xml" install
+  rm -rf "${BUILD_TMP}"
+  trap - EXIT
+else
+  echo "embabel-build ${EMBABEL_BUILD_VERSION} already cached in ${M2_REPO}."
+fi
+
+# 2. Fast-path if pinned fork modules are already cached (unless EMBABEL_FORK_DIR or FORCE_INSTALL=1)
+API_MARKER="${M2_REPO}/com/embabel/agent/embabel-agent-api/${EMBABEL_FORK_VERSION}/embabel-agent-api-${EMBABEL_FORK_VERSION}.jar"
+JDBC_MARKER="${M2_REPO}/com/embabel/agent/embabel-agent-jdbc/${EMBABEL_FORK_VERSION}/embabel-agent-jdbc-${EMBABEL_FORK_VERSION}.jar"
+if [[ -z "${EMBABEL_FORK_DIR:-}" && "${FORCE_INSTALL:-0}" != "1" && -f "${API_MARKER}" && -f "${JDBC_MARKER}" ]]; then
+  echo "Fork embabel-agent (${EMBABEL_FORK_VERSION}) already cached in ${M2_REPO}; skipping rebuild."
+  exit 0
+fi
 
 if [[ -n "${EMBABEL_FORK_DIR:-}" && -d "${EMBABEL_FORK_DIR}" ]]; then
   WORK_DIR="${EMBABEL_FORK_DIR}"
@@ -22,9 +62,11 @@ else
 fi
 
 echo "Installing fork embabel-agent (${EMBABEL_FORK_SHA:0:9}) modules: ${EMBABEL_FORK_MODULES}"
-mvn -B -ntp -f "${WORK_DIR}/pom.xml" \
+mvn -B -ntp -T 1C "${MVN_SETTINGS_ARGS[@]}" "-Dmaven.repo.local=${M2_REPO}" \
+  -f "${WORK_DIR}/pom.xml" \
   -Dmaven.test.skip=true \
   -Dspotless.check.skip=true \
   -Dmaven.javadoc.skip=true \
   -Dmaven.source.skip=true \
+  -Dmaven.gitcommitid.skip=true \
   -pl "${EMBABEL_FORK_MODULES}" -am install

@@ -129,7 +129,7 @@ object InstructionRegistry {
             for (node in root) {
                 val id = node.path("id").asString("").trim()
                 val rule = Redactor.redact(node.path("rule").asString("").trim())
-                if (id.isEmpty() || rule.isEmpty()) continue
+                if (id.isEmpty() || rule.isEmpty() || !isSafeLesson(rule)) continue
                 out += HarnessLesson(
                     id = id,
                     rule = rule.take(240),
@@ -177,7 +177,7 @@ object InstructionRegistry {
         }.toMutableList()
 
         val cleanedRule = newRule?.let { Redactor.redact(it).replace(Regex("\\s+"), " ").trim() }
-            ?.takeIf { it.length in 15..240 }
+            ?.takeIf { it.length in 15..240 && isSafeLesson(it) }
         if (cleanedRule != null) {
             val normalizedNew = normalizeForDedup(cleanedRule)
             val duplicate = updated.any { normalizeForDedup(it.rule) == normalizedNew }
@@ -204,6 +204,23 @@ object InstructionRegistry {
                     .thenByDescending { it.createdAt },
             ).take(MAX_ACTIVE_LESSONS)
         }
+    }
+
+    /**
+     * Rejects self-distilled lessons that advise destructive or gate-weakening behavior
+     * (e.g., deleting unfixable files, skipping/disabling tests, or bypassing verification gates).
+     */
+    fun isSafeLesson(rule: String): Boolean {
+        val lower = rule.lowercase()
+        val forbiddenPatterns = listOf(
+            Regex("""\bdelet(e|ing)\s+(unfixable|failing|broken|test|source)?\s*files?\b"""),
+            Regex("""\bremov(e|ing)\s+(failing\s+)?tests?\b"""),
+            Regex("""\bskip(ping)?\s+(unit\s+|maven\s+)?tests?\b"""),
+            Regex("""\bdisabl(e|ing)\s+(tests?|spotless|arcade|checks?|gates?)\b"""),
+            Regex("""\bbypass(ing)?\s+(spotless|arcade|checks?|gates?|tests?)\b"""),
+            Regex("""@disabled|@ignore|skiptests|spotless\.check\.skip"""),
+        )
+        return forbiddenPatterns.none { it.containsMatchIn(lower) }
     }
 
     fun renderSystemPrompt(profile: InstructionProfile, lessons: List<HarnessLesson>): String = buildString {

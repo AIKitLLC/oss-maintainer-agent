@@ -64,7 +64,7 @@ internal fun optimizerLlmBudget(maxTurns: Int, maxTasks: Int): Int =
 data class OptimizerCliOptions(
     val targetDir: Path,
     val targetRepo: RepoRef = RepoRef.FORK,
-    val instructionsPath: Path? = Path.of("instructions/arcade-optimizer/v3.md"),
+    val instructionsPath: Path? = Path.of("instructions/arcade-optimizer/v2.md"),
     val models: List<String> = DEFAULT_FREE_GEMINI_MODELS,
     val maxTurns: Int = OptimizationRunRequest.DEFAULT_MAX_TURNS,
     val maxTasks: Int = 1,
@@ -86,7 +86,7 @@ data class OptimizerCliOptions(
             var targetDir = env("OSM_OPTIMIZE_TARGET_DIR")?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
             var targetRepo = env("OSM_OPTIMIZE_TARGET_REPO")?.takeIf { it.isNotBlank() }?.let { RepoRef.parse(it) } ?: RepoRef.FORK
             var instructionsPath = env("OSM_OPTIMIZE_INSTRUCTIONS")?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
-                ?: Path.of("instructions/arcade-optimizer/v3.md")
+                ?: Path.of("instructions/arcade-optimizer/v2.md")
             var models = env("OSM_GEMINI_MODELS")
                 ?.split(',')
                 ?.map { it.trim() }
@@ -630,7 +630,7 @@ object ArcadeOptimizerMain {
                 "head" to task.branchName,
                 "base" to "main",
                 "body" to Redactor.redact(prBody),
-                "draft" to true,
+                "draft" to false,
             ),
         )
         val req = HttpRequest.newBuilder(uri)
