@@ -72,6 +72,7 @@ data class OptimizerCliOptions(
     val persistState: Boolean = false,
     val summaryOut: Path? = null,
     val taskIdFilter: String? = null,
+    val excludeTaskIds: Set<String> = emptySet(),
     val ruliteMode: String = "auto",
     val ruliteMcpBin: Path? = null,
 ) {
@@ -99,6 +100,12 @@ data class OptimizerCliOptions(
             var persistState = env("OSM_PERSIST_STATE").equals("true", ignoreCase = true)
             var summaryOut = env("OSM_OPTIMIZE_SUMMARY_OUT")?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
             var taskIdFilter = env("OSM_OPTIMIZE_TASK_ID")?.takeIf { it.isNotBlank() }
+            var excludeTaskIds = env("OSM_EXCLUDE_TASK_IDS")
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.toSet()
+                ?: emptySet()
             var ruliteMode = env("OSM_RULITE_MODE")?.trim()?.lowercase()?.ifEmpty { null } ?: "auto"
             var ruliteMcpBin = env("OSM_RULITE_MCP_BIN")?.trim()?.takeIf { it.isNotEmpty() }?.let { Path.of(it) }
 
@@ -114,6 +121,8 @@ data class OptimizerCliOptions(
                     arg == "--persist-state" -> persistState = true
                     arg.startsWith("--summary-out=") -> summaryOut = Path.of(arg.removePrefix("--summary-out="))
                     arg.startsWith("--task-id=") -> taskIdFilter = arg.removePrefix("--task-id=").trim().ifEmpty { null }
+                    arg.startsWith("--exclude-task-ids=") -> excludeTaskIds = arg.removePrefix("--exclude-task-ids=")
+                        .split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
                     arg.startsWith("--rulite=") -> ruliteMode = arg.removePrefix("--rulite=").trim().lowercase()
                     arg.startsWith("--rulite-mcp-bin=") -> ruliteMcpBin = Path.of(arg.removePrefix("--rulite-mcp-bin="))
                     else -> throw IllegalArgumentException("Unknown argument: $arg")
@@ -134,6 +143,7 @@ data class OptimizerCliOptions(
                 persistState = persistState,
                 summaryOut = summaryOut,
                 taskIdFilter = taskIdFilter,
+                excludeTaskIds = excludeTaskIds,
                 ruliteMode = ruliteMode,
                 ruliteMcpBin = ruliteMcpBin,
             )
@@ -402,26 +412,31 @@ object ArcadeOptimizerMain {
         // Module-level lock: an open auto/arcade-* PR on module M blocks ALL M tasks. Same-module tasks
         // edited by two overlapping runs conflict after one merges (PR #35 -> #36 on 2026-12-14).
         // The unfiltered candidate list maps open branch -> module (branch names derive from task ids).
-        val blockedModules = ArcadeTaskDiscovery.blockedModulesByOpenBranches(
-            allTasks = ArcadeTaskDiscovery.discoverTasks(
-                repoDir = options.targetDir,
-                snapshot = baselineSnapshot,
-                openBranches = emptySet(),
-                cooldownTaskIds = emptySet(),
-            ),
-            openBranches = openBranches,
+        val allUnfilteredTasks = ArcadeTaskDiscovery.discoverTasks(
+            repoDir = options.targetDir,
+            snapshot = baselineSnapshot,
+            openBranches = emptySet(),
+            cooldownTaskIds = emptySet(),
         )
+        val claimedModules = allUnfilteredTasks
+            .filter { it.taskId in options.excludeTaskIds }
+            .map { it.module }
+            .toSet()
+        val blockedModules = ArcadeTaskDiscovery.blockedModulesByOpenBranches(
+            allTasks = allUnfilteredTasks,
+            openBranches = openBranches,
+        ) + claimedModules
 
         val discovered = ArcadeTaskDiscovery.discoverTasks(
             repoDir = options.targetDir,
             snapshot = baselineSnapshot,
             openBranches = openBranches,
-            cooldownTaskIds = cooldownIds,
+            cooldownTaskIds = cooldownIds + options.excludeTaskIds,
         ).filter { it.module !in blockedModules }.let { all ->
             if (options.taskIdFilter != null) all.filter { it.taskId == options.taskIdFilter } else all
         }
 
-        println("Discovered ${discovered.size} eligible task(s) (openBranches=${openBranches.size}, blockedModules=${blockedModules.size}, cooldown=${cooldownIds.size}): ${discovered.take(5).map { it.taskId }}")
+        println("Discovered ${discovered.size} eligible task(s) (openBranches=${openBranches.size}, blockedModules=${blockedModules.size}, cooldown=${cooldownIds.size}, claimed=${options.excludeTaskIds.size}): ${discovered.take(5).map { it.taskId }}")
 
         val (ruliteEngine, ruliteInit) = RuliteKnowledgeEngine.openIfAvailable(
             explicitPath = options.ruliteMcpBin,

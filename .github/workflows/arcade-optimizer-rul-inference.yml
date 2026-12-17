@@ -51,7 +51,7 @@ on:
     types: [arcade-optimize-rul-inference]
 
 concurrency:
-  group: arcade-optimizer-${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}
+  group: arcade-optimizer-rul-inference-${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}
   cancel-in-progress: false
 
 permissions:
@@ -164,6 +164,12 @@ jobs:
           if [[ -n "${{ inputs.task_id }}" ]]; then
             TASK_FLAG="--task-id=${{ inputs.task_id }}"
           fi
+          CLAIMED_IDS="$(bash scripts/arcade-claim.sh list || true)"
+          EXCLUDE_FLAG=""
+          if [[ -n "${CLAIMED_IDS}" ]]; then
+            EXCLUDE_FLAG="--exclude-task-ids=${CLAIMED_IDS}"
+            echo "Excluding active arcade-claim tasks: ${CLAIMED_IDS}"
+          fi
           LOG="${RUNNER_TEMP}/arcade-optimizer-rul-inference.log"
           APP_JAR="$(find target -maxdepth 1 -type f -name 'oss-maintainer-agent-*.jar' | head -n 1)"
           java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
@@ -177,7 +183,7 @@ jobs:
             --rulite-mcp-bin="${OSM_RULITE_MCP_BIN}" \
             --persist-state \
             --summary-out="${GITHUB_STEP_SUMMARY}" \
-            ${OPEN_PR_FLAG} ${TASK_FLAG} | tee "${LOG}"
+            ${OPEN_PR_FLAG} ${TASK_FLAG} ${EXCLUDE_FLAG} | tee "${LOG}"
           opened_prs=$(grep -c '^OPENED PR:' "${LOG}" || true)
           echo "opened_prs=${opened_prs}" >> "${GITHUB_OUTPUT}"
           echo "RUL Inference Optimizer opened_prs=${opened_prs}"
