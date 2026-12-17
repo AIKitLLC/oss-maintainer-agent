@@ -1,8 +1,42 @@
-# Google Colab G4 (RTX PRO 6000 96GB) + NInfer 3.1 Deployment & Replay Eval
+# Google Colab GPU Batch & Replay Eval (Zero-Tunnel, ToS-Compliant)
 
-This folder provides a reproducible setup for running **Qwen4-35B-A3B + DFlash2** (512K context) on a Google Colab **G4** runtime via [`google-colab-cli`](https://github.com/googlecolab/google-colab-cli) and [`Neroued/ninfer`](https://github.com/Neroued/ninfer), exposed through an encrypted FRP tunnel + Caddy HTTPS Bearer proxy to `oss-maintainer-agent`.
+## Recommended: Zero-Tunnel Ephemeral Colab Batch (`scripts/run-colab-rul-batch.sh`)
 
-> **Operational Boundary**: Treat Google Colab as **burst / eval / benchmark / fine-tuning compute** (idle-timeout and session resets are expected). Because `FreeLlmProviders.fromEnv()` configures `colab-ninfer` with fast connect/read timeouts (`3s` / `15s`) at the front of `FallbackFreeLlmPort`, any Colab disconnect automatically falls back to Gemini / Vertex / OpenRouter / NVIDIA NIM / Groq with zero downtime. For 24/7 production SLAs, run NInfer on a dedicated GPU host.
+> **Colab ToS Compliance**: Never expose Google Colab ports to the internet via tunnels or remote proxies (`cloudflared`, `ngrok`, `frpc`) for long-running remote serving — Colab Terms of Service disallow remote proxies and non-interactive web hosting. Instead, run the optimizer **inside** an ephemeral Colab GPU batch session (`127.0.0.1:18080` localhost-only, outbound-only calls to GitHub, automatic `colab stop` on exit).
+
+### How it works
+1. **Issue Claim Layer (`scripts/arcade-claim.sh` + `--exclude-task-ids`)**: Reads open `arcade-claim` issues on `AIKitLLC/oss-maintainer-agent` (2-hour TTL) and excludes both claimed tasks and their entire Maven modules so parallel lanes (GitHub Actions Gemini `:17`, staggered custom LLM `:47`, and macOS Colab batch) can run concurrently without conflicting.
+2. **Ephemeral GPU Batch**: `scripts/run-colab-rul-batch.sh` allocates a Colab GPU (`T4` default), starts the custom OpenAI-compatible inference server strictly on `127.0.0.1:18080` (zero public ports), runs `ArcadeOptimizerMain` inside Colab using public Maven Central (`.mvn/public-maven-settings.xml`), opens verified Ready PRs (`BP-M11`), and automatically terminates the VM via `trap cleanup EXIT`.
+
+### One-shot run from macOS / Linux
+```bash
+# Dry-run check (verifies colab CLI + arcade-claim layer, allocates no VM)
+DRY_RUN=1 bash scripts/run-colab-rul-batch.sh
+
+# Live ephemeral batch run on Colab T4 (optional RUL_INFERENCE_KIT_DIR for local adapter wheel)
+RUL_INFERENCE_KIT_DIR=/path/to/rul-inference-kit \
+  bash scripts/run-colab-rul-batch.sh
+```
+
+### Scheduled 6-Hour macOS `launchd` Automation
+On macOS, prefer native `launchd` (`~/Library/LaunchAgents/`) over classic `crontab` (handles sleep wake-up, clean `$PATH`, and per-job logs). See [`com.aikitllc.embabel-colab-rul-batch.plist.example`](./com.aikitllc.embabel-colab-rul-batch.plist.example) for a 6-hour schedule staggered at `:47` (`01:47, 07:47, 13:47, 19:47`):
+
+```bash
+cp deploy/colab/com.aikitllc.embabel-colab-rul-batch.plist.example \
+  ~/Library/LaunchAgents/com.aikitllc.embabel-colab-rul-batch.plist
+# Edit paths inside the plist, then load:
+launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/com.aikitllc.embabel-colab-rul-batch.plist
+
+# Trigger immediately / stop later:
+launchctl kickstart -k "gui/$(id -u)/com.aikitllc.embabel-colab-rul-batch"
+launchctl bootout "gui/$(id -u)/com.aikitllc.embabel-colab-rul-batch"
+```
+
+---
+
+## Legacy Reference: Dedicated GPU Host / Burst NInfer 3.1 Replay Eval
+
+This folder also retains the earlier setup for running **Qwen4-35B-A3B + DFlash2** (512K context) via [`google-colab-cli`](https://github.com/googlecolab/google-colab-cli) and [`Neroued/ninfer`](https://github.com/Neroued/ninfer) for replay evaluation. For 24/7 production SLAs or externally reachable endpoints, run NInfer on a dedicated GCP Compute Engine / Cloud Run GPU host rather than tunneling from Colab.
 
 ## 1. Install `google-colab-cli`
 
