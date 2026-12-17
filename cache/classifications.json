@@ -468,6 +468,20 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#1716@2026-12-16T07:10:39Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "It requests expanding core API features and provider integrations for native thinking content support.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#1716@2026-12-17T10:56:29Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "It requests expanding core API abstractions and adding native provider support for thinking content.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2039@2026-12-17T06:47:50Z" : {
     "kind" : "OTHER",
     "confidence" : 0.9,
@@ -493,13 +507,6 @@
     "kind" : "BUG",
     "confidence" : 0.95,
     "rationale" : "NoSuchMethodError caused by a binary compatibility break in the Anthropic Java SDK 3.x.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#1716@2026-12-16T07:10:39Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "It requests expanding core API features and provider integrations for native thinking content support.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
