@@ -489,6 +489,20 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#2346@2026-12-17T02:32:45Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.9,
+    "rationale" : "Timeout behavior incorrectly covers the entire tool loop instead of individual model requests.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2346@2026-12-17T16:16:33Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.85,
+    "rationale" : "Timeout behavior improperly covers the whole tool loop instead of individual model requests, causing unintended retries.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2039@2026-12-17T15:27:15Z" : {
     "kind" : "OTHER",
     "confidence" : 0.9,
@@ -507,13 +521,6 @@
     "kind" : "BUG",
     "confidence" : 0.95,
     "rationale" : "LuceneDocumentMapper incorrectly assigns chunks their own id as parentId instead of the actual parent.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2346@2026-12-17T02:32:45Z" : {
-    "kind" : "BUG",
-    "confidence" : 0.9,
-    "rationale" : "Timeout behavior incorrectly covers the entire tool loop instead of individual model requests.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
