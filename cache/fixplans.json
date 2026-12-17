@@ -382,5 +382,17 @@
     "testFirstSteps" : [ "Write a failing unit test asserting that a slow tool execution does not cause the outer attempt timeout to fire and re-run model requests.", "Refactor executeWithTimeout and doTransform in ToolLoopLlmOperations to scope timeouts around model requests rather than the entire tool loop.", "Verify tests pass and ensure ARCADE architecture score and persistence/retry invariants remain unaffected." ],
     "riskNotes" : [ "Ensure total execution time budgets are handled correctly if tool execution has separate bounds.", "Verify no violation of Multi-Pass / N+1 Query Guard or Observability metrics during tool loop retries." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2346@2026-12-17T02:32:45Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2346,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2346",
+    "issueTitleExcerpt" : "Async Tool as a vehicle to control slow tools (a.k.a LLM call timeout covers the whole tool loop, so slow tools trigger ",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2346-async-tool-as-a-vehicle-to-control-s",
+    "summary" : "Move timeout boundaries from the outer attempt down to individual LLM model requests within the tool loop to prevent slow tool executions from triggering cascading retry loops.",
+    "suspectedScope" : "embabel-core/src/main/kotlin/.../AbstractLlmOperations.kt, ToolLoopLlmOperations.kt",
+    "testFirstSteps" : [ "Write a failing unit test simulating a slow tool execution inside ToolLoopLlmOperations that times out the outer attempt incorrectly.", "Refactor executeWithTimeout to wrap individual LLM model calls instead of the entire doTransform block in AbstractLlmOperations/ToolLoopLlmOperations.", "Verify the test passes and confirm no architecture or N+1 query regression occurs." ],
+    "riskNotes" : [ "Ensure total execution timeout vs individual model request timeout configuration is backward compatible.", "Check Persistence/Restore Symmetry and trajectory metrics if timeout behavior alters active process states." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
