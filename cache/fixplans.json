@@ -406,5 +406,17 @@
     "testFirstSteps" : [ "Write a failing unit test asserting that a slow tool execution inside a tool loop does not trigger the attempt-level timeout and duplicate tool runs.", "Refactor AbstractLlmOperations and ToolLoopLlmOperations so timeout bounds individual model requests instead of the entire doTransform execution.", "Verify tests pass and check architectural FQN dependencies and persistence/observability invariants." ],
     "riskNotes" : [ "Ensure timeout semantics remain consistent for non-tool LLM operations.", "Preserve observability invariants and avoid N+1 query patterns or missing metrics updates." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2349@2026-12-17T03:46:32Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2349,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2349",
+    "issueTitleExcerpt" : "Lucene: chunks read back from the index get their own id as parentId",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2349-lucene-chunks-read-back-from-the-ind",
+    "summary" : "Fix LuceneDocumentMapper incorrectly mapping chunk parentId to its own id by persisting parentId in createLuceneDocument/updateKeywords and restoring it.",
+    "suspectedScope" : "LuceneDocumentMapper.kt, LuceneSearchOperations.kt",
+    "testFirstSteps" : [ "Write a failing test verifying vectorSearch or textSearch returns chunks with the correct parentId instead of self-id after reopening a Lucene store.", "Update LuceneDocumentMapper and chunk writer operations to correctly serialize, store, and map parentId with backward-compatibility fallbacks.", "Verify tests pass and ARCADE FQN architecture score / persistence symmetry invariants remain preserved." ],
+    "riskNotes" : [ "Ensure backward compatibility for indexes written before parentId was stored, using fallback metadata where possible.", "Verify persistence and restore symmetry invariants across chunk read/write mappings." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
