@@ -524,6 +524,13 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#1716@2026-12-17T17:35:31Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Request asks for significant API extensions and provider adaptations for thinking-content.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2346@2026-12-17T17:05:09Z" : {
     "kind" : "BUG",
     "confidence" : 0.9,
