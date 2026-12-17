@@ -461,17 +461,24 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
-  "embabel/embabel-agent#2349@2026-12-17T03:46:32Z" : {
-    "kind" : "BUG",
-    "confidence" : 0.95,
-    "rationale" : "LuceneDocumentMapper incorrectly assigns chunks their own id as parentId instead of the actual parent.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
   "embabel/embabel-agent#2039@2026-12-17T03:06:53Z" : {
     "kind" : "OTHER",
     "confidence" : 0.9,
     "rationale" : "Proposed addition of a veto capability for plan checkers.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2039@2026-12-17T06:47:50Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Proposed new feature to add a veto capability for plans.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2349@2026-12-17T03:46:32Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "LuceneDocumentMapper incorrectly assigns chunks their own id as parentId instead of the actual parent.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
