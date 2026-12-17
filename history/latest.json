@@ -4,13 +4,13 @@
   "dryRun" : false,
   "syncLag" : {
     "ahead" : 51,
-    "behind" : 2,
+    "behind" : 3,
     "inSync" : false,
-    "checkedAt" : "2026-12-17T22:21:35.289696395Z"
+    "checkedAt" : "2026-12-17T23:21:43.477027799Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-17T22:21:36.241195642Z",
+    "checkedAt" : "2026-12-17T23:21:44.275916809Z",
     "recentCiRuns" : [ {
       "id" : 50092459383,
       "workflowName" : "Build",
@@ -664,11 +664,11 @@
     "url" : "https://github.com/embabel/embabel-agent/issues/2039",
     "kind" : "OTHER",
     "score" : 0.36000000000000004,
-    "commentCount" : 3,
+    "commentCount" : 4,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Agent \"veto\" Plan checker interface",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes a new feature to add a veto plan checker interface.)", "updated 0 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Request for a new feature to add a veto plan checker interface.)", "updated 0 day(s) ago" ]
   }, {
     "rank" : 25,
     "number" : 325,
@@ -1145,13 +1145,13 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-17T22:21:37.682632850Z",
-    "durationMs" : 9072,
-    "cacheHits" : 59,
-    "cacheMisses" : 0,
-    "cacheHitRate" : 1.0,
-    "cacheEntries" : 135,
-    "llmCallsUsed" : 0,
+    "completedAt" : "2026-12-17T23:21:46.283367047Z",
+    "durationMs" : 8303,
+    "cacheHits" : 58,
+    "cacheMisses" : 1,
+    "cacheHitRate" : 0.9830508474576272,
+    "cacheEntries" : 136,
+    "llmCallsUsed" : 1,
     "maxLlmCallsPerDay" : 100,
     "authMode" : "github-app",
     "stateBranch" : "triage-state",
@@ -1161,16 +1161,16 @@
     "rolling30d" : {
       "windowDays" : 30,
       "runCount" : 501,
-      "p50DurationMs" : 7713,
+      "p50DurationMs" : 7719,
       "p95DurationMs" : 62966,
-      "avgCacheHitRate" : 0.9978125882020886,
-      "totalLlmCallsUsed" : 99,
-      "totalLlmCallsSaved" : 28752,
+      "avgCacheHitRate" : 0.9977791878172588,
+      "totalLlmCallsUsed" : 100,
+      "totalLlmCallsSaved" : 28775,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 36100.08,
-      "projectedMonthlyGibSeconds" : 18050.04,
-      "freeTierVcpuPercent" : 20.055600000000002,
-      "freeTierGibPercent" : 5.0139000000000005,
+      "projectedMonthlyVcpuSeconds" : 36113.04,
+      "projectedMonthlyGibSeconds" : 18056.52,
+      "freeTierVcpuPercent" : 20.0628,
+      "freeTierGibPercent" : 5.0157,
       "budgetWarning" : false
     }
   },
@@ -1223,7 +1223,7 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-17T22:21:35.152348280Z",
+    "checkedAt" : "2026-12-17T23:21:43.102806362Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-,auto/fix-",
     "scannedOpenPrs" : 1,
