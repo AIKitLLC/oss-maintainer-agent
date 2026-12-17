@@ -510,17 +510,31 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
-  "embabel/embabel-agent#2039@2026-12-17T15:27:15Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "Proposes a new feature to add a veto plan checker interface.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
   "embabel/embabel-agent#1716@2026-12-17T11:24:48Z" : {
     "kind" : "OTHER",
     "confidence" : 0.9,
     "rationale" : "It proposes a comprehensive feature expansion and API redesign for handling native thinking content.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#1716@2026-12-17T17:18:57Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "It proposes extensive API extensions and provider adaptations for native thinking-content support.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2346@2026-12-17T17:05:09Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.9,
+    "rationale" : "Timeout covers the entire tool loop instead of per-request, causing unintended retries of slow tools.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2039@2026-12-17T15:27:15Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Proposes a new feature to add a veto plan checker interface.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
