@@ -6,11 +6,11 @@
     "ahead" : 51,
     "behind" : 2,
     "inSync" : false,
-    "checkedAt" : "2026-12-17T08:40:50.619590484Z"
+    "checkedAt" : "2026-12-17T10:40:54.225312783Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-17T08:40:51.558030536Z",
+    "checkedAt" : "2026-12-17T10:40:55.311088678Z",
     "recentCiRuns" : [ {
       "id" : 50011975729,
       "workflowName" : "Deploy Snapshots",
@@ -28,8 +28,8 @@
     }, {
       "id" : 50011967028,
       "workflowName" : "CI (full)",
-      "status" : "in_progress",
-      "conclusion" : null,
+      "status" : "completed",
+      "conclusion" : "success",
       "createdAt" : "2026-12-17T08:37:39Z",
       "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50011967028"
     }, {
@@ -399,17 +399,6 @@
   "triagedCount" : 66,
   "items" : [ {
     "rank" : 1,
-    "number" : 2315,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2315",
-    "kind" : "BUG",
-    "score" : 1.0,
-    "commentCount" : 4,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : 10,
-    "titleExcerpt" : "ThinkingBlockOrderingInterceptor fails with NoSuchMethodError on Anthropic Java SDK 3.x (HttpRequest.body() now returns ",
-    "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: NoSuchMethodError caused by a binary compatibility break in the Anthropic Java SDK 3", "updated 0 day(s) ago" ]
-  }, {
-    "rank" : 2,
     "number" : 2346,
     "url" : "https://github.com/embabel/embabel-agent/issues/2346",
     "kind" : "BUG",
@@ -420,7 +409,7 @@
     "titleExcerpt" : "Async Tool as a vehicle to control slow tools (a.k.a LLM call timeout covers the whole tool loop, so slow tools trigger ",
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Timeout behavior incorrectly covers the entire tool loop instead of individual model", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 3,
+    "rank" : 2,
     "number" : 2349,
     "url" : "https://github.com/embabel/embabel-agent/issues/2349",
     "kind" : "BUG",
@@ -430,6 +419,17 @@
     "coveredByForkPr" : null,
     "titleExcerpt" : "Lucene: chunks read back from the index get their own id as parentId",
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: LuceneDocumentMapper incorrectly assigns chunks their own id as parentId instead of ", "updated 0 day(s) ago" ]
+  }, {
+    "rank" : 3,
+    "number" : 2315,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2315",
+    "kind" : "BUG",
+    "score" : 0.9935483870967743,
+    "commentCount" : 4,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : 10,
+    "titleExcerpt" : "ThinkingBlockOrderingInterceptor fails with NoSuchMethodError on Anthropic Java SDK 3.x (HttpRequest.body() now returns ",
+    "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: NoSuchMethodError caused by a binary compatibility break in the Anthropic Java SDK 3", "updated 1 day(s) ago" ]
   }, {
     "rank" : 4,
     "number" : 2347,
@@ -1137,8 +1137,8 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-17T08:40:54.322689360Z",
-    "durationMs" : 9190,
+    "completedAt" : "2026-12-17T10:40:56.732549054Z",
+    "durationMs" : 8460,
     "cacheHits" : 59,
     "cacheMisses" : 0,
     "cacheHitRate" : 1.0,
@@ -1153,16 +1153,16 @@
     "rolling30d" : {
       "windowDays" : 30,
       "runCount" : 501,
-      "p50DurationMs" : 7631,
-      "p95DurationMs" : 13211,
-      "avgCacheHitRate" : 0.9980373965172709,
+      "p50DurationMs" : 7637,
+      "p95DurationMs" : 12369,
+      "avgCacheHitRate" : 0.9980407523510971,
       "totalLlmCallsUsed" : 89,
-      "totalLlmCallsSaved" : 28442,
+      "totalLlmCallsSaved" : 28490,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 35922.96,
-      "projectedMonthlyGibSeconds" : 17961.48,
-      "freeTierVcpuPercent" : 19.9572,
-      "freeTierGibPercent" : 4.9893,
+      "projectedMonthlyVcpuSeconds" : 35935.92,
+      "projectedMonthlyGibSeconds" : 17967.96,
+      "freeTierVcpuPercent" : 19.964399999999998,
+      "freeTierGibPercent" : 4.991099999999999,
       "budgetWarning" : false
     }
   },
@@ -1215,7 +1215,7 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-17T08:40:49.951533257Z",
+    "checkedAt" : "2026-12-17T10:40:53.467882847Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-,auto/fix-",
     "scannedOpenPrs" : 0,
