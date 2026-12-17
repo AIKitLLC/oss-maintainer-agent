@@ -112,8 +112,7 @@ if os.path.exists("/content/rul-kit.tar.gz"):
 server_code = r'''
 import os, threading, time, uuid
 import torch, uvicorn
-from fastapi import FastAPI, Header, HTTPException
-from pydantic import BaseModel
+from fastapi import FastAPI, Header, HTTPException, Request
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 API_KEY = os.environ["RUL_API_KEY"]
@@ -126,33 +125,39 @@ mod.eval()
 lock = threading.Lock()
 app = FastAPI()
 
-class Msg(BaseModel):
-    role: str
-    content: object
-
-class Req(BaseModel):
-    model: str | None = None
-    messages: list[Msg]
-    temperature: float | None = 0.2
-    max_tokens: int | None = 2048
+def _flatten_content(c):
+    if isinstance(c, str):
+        return c
+    if isinstance(c, list):
+        out = []
+        for item in c:
+            if isinstance(item, dict) and "text" in item:
+                out.append(str(item["text"]))
+            else:
+                out.append(str(item))
+        return "\n".join(out)
+    return "" if c is None else str(c)
 
 @app.get("/health")
 def health():
     return {"status": "ok", "model": MODEL_ID}
 
 @app.post("/v1/chat/completions")
-def chat(req: Req, authorization: str | None = Header(default=None)):
+async def chat(request: Request, authorization: str | None = Header(default=None)):
     if authorization != f"Bearer {API_KEY}":
         raise HTTPException(status_code=401, detail="Unauthorized")
-    msgs = [{"role": m.role, "content": m.content if isinstance(m.content, str) else str(m.content)} for m in req.messages]
+    req = await request.json()
+    raw_msgs = req.get("messages") or []
+    msgs = [{"role": str(m.get("role", "user")), "content": _flatten_content(m.get("content"))} for m in raw_msgs]
     prompt = tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
     with lock:
         inp = tok(prompt, return_tensors="pt", truncation=True, max_length=24576)
         if has_cuda:
             inp = {k: v.to(mod.device) for k, v in inp.items()}
         pt = int(inp["input_ids"].shape[1])
-        temp = float(req.temperature or 0.2)
-        kw = {"max_new_tokens": max(64, min(int(req.max_tokens or 2048), 4096)), "pad_token_id": tok.eos_token_id}
+        temp = float(req.get("temperature") or 0.2)
+        max_new = max(64, min(int(req.get("max_tokens") or 2048), 4096))
+        kw = {"max_new_tokens": max_new, "pad_token_id": tok.eos_token_id}
         if temp > 0.05:
             kw.update({"do_sample": True, "temperature": temp, "top_p": 0.95})
         else:
@@ -165,7 +170,7 @@ def chat(req: Req, authorization: str | None = Header(default=None)):
         "id": f"chatcmpl-{uuid.uuid4().hex[:12]}",
         "object": "chat.completion",
         "created": int(time.time()),
-        "model": req.model or MODEL_ID,
+        "model": req.get("model") or MODEL_ID,
         "choices": [{"index": 0, "message": {"role": "assistant", "content": text}, "finish_reason": "stop"}],
         "usage": {"prompt_tokens": pt, "completion_tokens": int(new_ids.shape[0]), "total_tokens": pt + int(new_ids.shape[0])},
     }
@@ -194,7 +199,11 @@ run("rm -rf /content/osm /content/target-repo", env=env)
 run("git clone --depth 1 -q https://github.com/AIKitLLC/oss-maintainer-agent.git /content/osm", env=env)
 run(f"git clone --depth 50 -q https://github.com/{env['OSM_TARGET_REPO']}.git /content/target-repo", env=env)
 run("mkdir -p ~/.m2 && cp /content/osm/.mvn/public-maven-settings.xml ~/.m2/settings.xml", env=env)
-run("bash /content/osm/scripts/install-fork-embabel.sh", env={**env, "EMBABEL_FORK_DIR": "/content/target-repo"})
+run("bash /content/osm/scripts/install-fork-embabel.sh", env={
+    **env,
+    "EMBABEL_FORK_DIR": "/content/target-repo",
+    "EMBABEL_FORK_MODULES": "embabel-agent-dependencies,embabel-agent-api,embabel-agent-jdbc,embabel-agent-a2a,embabel-agent-common/embabel-agent-ai,embabel-agent-rag/embabel-agent-rag-core,embabel-agent-rag/embabel-agent-rag-pipeline,embabel-agent-rag/embabel-agent-rag-lucene,embabel-agent-shell,embabel-agent-skills,embabel-agent-mcp/embabel-agent-mcpserver,embabel-agent-observability,embabel-agent-openai,embabel-agent-autoconfigure/models/embabel-agent-byok-autoconfigure,embabel-agent-autoconfigure/models/embabel-agent-oci-genai-autoconfigure",
+})
 run("mvn -B -ntp -DskipTests package dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs", cwd="/content/osm", env=env)
 
 exclude_arg = f"--exclude-task-ids={env['OSM_EXCLUDE_TASK_IDS']}" if env.get("OSM_EXCLUDE_TASK_IDS") else ""
