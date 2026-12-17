@@ -447,6 +447,20 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#2039@2026-12-16T10:55:38Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "This issue proposes a new feature to add a veto capability for plans.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2039@2026-12-17T03:06:53Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Proposed addition of a veto capability for plan checkers.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2346@2026-12-17T02:32:45Z" : {
     "kind" : "BUG",
     "confidence" : 0.9,
@@ -458,13 +472,6 @@
     "kind" : "BUG",
     "confidence" : 0.95,
     "rationale" : "Chunks read back from the index get their own id as parentId instead of the section's id.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2039@2026-12-16T10:55:38Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "This issue proposes a new feature to add a veto capability for plans.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
