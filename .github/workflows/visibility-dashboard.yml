@@ -84,6 +84,12 @@ jobs:
           echo "OSM_RULITE_MODE=auto" >> "$GITHUB_ENV"
           echo "OSM_RULITE_MCP_BIN=$HOME/.local/bin/rulite-mcp" >> "$GITHUB_ENV"
           echo "OSM_TARGET_REPO_DIR=target-fork" >> "$GITHUB_ENV"
+      - name: Configure public Maven Central & ensure fork artifacts
+        if: steps.kill.outputs.engaged != 'true'
+        run: |
+          mkdir -p ~/.m2
+          cp .mvn/public-maven-settings.xml ~/.m2/settings.xml
+          bash scripts/install-fork-embabel.sh
       - name: Compile and resolve classpath
         if: steps.kill.outputs.engaged != 'true'
         run: mvn -q -B -ntp -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/cp.txt
