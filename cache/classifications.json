@@ -503,6 +503,13 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#2346@2026-12-17T16:44:05Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "This is a complex architectural proposal to change timeout handling and tool loop retries.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2039@2026-12-17T15:27:15Z" : {
     "kind" : "OTHER",
     "confidence" : 0.9,
