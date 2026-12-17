@@ -418,5 +418,17 @@
     "testFirstSteps" : [ "Write a failing test verifying vectorSearch or textSearch returns chunks with the correct parentId instead of self-id after reopening a Lucene store.", "Update LuceneDocumentMapper and chunk writer operations to correctly serialize, store, and map parentId with backward-compatibility fallbacks.", "Verify tests pass and ARCADE FQN architecture score / persistence symmetry invariants remain preserved." ],
     "riskNotes" : [ "Ensure backward compatibility for indexes written before parentId was stored, using fallback metadata where possible.", "Verify persistence and restore symmetry invariants across chunk read/write mappings." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2346@2026-12-17T17:05:09Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2346,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2346",
+    "issueTitleExcerpt" : "Async Tool as a vehicle to control slow tools (a.k.a LLM call timeout covers the whole tool loop, so slow tools trigger ",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2346-async-tool-as-a-vehicle-to-control-s",
+    "summary" : "Move timeout boundary from the entire attempt/tool-loop down to individual model requests inside ToolLoopLlmOperations to prevent slow tools from triggering unnecessary retries.",
+    "suspectedScope" : "embabel-core/src/main/kotlin/.../AbstractLlmOperations.kt, ToolLoopLlmOperations.kt",
+    "testFirstSteps" : [ "Write a failing unit test in ToolLoopLlmOperationsTest simulating a slow tool execution inside the tool loop exceeding the overall attempt timeout.", "Refactor executeWithTimeout placement from AbstractLlmOperations.Attempts.attempt down to individual model requests within ToolLoopLlmOperations.doTransform.", "Verify test passes and check architecture score invariants (Multi-Pass / N+1 Query Guard, Observability & Trajectory Capture)." ],
+    "riskNotes" : [ "Ensure timeout semantics on individual model calls preserve proper exception types and event logging.", "Verify no inter-module cycles are introduced between core operations and support/spi layers." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
