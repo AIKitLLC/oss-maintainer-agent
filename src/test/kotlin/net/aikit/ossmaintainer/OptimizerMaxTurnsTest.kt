@@ -75,4 +75,13 @@ class OptimizerMaxTurnsTest {
         assertEquals(70, optimizerLlmBudget(maxTurns = 50, maxTasks = 1))
         assertEquals(200, optimizerLlmBudget(maxTurns = 50, maxTasks = 9))
     }
+
+    @Test
+    fun `cli parses exclude-task-ids for distributed issue-layer claiming`() {
+        val opts = OptimizerCliOptions.parse(
+            arrayOf("--target-dir=/tmp/repo", "--exclude-task-ids=task-a, task-b ,"),
+            env = { null },
+        )
+        assertEquals(setOf("task-a", "task-b"), opts.excludeTaskIds)
+    }
 }
