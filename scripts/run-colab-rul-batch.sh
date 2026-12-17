@@ -67,7 +67,22 @@ import os, secrets, subprocess, sys, threading, time, urllib.request
 
 def run(cmd, cwd=None, env=None):
     print(f"[colab-vm] $ {cmd}", flush=True)
-    subprocess.run(cmd, shell=True, cwd=cwd, env=env, check=True)
+    p = subprocess.Popen(
+        cmd,
+        shell=True,
+        cwd=cwd,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        bufsize=1,
+    )
+    assert p.stdout is not None
+    for line in p.stdout:
+        print(line, end="", flush=True)
+    rc = p.wait()
+    if rc != 0:
+        raise SystemExit(rc)
 
 env = os.environ.copy()
 local_key = "rul_local_" + secrets.token_urlsafe(24)
