@@ -454,6 +454,20 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#2349@2026-12-16T13:23:46Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Chunks read back from the index get their own id as parentId instead of the section's id.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2349@2026-12-17T03:46:32Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "LuceneDocumentMapper incorrectly assigns chunks their own id as parentId instead of the actual parent.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2039@2026-12-17T03:06:53Z" : {
     "kind" : "OTHER",
     "confidence" : 0.9,
@@ -465,13 +479,6 @@
     "kind" : "BUG",
     "confidence" : 0.9,
     "rationale" : "Timeout behavior incorrectly covers the entire tool loop instead of individual model requests.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2349@2026-12-16T13:23:46Z" : {
-    "kind" : "BUG",
-    "confidence" : 0.95,
-    "rationale" : "Chunks read back from the index get their own id as parentId instead of the section's id.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
