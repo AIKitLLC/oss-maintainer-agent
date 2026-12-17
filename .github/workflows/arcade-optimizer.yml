@@ -81,7 +81,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.local/bin/rulite-mcp
-          key: rulite-mcp-${{ runner.os }}-e642942367357cf5ff7eda704c0d937abcf1fcca
+          key: rulite-mcp-${{ runner.os }}-0eb9e802ba48ce97231b11ea55731c436dfd4c1c
 
       - name: Ensure rulite-mcp sidecar is installed
         run: |

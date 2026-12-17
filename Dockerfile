@@ -3,7 +3,7 @@
 # dogfooding the pinned AIKitLLC/embabel-agent fork build directly.
 
 ARG EMBABEL_FORK_SHA=d0c5cbc5e628145374133a29b5665eed4b3a04b9
-ARG RULITE_SHA=e642942367357cf5ff7eda704c0d937abcf1fcca
+ARG RULITE_SHA=0eb9e802ba48ce97231b11ea55731c436dfd4c1c
 
 FROM rust:1-alpine AS rulite-build
 ARG RULITE_SHA

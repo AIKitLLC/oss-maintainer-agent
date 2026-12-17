@@ -1,0 +1,196 @@
+name: Autonomous ARCADE Optimizer (RUL Inference Kit Custom LLM Lane)
+
+# Staggered +30m lane (:47 vs :17 Gemini lane) backed by a custom OpenAI-compatible
+# AIKitLLC/rul-inference-kit endpoint (MLX / Candle / Colab).
+#
+# Cost & safety guarantees:
+# - Precheck job exits in ~2s with 0 checkout/JDK/Maven when endpoint secrets are unset.
+# - Shares concurrency group with arcade-optimizer.yml so the two lanes never race on
+#   target branches or triage-state.
+# - Does NOT pass GEMINI_API_KEY unless allow_gemini_fallback=true, keeping this lane
+#   strictly on custom RUL inference.
+on:
+  workflow_dispatch:
+    inputs:
+      target_repo:
+        description: "Target fork repository (owner/name)"
+        type: string
+        default: "AIKitLLC/embabel-agent"
+      model:
+        description: "Custom RUL Inference Kit model id (overrides OSM_RUL_INFERENCE_MODEL)"
+        type: string
+        default: ""
+      instructions:
+        description: "Instruction profile path"
+        type: string
+        default: "instructions/arcade-optimizer/v2.md"
+      max_turns:
+        description: "Max tool-using turns per optimization task (1..50)"
+        type: string
+        default: "50"
+      max_tasks:
+        description: "Max tasks attempted per run (1..3)"
+        type: string
+        default: "2"
+      task_id:
+        description: "Optional specific task_id filter"
+        type: string
+        default: ""
+      open_pr:
+        description: "Open Ready PR on target fork when Hard Gate passes 100%"
+        type: boolean
+        default: true
+      allow_gemini_fallback:
+        description: "Allow degrading to Gemini if custom RUL inference endpoint fails"
+        type: boolean
+        default: false
+  schedule:
+    # Staggered 30 minutes after the primary :17 Gemini lane.
+    - cron: "47 * * * *"
+  repository_dispatch:
+    types: [arcade-optimize-rul-inference]
+
+concurrency:
+  group: arcade-optimizer-${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  precheck:
+    name: "Fast check for RUL Inference Kit endpoint secrets"
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      configured: ${{ steps.check.outputs.configured }}
+    steps:
+      - name: Verify custom RUL inference endpoint is configured
+        id: check
+        env:
+          RUL_URL: ${{ secrets.OSM_RUL_INFERENCE_URL || secrets.OSM_COLAB_LLM_URL }}
+          RUL_KEY: ${{ secrets.OSM_RUL_INFERENCE_API_KEY || secrets.OSM_COLAB_LLM_API_KEY }}
+        run: |
+          if [[ -n "${RUL_URL}" && -n "${RUL_KEY}" ]]; then
+            echo "configured=true" >> "${GITHUB_OUTPUT}"
+            echo "RUL Inference Kit custom LLM endpoint configured; proceeding."
+          else
+            echo "configured=false" >> "${GITHUB_OUTPUT}"
+            echo "Skipping RUL Inference Kit lane: set secrets OSM_RUL_INFERENCE_URL and OSM_RUL_INFERENCE_API_KEY (optional var OSM_RUL_INFERENCE_MODEL) to activate."
+          fi
+
+  optimize-rul-inference:
+    name: "RUL Inference Kit Custom LLM + Embabel ARCADE Optimizer"
+    needs: precheck
+    if: needs.precheck.outputs.configured == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Checkout oss-maintainer-agent
+        uses: actions/checkout@v4
+
+      - name: Checkout target repository
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}
+          path: target-repo
+          fetch-depth: 50
+          persist-credentials: false
+
+      - name: Set up JDK 21 (Maven cache)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Set up Python 3.12 & uv (for deterministic ARCADE check)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: pip install --quiet uv
+
+      - name: Restore cached rulite-mcp sidecar
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.local/bin/rulite-mcp
+          key: rulite-mcp-${{ runner.os }}-0eb9e802ba48ce97231b11ea55731c436dfd4c1c
+
+      - name: Ensure rulite-mcp sidecar is installed
+        run: |
+          if [ ! -x "$HOME/.local/bin/rulite-mcp" ]; then
+            bash scripts/build-rulite-mcp.sh
+          fi
+          chmod +x "$HOME/.local/bin/rulite-mcp"
+          echo "OSM_RULITE_MODE=auto" >> "$GITHUB_ENV"
+          echo "OSM_RULITE_MCP_BIN=$HOME/.local/bin/rulite-mcp" >> "$GITHUB_ENV"
+
+      - name: Configure public Maven Central settings & pre-install target fork
+        run: |
+          mkdir -p ~/.m2
+          cp .mvn/public-maven-settings.xml ~/.m2/settings.xml
+          if [ ! -f "$HOME/.m2/repository/com/embabel/build/embabel-build-parent/2.0.6-SNAPSHOT/embabel-build-parent-2.0.6-SNAPSHOT.pom" ]; then
+            BUILD_TMP="$(mktemp -d)"
+            git clone --depth 1 -q https://github.com/embabel/embabel-build.git "$BUILD_TMP"
+            mvn -B -ntp -Dspotless.check.skip=true -Dspotless.apply.skip=true -f "$BUILD_TMP/pom.xml" install
+            rm -rf "$BUILD_TMP"
+          fi
+          if [[ -f target-repo/pom.xml && -d target-repo/embabel-agent-api ]]; then
+            (cd target-repo && mvn -B -ntp -T 1C -pl embabel-agent-dependencies,embabel-agent-api,embabel-agent-jdbc,embabel-agent-a2a,embabel-agent-common/embabel-agent-ai,embabel-agent-rag/embabel-agent-rag-core,embabel-agent-rag/embabel-agent-rag-pipeline,embabel-agent-rag/embabel-agent-rag-lucene,embabel-agent-shell,embabel-agent-skills,embabel-agent-mcp/embabel-agent-mcpserver,embabel-agent-observability,embabel-agent-openai,embabel-agent-autoconfigure/models/embabel-agent-byok-autoconfigure,embabel-agent-autoconfigure/models/embabel-agent-oci-genai-autoconfigure -am install -DskipTests -Dmaven.test.skip=false -Dspotless.check.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -Dmaven.gitcommitid.skip=true)
+          fi
+          mvn -B -ntp -DskipTests package dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs
+
+      - name: Run Embabel ARCADE Optimizer via RUL Inference Kit Custom LLM
+        id: optimize
+        env:
+          OSM_COLAB_LLM_URL: ${{ secrets.OSM_RUL_INFERENCE_URL || secrets.OSM_COLAB_LLM_URL }}
+          OSM_COLAB_LLM_API_KEY: ${{ secrets.OSM_RUL_INFERENCE_API_KEY || secrets.OSM_COLAB_LLM_API_KEY }}
+          OSM_COLAB_LLM_MODEL: ${{ inputs.model || vars.OSM_RUL_INFERENCE_MODEL || vars.OSM_COLAB_LLM_MODEL || 'Bonsai-27B-1bit' }}
+          OSM_COLAB_LLM_TIMEOUT_SEC: ${{ vars.OSM_RUL_INFERENCE_TIMEOUT_SEC || vars.OSM_COLAB_LLM_TIMEOUT_SEC || '180' }}
+          GEMINI_API_KEY: ${{ inputs.allow_gemini_fallback == true && secrets.GEMINI_API_KEY || '' }}
+          OSM_GITHUB_APP_ID: ${{ secrets.OSM_GITHUB_APP_ID }}
+          OSM_GITHUB_APP_INSTALLATION_ID: ${{ secrets.OSM_GITHUB_APP_INSTALLATION_ID }}
+          OSM_GITHUB_APP_PRIVATE_KEY: ${{ secrets.OSM_GITHUB_APP_PRIVATE_KEY }}
+          OSM_KILL_FILE: /tmp/.osm-kill
+        run: |
+          set -o pipefail
+          OPEN_PR_FLAG=""
+          if [[ "${{ github.event_name }}" == "schedule" || "${{ github.event_name }}" == "repository_dispatch" || "${{ inputs.open_pr }}" == "true" ]]; then
+            OPEN_PR_FLAG="--open-pr"
+          fi
+          TASK_FLAG=""
+          if [[ -n "${{ inputs.task_id }}" ]]; then
+            TASK_FLAG="--task-id=${{ inputs.task_id }}"
+          fi
+          LOG="${RUNNER_TEMP}/arcade-optimizer-rul-inference.log"
+          APP_JAR="$(find target -maxdepth 1 -type f -name 'oss-maintainer-agent-*.jar' | head -n 1)"
+          java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
+            net.aikit.ossmaintainer.harness.ArcadeOptimizerMain \
+            --target-dir=target-repo \
+            --target-repo="${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}" \
+            --instructions="${{ inputs.instructions || 'instructions/arcade-optimizer/v2.md' }}" \
+            --max-turns="${{ inputs.max_turns || '50' }}" \
+            --max-tasks="${{ inputs.max_tasks || '2' }}" \
+            --rulite=auto \
+            --rulite-mcp-bin="${OSM_RULITE_MCP_BIN}" \
+            --persist-state \
+            --summary-out="${GITHUB_STEP_SUMMARY}" \
+            ${OPEN_PR_FLAG} ${TASK_FLAG} | tee "${LOG}"
+          opened_prs=$(grep -c '^OPENED PR:' "${LOG}" || true)
+          echo "opened_prs=${opened_prs}" >> "${GITHUB_OUTPUT}"
+          echo "RUL Inference Optimizer opened_prs=${opened_prs}"
+
+      - name: Trigger ARCADE speed loop (post-run hand-off only when PR opened)
+        if: steps.optimize.outputs.opened_prs != '0' && steps.optimize.outputs.opened_prs != ''
+        env:
+          OSM_GITHUB_APP_ID: ${{ secrets.OSM_GITHUB_APP_ID }}
+          OSM_GITHUB_APP_INSTALLATION_ID: ${{ secrets.OSM_GITHUB_APP_INSTALLATION_ID }}
+          OSM_GITHUB_APP_PRIVATE_KEY: ${{ secrets.OSM_GITHUB_APP_PRIVATE_KEY }}
+          OSM_KILL_FILE: /tmp/.osm-kill
+        run: |
+          APP_JAR="$(find target -maxdepth 1 -type f -name 'oss-maintainer-agent-*.jar' | head -n 1)"
+          java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
+            net.aikit.ossmaintainer.cli.OssMaintainerCli \
+            --dispatch-speed-loop
