@@ -294,6 +294,7 @@ class CodingWorkspaceTools(
             mavenBaseCommand() + listOf(
                 "-pl",
                 safeMod,
+                "clean",
                 "test",
                 "spotless:check",
                 "-DfailIfNoTests=false",
@@ -339,6 +340,7 @@ class CodingWorkspaceTools(
                 "-pl",
                 safeMod,
                 "-amd",
+                "clean",
                 "test-compile",
                 "-Dmaven.gitcommitid.skip=true",
             ),
