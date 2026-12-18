@@ -78,8 +78,8 @@ data class OptimizerCliOptions(
 ) {
     companion object {
         val DEFAULT_FREE_GEMINI_MODELS = listOf(
-            "gemini-3.5-flash",
-            "gemini-2.5-flash",
+            "gemini-helium",
+            "gemini-3.8-flash",
             "gemini-3.5-flash-lite",
         )
 

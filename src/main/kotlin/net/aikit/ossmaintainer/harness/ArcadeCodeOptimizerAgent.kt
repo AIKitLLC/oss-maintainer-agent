@@ -69,7 +69,7 @@ data class OptimizationRunResult(
 
 /**
  * Embabel GOAP `@Agent` driving a multi-turn, tool-using architectural optimization loop
- * backed by Google Free Gemini (`gemini-3.5-flash` -> `gemini-2.5-flash` -> `gemini-3.5-flash-lite`),
+ * backed by Google Free Gemini (`gemini-helium` -> `gemini-3.8-flash` -> `gemini-3.5-flash-lite`),
  * deterministic Maven + Spotless + 2-Level ARCADE hard gates, and an automated post-run
  * self-improvement Reflector that distills reusable lessons into `harness/lessons.json`.
  */
