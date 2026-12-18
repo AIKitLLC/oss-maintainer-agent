@@ -545,6 +545,20 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#1822@2026-12-07T16:55:27Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "This is an architectural proposal for a new feature to support model-authored code execution.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#1822@2026-12-18T02:06:25Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "This is an architectural proposal and feature discussion regarding model-authored code execution.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2039@2026-12-17T23:49:40Z" : {
     "kind" : "OTHER",
     "confidence" : 0.9,
@@ -703,13 +717,6 @@
     "kind" : "OTHER",
     "confidence" : 0.95,
     "rationale" : "This is an architectural refactoring proposal for vendor-neutrality.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#1822@2026-12-07T16:55:27Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "This is an architectural proposal for a new feature to support model-authored code execution.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
