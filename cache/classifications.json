@@ -608,6 +608,13 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#2039@2026-12-18T19:53:56Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Request for a new feature to add a veto plan checker interface.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2358@2026-12-18T12:58:40Z" : {
     "kind" : "BUG",
     "confidence" : 0.95,
