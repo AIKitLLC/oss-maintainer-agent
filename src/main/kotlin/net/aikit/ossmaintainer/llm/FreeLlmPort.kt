@@ -373,12 +373,7 @@ class GoogleGenAiRestLlmPort(
         )
         val bodyBytes = mapper.writeValueAsString(payload).toByteArray(StandardCharsets.UTF_8)
 
-        val builder = HttpRequest.newBuilder(uri)
-            .POST(HttpRequest.BodyPublishers.ofByteArray(bodyBytes))
-            .timeout(requestTimeout)
-            .header("Content-Type", "application/json")
-            .header("Accept", "application/json")
-            .header("User-Agent", "oss-maintainer-agent/0.1.0")
+        val builder = newJsonPostBuilder(uri, requestTimeout, bodyBytes)
 
         when (endpoint) {
             is LlmProviderEndpoint.GeminiApiFree -> builder.header("x-goog-api-key", credential)
@@ -492,12 +487,7 @@ class OpenAiCompatibleFreeLlmPort(
         )
         val bodyBytes = mapper.writeValueAsString(payload).toByteArray(StandardCharsets.UTF_8)
 
-        val builder = HttpRequest.newBuilder(uri)
-            .POST(HttpRequest.BodyPublishers.ofByteArray(bodyBytes))
-            .timeout(requestTimeout)
-            .header("Content-Type", "application/json")
-            .header("Accept", "application/json")
-            .header("User-Agent", "oss-maintainer-agent/0.1.0")
+        val builder = newJsonPostBuilder(uri, requestTimeout, bodyBytes)
 
         if (apiKey != null) {
             builder.header("Authorization", "Bearer $apiKey")
@@ -747,3 +737,20 @@ object FreeLlmProviders {
     private fun nonBlank(env: (String) -> String?, name: String): String? =
         env(name)?.takeIf { it.isNotBlank() }
 }
+
+private fun newJsonPostBuilder(
+    uri: URI,
+    timeout: Duration,
+    bodyBytes: ByteArray,
+): HttpRequest.Builder = HttpRequest.newBuilder(uri)
+    .apply {
+        // Avoid JDK HttpClient h2c Upgrade headers on plaintext http:// (uvicorn/h11 drops POST bodies on upgrade)
+        if (uri.scheme.equals("http", ignoreCase = true)) {
+            version(HttpClient.Version.HTTP_1_1)
+        }
+    }
+    .POST(HttpRequest.BodyPublishers.ofByteArray(bodyBytes))
+    .timeout(timeout)
+    .header("Content-Type", "application/json")
+    .header("Accept", "application/json")
+    .header("User-Agent", "oss-maintainer-agent/0.1.0")

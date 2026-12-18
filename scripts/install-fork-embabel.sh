@@ -24,6 +24,12 @@ if [[ -f "${SETTINGS_FILE}" ]]; then
   MVN_SETTINGS_ARGS=(-s "${SETTINGS_FILE}")
 fi
 
+MVN_HTTP_ARGS=(
+  "-Daether.connector.http.retryHandler.count=5"
+  "-Daether.connector.http.retryHandler.requestSentEnabled=true"
+  "-Daether.connector.basic.threads=2"
+)
+
 # 1. Install embabel-build parent POMs from public source (cached fast-path)
 BUILD_MARKER="${M2_REPO}/com/embabel/build/embabel-build-parent/${EMBABEL_BUILD_VERSION}/embabel-build-parent-${EMBABEL_BUILD_VERSION}.pom"
 if [[ "${FORCE_INSTALL:-0}" == "1" || ! -f "${BUILD_MARKER}" ]]; then
@@ -31,7 +37,7 @@ if [[ "${FORCE_INSTALL:-0}" == "1" || ! -f "${BUILD_MARKER}" ]]; then
   trap 'rm -rf "${BUILD_TMP}"' EXIT
   echo "Installing embabel-build (${EMBABEL_BUILD_VERSION}) from ${EMBABEL_BUILD_REPO}..."
   git clone --depth 1 --branch "${EMBABEL_BUILD_REF}" -q "${EMBABEL_BUILD_REPO}" "${BUILD_TMP}"
-  mvn -B -ntp "${MVN_SETTINGS_ARGS[@]}" "-Dmaven.repo.local=${M2_REPO}" \
+  mvn -B -ntp "${MVN_SETTINGS_ARGS[@]}" "${MVN_HTTP_ARGS[@]}" "-Dmaven.repo.local=${M2_REPO}" \
     -Dspotless.check.skip=true -Dspotless.apply.skip=true \
     -f "${BUILD_TMP}/pom.xml" install
   rm -rf "${BUILD_TMP}"
@@ -62,10 +68,7 @@ else
 fi
 
 echo "Installing fork embabel-agent (${EMBABEL_FORK_SHA:0:9}) modules: ${EMBABEL_FORK_MODULES}"
-mvn -B -ntp -T 1C "${MVN_SETTINGS_ARGS[@]}" "-Dmaven.repo.local=${M2_REPO}" \
-  -Daether.connector.http.retryHandler.count=5 \
-  -Daether.connector.http.retryHandler.requestSentEnabled=true \
-  -Daether.connector.basic.threads=2 \
+mvn -B -ntp -T 1C "${MVN_SETTINGS_ARGS[@]}" "${MVN_HTTP_ARGS[@]}" "-Dmaven.repo.local=${M2_REPO}" \
   -f "${WORK_DIR}/pom.xml" \
   -Dmaven.test.skip=true \
   -Dspotless.check.skip=true \
