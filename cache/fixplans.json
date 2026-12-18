@@ -430,5 +430,17 @@
     "testFirstSteps" : [ "Write a failing unit test in ToolLoopLlmOperationsTest simulating a slow tool execution inside the tool loop exceeding the overall attempt timeout.", "Refactor executeWithTimeout placement from AbstractLlmOperations.Attempts.attempt down to individual model requests within ToolLoopLlmOperations.doTransform.", "Verify test passes and check architecture score invariants (Multi-Pass / N+1 Query Guard, Observability & Trajectory Capture)." ],
     "riskNotes" : [ "Ensure timeout semantics on individual model calls preserve proper exception types and event logging.", "Verify no inter-module cycles are introduced between core operations and support/spi layers." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#1813@2026-12-17T23:48:38Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 1813,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/1813",
+    "issueTitleExcerpt" : "createObject with Google GenAI thinking fails: answer JSON never selected from multi-part response",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-1813-createobject-with-google-genai-think",
+    "summary" : "Fix SpringAiLlmMessageSender to select non-thought text generations for multi-part Google GenAI thinking responses instead of defaulting to the first generation (thought prose).",
+    "suspectedScope" : "embabel-agent-connectors/embabel-agent-spring-ai/src/main/kotlin/com/embabel/agent/springai/SpringAiLlmMessageSender.kt",
+    "testFirstSteps" : [ "Add a unit test in SpringAiLlmMessageSenderTest simulating multi-generation ChatResponse with thought generation first and JSON answer second.", "Update SpringAiLlmMessageSender to iterate over response.results, filtering out generations where metadata['isThought'] is true or picking the non-thought text ", "Verify the integration test GoogleGenAiChatIntegrationIT passes and architecture score remains unaffected." ],
+    "riskNotes" : [ "Ensure backward compatibility for existing multi-generation tool calls in Bedrock and other providers.", "Check observation and parse_status tracking invariants during structured output conversions." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
