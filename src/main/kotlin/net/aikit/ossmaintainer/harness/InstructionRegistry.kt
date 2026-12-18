@@ -19,6 +19,7 @@ import net.aikit.ossmaintainer.guard.Redactor
 import tools.jackson.databind.json.JsonMapper
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Duration
 import java.time.Instant
 
 data class InstructionProfile(
@@ -309,27 +310,46 @@ object InstructionRegistry {
     /**
      * Returns task IDs that failed >= [maxConsecutiveFailures] consecutively on the same [currentBaseSha]
      * (or overall when [currentBaseSha] is blank), preventing repeated quota burn on intractable targets.
+     * When [cooldownWindow] is provided, tasks whose latest failure is older than [cooldownWindow]
+     * decay out of cooldown so the loop cannot permanently stall when HEAD has not moved.
      */
     fun cooldownTaskIds(
         metrics: List<HarnessRunMetric>,
         currentBaseSha: String = "",
         maxConsecutiveFailures: Int = 2,
+        cooldownWindow: Duration? = null,
+        now: Instant = Instant.now(),
     ): Set<String> {
         val streaks = mutableMapOf<String, Int>()
+        val lastFailureAt = mutableMapOf<String, Instant>()
         for (m in metrics) {
             if (m.taskId.isBlank() || m.outcome == HarnessRunMetric.OUTCOME_NO_TASKS) continue
             if (currentBaseSha.isNotBlank() && m.baseSha.isNotBlank() && !m.baseSha.startsWith(currentBaseSha.take(7))) {
                 // Reset streak when target repo HEAD moved forward (new code may unlock the refactor)
                 streaks[m.taskId] = 0
+                lastFailureAt.remove(m.taskId)
                 continue
             }
             if (m.succeeded) {
                 streaks[m.taskId] = 0
+                lastFailureAt.remove(m.taskId)
             } else {
                 streaks[m.taskId] = (streaks[m.taskId] ?: 0) + 1
+                runCatching { Instant.parse(m.timestamp) }.getOrNull()?.let { ts ->
+                    val prev = lastFailureAt[m.taskId]
+                    if (prev == null || ts.isAfter(prev)) {
+                        lastFailureAt[m.taskId] = ts
+                    }
+                }
             }
         }
-        return streaks.filterValues { it >= maxConsecutiveFailures }.keys
+        val cutoff = cooldownWindow?.let { now.minus(it) }
+        return streaks.filter { (taskId, count) ->
+            if (count < maxConsecutiveFailures) return@filter false
+            if (cutoff == null) return@filter true
+            val ts = lastFailureAt[taskId] ?: return@filter true
+            !ts.isBefore(cutoff)
+        }.keys
     }
 
     fun computeScorecard(metrics: List<HarnessRunMetric>, activeLessonsCount: Int): HarnessScorecard {
