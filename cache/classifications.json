@@ -573,17 +573,38 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
-  "embabel/embabel-agent#2358@2026-12-18T12:58:40Z" : {
-    "kind" : "BUG",
-    "confidence" : 0.95,
-    "rationale" : "DefaultToolLoop skips afterIteration when returnDirect tool ends the loop, causing inconsistent callback behavior.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
   "embabel/embabel-agent#2039@2026-12-18T06:12:01Z" : {
     "kind" : "OTHER",
     "confidence" : 0.9,
     "rationale" : "Proposed new feature to add a veto capability for plans.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#325@2026-12-13T06:45:18Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "The issue requests a new feature to add FileToolStats tracking.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2227@2026-12-10T02:26:31Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.99,
+    "rationale" : "Lazy loading causes operations to miss existing index content until a search runs.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2039@2026-12-18T15:32:31Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Proposes a new feature to add a veto capability for plans.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2358@2026-12-18T12:58:40Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "DefaultToolLoop skips afterIteration when returnDirect tool ends the loop, causing inconsistent callback behavior.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
@@ -629,13 +650,6 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
-  "embabel/embabel-agent#325@2026-12-13T06:45:18Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "The issue requests a new feature to add FileToolStats tracking.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
   "embabel/embabel-agent#978@2026-12-13T00:26:03Z" : {
     "kind" : "OTHER",
     "confidence" : 0.9,
@@ -675,13 +689,6 @@
     "kind" : "OTHER",
     "confidence" : 0.9,
     "rationale" : "Proposing a new module or project addition is an architectural feature request.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2227@2026-12-10T02:26:31Z" : {
-    "kind" : "BUG",
-    "confidence" : 0.99,
-    "rationale" : "Lazy loading causes operations to miss existing index content until a search runs.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
