@@ -559,6 +559,27 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#2039@2026-12-17T23:49:40Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Proposes a new feature to add a veto capability for agent plan checking.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2318@2026-12-10T02:23:49Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Data-binding retry ignores the NonRetryable exception marker, causing incorrect retry behavior.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2039@2026-12-18T06:12:01Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Proposed new feature to add a veto capability for plans.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#2349@2026-12-18T03:19:23Z" : {
     "kind" : "BUG",
     "confidence" : 1.0,
@@ -570,13 +591,6 @@
     "kind" : "OTHER",
     "confidence" : 0.9,
     "rationale" : "This is an architectural proposal and feature discussion regarding model-authored code execution.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2039@2026-12-17T23:49:40Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "Proposes a new feature to add a veto capability for agent plan checking.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
@@ -682,13 +696,6 @@
     "kind" : "BUG",
     "confidence" : 0.95,
     "rationale" : "Concurrent streams share keys due to client IDs, causing mixed events.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2318@2026-12-10T02:23:49Z" : {
-    "kind" : "BUG",
-    "confidence" : 0.95,
-    "rationale" : "Data-binding retry ignores the NonRetryable exception marker, causing incorrect retry behavior.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
