@@ -10,7 +10,7 @@ on:
       models:
         description: "Google Free Gemini model fallback chain (comma-separated)"
         type: string
-        default: "gemini-3.5-flash,gemini-2.5-flash,gemini-3.5-flash-lite"
+        default: "gemini-helium,gemini-3.8-flash,gemini-3.5-flash-lite"
       max_turns:
         description: "Max tool-using turns per optimization task (1..50)"
         type: string
@@ -144,7 +144,7 @@ jobs:
             --target-dir=target-repo \
             --target-repo="${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}" \
             --instructions="${{ inputs.instructions || 'instructions/arcade-optimizer/v2.md' }}" \
-            --models="${{ inputs.models || 'gemini-3.5-flash,gemini-2.5-flash,gemini-3.5-flash-lite' }}" \
+            --models="${{ inputs.models || 'gemini-helium,gemini-3.8-flash,gemini-3.5-flash-lite' }}" \
             --max-turns="${{ inputs.max_turns || '50' }}" \
             --max-tasks="${{ inputs.max_tasks || '2' }}" \
             --rulite=auto \
