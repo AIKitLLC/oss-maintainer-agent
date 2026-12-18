@@ -110,7 +110,7 @@ if os.path.exists("/content/rul-kit.tar.gz"):
 
 # 3. Start localhost-only OpenAI server (127.0.0.1:18080 — zero public ports)
 server_code = r'''
-import os, threading, time, uuid
+import os, threading, time, traceback, uuid
 import torch, uvicorn
 from fastapi import FastAPI, Header, HTTPException, Request
 from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -146,34 +146,40 @@ def health():
 async def chat(request: Request, authorization: str | None = Header(default=None)):
     if authorization != f"Bearer {API_KEY}":
         raise HTTPException(status_code=401, detail="Unauthorized")
-    req = await request.json()
-    raw_msgs = req.get("messages") or []
-    msgs = [{"role": str(m.get("role", "user")), "content": _flatten_content(m.get("content"))} for m in raw_msgs]
-    prompt = tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
-    with lock:
-        inp = tok(prompt, return_tensors="pt", truncation=True, max_length=24576)
-        if has_cuda:
-            inp = {k: v.to(mod.device) for k, v in inp.items()}
-        pt = int(inp["input_ids"].shape[1])
-        temp = float(req.get("temperature") or 0.2)
-        max_new = max(64, min(int(req.get("max_tokens") or 2048), 4096))
-        kw = {"max_new_tokens": max_new, "pad_token_id": tok.eos_token_id}
-        if temp > 0.05:
-            kw.update({"do_sample": True, "temperature": temp, "top_p": 0.95})
-        else:
-            kw["do_sample"] = False
-        with torch.inference_mode():
-            out = mod.generate(**inp, **kw)
-        new_ids = out[0][pt:]
-        text = tok.decode(new_ids, skip_special_tokens=True)
-    return {
-        "id": f"chatcmpl-{uuid.uuid4().hex[:12]}",
-        "object": "chat.completion",
-        "created": int(time.time()),
-        "model": req.get("model") or MODEL_ID,
-        "choices": [{"index": 0, "message": {"role": "assistant", "content": text}, "finish_reason": "stop"}],
-        "usage": {"prompt_tokens": pt, "completion_tokens": int(new_ids.shape[0]), "total_tokens": pt + int(new_ids.shape[0])},
-    }
+    try:
+        req = await request.json()
+        raw_msgs = req.get("messages") or []
+        msgs = [{"role": str(m.get("role", "user")), "content": _flatten_content(m.get("content"))} for m in raw_msgs]
+        prompt = tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
+        with lock:
+            inp = tok(prompt, return_tensors="pt", truncation=True, max_length=12288)
+            if has_cuda:
+                inp = {k: v.to(mod.device) for k, v in inp.items()}
+            pt = int(inp["input_ids"].shape[1])
+            temp = float(req.get("temperature") or 0.2)
+            max_new = max(64, min(int(req.get("max_tokens") or 2048), 4096))
+            kw = {"max_new_tokens": max_new, "pad_token_id": tok.eos_token_id}
+            if temp > 0.05:
+                kw.update({"do_sample": True, "temperature": temp, "top_p": 0.95})
+            else:
+                kw["do_sample"] = False
+            with torch.inference_mode():
+                out = mod.generate(**inp, **kw)
+            new_ids = out[0][pt:]
+            text = tok.decode(new_ids, skip_special_tokens=True)
+        return {
+            "id": f"chatcmpl-{uuid.uuid4().hex[:12]}",
+            "object": "chat.completion",
+            "created": int(time.time()),
+            "model": req.get("model") or MODEL_ID,
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": text}, "finish_reason": "stop"}],
+            "usage": {"prompt_tokens": pt, "completion_tokens": int(new_ids.shape[0]), "total_tokens": pt + int(new_ids.shape[0])},
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"{type(exc).__name__}: {exc}")
 
 uvicorn.run(app, host="127.0.0.1", port=18080, log_level="warning")
 '''
@@ -208,16 +214,25 @@ run("mvn -B -ntp -DskipTests package dependency:copy-dependencies -DincludeScope
 
 exclude_arg = f"--exclude-task-ids={env['OSM_EXCLUDE_TASK_IDS']}" if env.get("OSM_EXCLUDE_TASK_IDS") else ""
 open_pr_arg = "--open-pr" if env.get("OSM_OPEN_PR", "true").lower() == "true" else ""
-run(
-    f"APP_JAR=$(find target -maxdepth 1 -type f -name 'oss-maintainer-agent-*.jar' | head -n 1) && "
-    f"java -Xmx2g -cp \"${{APP_JAR}}:target/libs/*\" net.aikit.ossmaintainer.harness.ArcadeOptimizerMain "
-    f"--target-dir=/content/target-repo --target-repo={env['OSM_TARGET_REPO']} "
-    f"--instructions=instructions/arcade-optimizer/v2.md --max-turns={env['OSM_MAX_TURNS']} "
-    f"--max-tasks={env['OSM_MAX_TASKS']} --rulite=off {open_pr_arg} {exclude_arg}",
-    cwd="/content/osm",
-    env=env,
-)
-srv.terminate()
+try:
+    run(
+        f"APP_JAR=$(find target -maxdepth 1 -type f -name 'oss-maintainer-agent-*.jar' | head -n 1) && "
+        f"java -Xmx2g -cp \"${{APP_JAR}}:target/libs/*\" net.aikit.ossmaintainer.harness.ArcadeOptimizerMain "
+        f"--target-dir=/content/target-repo --target-repo={env['OSM_TARGET_REPO']} "
+        f"--instructions=instructions/arcade-optimizer/v2.md --max-turns={env['OSM_MAX_TURNS']} "
+        f"--max-tasks={env['OSM_MAX_TASKS']} --rulite=off {open_pr_arg} {exclude_arg}",
+        cwd="/content/osm",
+        env=env,
+    )
+finally:
+    srv.terminate()
+    srv_log.flush()
+    try:
+        tail = open("/content/local_rul_server.log").read()[-2500:].strip()
+        if tail:
+            print("[colab-vm] local_rul_server.log tail:\n" + tail, flush=True)
+    except Exception:
+        pass
 PY
 
 echo "[colab-batch] Executing zero-tunnel batch inside Colab '${SESSION}'..."

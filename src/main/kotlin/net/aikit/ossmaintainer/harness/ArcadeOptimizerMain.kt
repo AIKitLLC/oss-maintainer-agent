@@ -407,7 +407,12 @@ object ArcadeOptimizerMain {
         )
 
         val openBranches = fetchOpenPrBranches(options.targetRepo, writeGuard, gate, appTokenProvider)
-        val cooldownIds = InstructionRegistry.cooldownTaskIds(historicalMetrics, currentBaseSha = baseSha, maxConsecutiveFailures = 2)
+        val cooldownIds = InstructionRegistry.cooldownTaskIds(
+            historicalMetrics,
+            currentBaseSha = baseSha,
+            maxConsecutiveFailures = 2,
+            cooldownWindow = java.time.Duration.ofHours(12),
+        )
 
         // Module-level lock: an open auto/arcade-* PR on module M blocks ALL M tasks. Same-module tasks
         // edited by two overlapping runs conflict after one merges (PR #35 -> #36 on 2026-12-14).

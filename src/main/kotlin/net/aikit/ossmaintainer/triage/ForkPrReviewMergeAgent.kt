@@ -74,8 +74,8 @@ data class ForkPrReviewRequest(
 
     companion object {
         const val DEFAULT_BRANCH_PREFIX = "auto/arcade-"
-        const val DEFAULT_MAX_FILES = 15
-        const val DEFAULT_MAX_CHANGED_LINES = 400
+        const val DEFAULT_MAX_FILES = 25
+        const val DEFAULT_MAX_CHANGED_LINES = 650
         val DEFAULT_ALLOWED_AUTHORS = setOf(
             "tuannx",
             "aikit-oss-maintainer[bot]",

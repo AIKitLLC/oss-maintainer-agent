@@ -63,6 +63,9 @@ fi
 
 echo "Installing fork embabel-agent (${EMBABEL_FORK_SHA:0:9}) modules: ${EMBABEL_FORK_MODULES}"
 mvn -B -ntp -T 1C "${MVN_SETTINGS_ARGS[@]}" "-Dmaven.repo.local=${M2_REPO}" \
+  -Daether.connector.http.retryHandler.count=5 \
+  -Daether.connector.http.retryHandler.requestSentEnabled=true \
+  -Daether.connector.basic.threads=2 \
   -f "${WORK_DIR}/pom.xml" \
   -Dmaven.test.skip=true \
   -Dspotless.check.skip=true \

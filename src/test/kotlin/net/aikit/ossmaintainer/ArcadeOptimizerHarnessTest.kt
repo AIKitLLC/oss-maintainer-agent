@@ -99,6 +99,28 @@ class ArcadeOptimizerHarnessTest {
         val afterHeadMove = InstructionRegistry.cooldownTaskIds(metrics, currentBaseSha = "999999999", maxConsecutiveFailures = 2)
         assertTrue(afterHeadMove.isEmpty())
 
+        // Time-window cooldown decays after 12h so the loop cannot permanently stall when HEAD has not moved
+        val stillInWindow = InstructionRegistry.cooldownTaskIds(
+            metrics,
+            currentBaseSha = "573dbef65",
+            maxConsecutiveFailures = 2,
+            cooldownWindow = java.time.Duration.ofHours(12),
+            now = java.time.Instant.parse("2026-12-14T12:00:00Z"),
+        )
+        assertTrue("cycle-rag-core" in stillInWindow)
+        val afterWindowExpired = InstructionRegistry.cooldownTaskIds(
+            metrics,
+            currentBaseSha = "573dbef65",
+            maxConsecutiveFailures = 2,
+            cooldownWindow = java.time.Duration.ofHours(12),
+            now = java.time.Instant.parse("2026-12-14T14:00:00Z"),
+        )
+        assertTrue(afterWindowExpired.isEmpty())
+
+        // Optimizer and ForkPrReviewMergeAgent diff caps stay in sync
+        assertEquals(25, net.aikit.ossmaintainer.triage.ForkPrReviewRequest.DEFAULT_MAX_FILES)
+        assertEquals(650, net.aikit.ossmaintainer.triage.ForkPrReviewRequest.DEFAULT_MAX_CHANGED_LINES)
+
         val scorecard = InstructionRegistry.computeScorecard(metrics, activeLessonsCount = 2)
         assertEquals(3, scorecard.totalRuns)
         assertEquals(1, scorecard.succeededRuns)
