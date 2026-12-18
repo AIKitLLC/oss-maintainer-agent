@@ -103,7 +103,7 @@ class TriageReportFormatterTest {
         assertThrows<IllegalArgumentException> { CliOptions.parse(arrayOf("--limit=0")) }
         assertThrows<IllegalArgumentException> { CliOptions.parse(arrayOf("--limit=101")) }
         assertThrows<IllegalArgumentException> { CliOptions.parse(arrayOf("--max-rpm=31")) }
-        assertThrows<IllegalArgumentException> { CliOptions.parse(arrayOf("--max-llm-calls=201")) }
+        assertThrows<IllegalArgumentException> { CliOptions.parse(arrayOf("--max-llm-calls=301")) }
         assertThrows<IllegalArgumentException> { CliOptions.parse(arrayOf("--dry-run=false")) }
     }
 
@@ -139,7 +139,7 @@ class TriageReportFormatterTest {
             CliOptions.resolve(emptyArray()) { if (it == "OSM_MAX_REQUESTS_PER_MINUTE") "31" else null }
         }
         assertThrows<IllegalArgumentException> {
-            CliOptions.resolve(emptyArray()) { if (it == "OSM_MAX_LLM_CALLS_PER_DAY") "201" else null }
+            CliOptions.resolve(emptyArray()) { if (it == "OSM_MAX_LLM_CALLS_PER_DAY") "301" else null }
         }
     }
 }

@@ -18,7 +18,7 @@ RUL_KIT_DIR="${RUL_INFERENCE_KIT_DIR:-}"
 TARGET_REPO="${OSM_TARGET_REPO:-AIKitLLC/embabel-agent}"
 COLAB_GPU="${COLAB_GPU:-T4}"
 COLAB_AUTH="${COLAB_AUTH:-adc}"
-MAX_TURNS="${OSM_OPTIMIZE_MAX_TURNS:-50}"
+MAX_TURNS="${OSM_OPTIMIZE_MAX_TURNS:-100}"
 MAX_TASKS="${OSM_OPTIMIZE_MAX_TASKS:-1}"
 MODEL_ID="${OSM_RUL_INFERENCE_MODEL:-Qwen/Qwen2.5-Coder-3B-Instruct}"
 OPEN_PR="${OSM_OPTIMIZE_OPEN_PR:-true}"
@@ -236,7 +236,7 @@ finally:
 PY
 
 echo "[colab-batch] Executing zero-tunnel batch inside Colab '${SESSION}'..."
-colab --auth="${COLAB_AUTH}" exec --timeout 2400 -s "${SESSION}" \
+colab --auth="${COLAB_AUTH}" exec --timeout 4800 -s "${SESSION}" \
   --env "RUL_MODEL_ID=${MODEL_ID}" \
   --env "OSM_TARGET_REPO=${TARGET_REPO}" \
   --env "OSM_MAX_TURNS=${MAX_TURNS}" \

@@ -48,32 +48,32 @@ class OptimizerMaxTurnsTest {
     )
 
     @Test
-    fun `max turns allows 50 and rejects 51`() {
-        assertEquals(50, request(50).maxTurns)
-        assertThrows(IllegalArgumentException::class.java) { request(51) }
+    fun `max turns allows 100 and rejects 101`() {
+        assertEquals(100, request(100).maxTurns)
+        assertThrows(IllegalArgumentException::class.java) { request(101) }
     }
 
     @Test
-    fun `cli parses 50 turns and caps larger values at 50`() {
-        val at50 = OptimizerCliOptions.parse(arrayOf("--target-dir=/tmp/repo", "--max-turns=50"), env = { null })
-        assertEquals(50, at50.maxTurns)
-        val capped = OptimizerCliOptions.parse(arrayOf("--target-dir=/tmp/repo", "--max-turns=99"), env = { null })
-        assertEquals(50, capped.maxTurns)
+    fun `cli parses 100 turns and caps larger values at 100`() {
+        val at100 = OptimizerCliOptions.parse(arrayOf("--target-dir=/tmp/repo", "--max-turns=100"), env = { null })
+        assertEquals(100, at100.maxTurns)
+        val capped = OptimizerCliOptions.parse(arrayOf("--target-dir=/tmp/repo", "--max-turns=150"), env = { null })
+        assertEquals(100, capped.maxTurns)
     }
 
     @Test
-    fun `v3 instructions document the 50 turn budget and codegraph line numbers`() {
+    fun `v3 instructions document the 100 turn budget and codegraph line numbers`() {
         val content = java.nio.file.Files.readString(Path.of("instructions/arcade-optimizer/v3.md"))
-        assertTrue(content.contains("Turns 6-50"))
+        assertTrue(content.contains("Turns 6-100"))
         assertTrue(content.contains("Codegraph 0.2.0"))
         assertTrue(content.contains("path:line"))
     }
 
     @Test
-    fun `llm budget covers the full 50-turn times 2-task run and stays within the hard cap`() {
-        assertEquals(120, optimizerLlmBudget(maxTurns = 50, maxTasks = 2))
-        assertEquals(70, optimizerLlmBudget(maxTurns = 50, maxTasks = 1))
-        assertEquals(200, optimizerLlmBudget(maxTurns = 50, maxTasks = 9))
+    fun `llm budget covers the full 100-turn times 2-task run and stays within the hard cap`() {
+        assertEquals(220, optimizerLlmBudget(maxTurns = 100, maxTasks = 2))
+        assertEquals(120, optimizerLlmBudget(maxTurns = 100, maxTasks = 1))
+        assertEquals(300, optimizerLlmBudget(maxTurns = 100, maxTasks = 9))
     }
 
     @Test

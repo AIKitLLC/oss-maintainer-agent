@@ -60,6 +60,6 @@ class DailyBudgetGuard(
 
     companion object {
         const val DEFAULT_MAX_LLM_CALLS_PER_DAY = 50
-        const val HARD_MAX_LLM_CALLS_PER_DAY = 200
+        const val HARD_MAX_LLM_CALLS_PER_DAY = 300
     }
 }
