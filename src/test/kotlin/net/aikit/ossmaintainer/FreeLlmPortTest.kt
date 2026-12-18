@@ -458,4 +458,31 @@ class FreeLlmPortTest {
         assertEquals("Google", seenFlavor.get())
         assertEquals("audience=https%3A%2F%2Fmy-gpu-svc-uc.a.run.app", seenQuery.get())
     }
+
+    @Test
+    fun `plaintext http endpoints use HTTP 1_1 without h2c Upgrade headers`() {
+        val seenUpgrade = AtomicReference<String?>()
+        val seenH2Settings = AtomicReference<String?>()
+        server.createContext("/colab/v1/chat/completions") { ex ->
+            seenUpgrade.set(ex.requestHeaders.getFirst("Upgrade"))
+            seenH2Settings.set(ex.requestHeaders.getFirst("HTTP2-Settings"))
+            val bodyBytes = ex.requestBody.readAllBytes()
+            val resp = if (bodyBytes.isEmpty()) {
+                "{}".toByteArray(StandardCharsets.UTF_8)
+            } else {
+                """{"choices":[{"message":{"content":"{\"ok\":true}"}}]}""".toByteArray(StandardCharsets.UTF_8)
+            }
+            ex.sendResponseHeaders(200, resp.size.toLong())
+            ex.responseBody.use { it.write(resp) }
+        }
+
+        val port = OpenAiCompatibleFreeLlmPort(
+            endpoint = LlmProviderEndpoint.ColabNinfer(baseUrl = "$baseUrl/colab/v1", model = "Qwen/Qwen2.5-Coder-3B-Instruct"),
+            apiKeySupplier = { "local-key" },
+        )
+        val res = port.complete(sampleReq)
+        assertEquals("""{"ok":true}""", res.text)
+        assertNull(seenUpgrade.get(), "plaintext http:// must not send Upgrade: h2c")
+        assertNull(seenH2Settings.get(), "plaintext http:// must not send HTTP2-Settings")
+    }
 }
