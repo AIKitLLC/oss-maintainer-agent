@@ -545,6 +545,13 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
+  "embabel/embabel-agent#2039@2026-12-17T23:49:40Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Proposes a new feature to add a veto capability for agent plan checking.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
   "embabel/embabel-agent#1716@2026-12-17T18:04:30Z" : {
     "kind" : "OTHER",
     "confidence" : 0.9,
