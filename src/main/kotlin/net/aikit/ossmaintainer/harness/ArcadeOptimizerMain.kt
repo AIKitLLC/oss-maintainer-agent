@@ -56,7 +56,8 @@ import kotlin.system.exitProcess
 
 /**
  * Per-run LLM call budget has to cover every configured turn plus a small reflection/retry
- * headroom. The old flat 80-call cap cut a 50-turn x 2-task run short mid-task.
+ * headroom. The old flat 80-call cap cut a 50-turn x 2-task run short mid-task; the hard cap
+ * is now 300 so the full 100-turn x 2-task budget (220 calls) fits.
  */
 internal fun optimizerLlmBudget(maxTurns: Int, maxTasks: Int): Int =
     (maxTurns * maxTasks + 20).coerceAtMost(DailyBudgetGuard.HARD_MAX_LLM_CALLS_PER_DAY)

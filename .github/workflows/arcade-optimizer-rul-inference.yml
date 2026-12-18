@@ -25,9 +25,9 @@ on:
         type: string
         default: "instructions/arcade-optimizer/v2.md"
       max_turns:
-        description: "Max tool-using turns per optimization task (1..50)"
+        description: "Max tool-using turns per optimization task (1..100)"
         type: string
-        default: "50"
+        default: "100"
       max_tasks:
         description: "Max tasks attempted per run (1..3)"
         type: string
@@ -84,7 +84,7 @@ jobs:
     needs: precheck
     if: needs.precheck.outputs.configured == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 150
     steps:
       - name: Checkout oss-maintainer-agent
         uses: actions/checkout@v4
@@ -177,7 +177,7 @@ jobs:
             --target-dir=target-repo \
             --target-repo="${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}" \
             --instructions="${{ inputs.instructions || 'instructions/arcade-optimizer/v2.md' }}" \
-            --max-turns="${{ inputs.max_turns || '50' }}" \
+            --max-turns="${{ inputs.max_turns || '100' }}" \
             --max-tasks="${{ inputs.max_tasks || '2' }}" \
             --rulite=auto \
             --rulite-mcp-bin="${OSM_RULITE_MCP_BIN}" \

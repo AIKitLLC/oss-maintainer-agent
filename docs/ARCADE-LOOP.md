@@ -98,6 +98,13 @@ The optimizer already ingests a JVM codegraph with the `rulite-mcp` sidecar (17k
 - The `rulite-mcp` pin moved `f99bb43` → `e642942` (`AIKitLLC/rul-sqlite` 0.2.0 line / `rulite-codegraph` sidecar bundle): pure-Rust codegraph frontends (TS oxc AST, SCIP, C/C++/PHP), CSR Kosaraju + bitset BFS, and 1-based declaration `line` numbers on node payloads.
 - `graph_lookup` / `graph_blast_radius` / `semantic_search` now print `path:line`, so the model can read the exact range instead of whole files.
 
+### 2026-12-18 — 100-turn budget
+
+- `OptimizationRunRequest.MAX_TURNS_LIMIT` and `DEFAULT_MAX_TURNS` rose `50` → `100`; `--max-turns` accepts up to 100.
+- Both optimizer workflows default `max_turns` to `100` (job timeout 75 → 150 min); the Colab batch runner defaults `OSM_OPTIMIZE_MAX_TURNS=100` (`colab exec --timeout` 2400 → 4800 s).
+- `DailyBudgetGuard.HARD_MAX_LLM_CALLS_PER_DAY` 200 → 300 so `optimizerLlmBudget(100, 2)` = 220 calls (100 turns × 2 tasks + 20 headroom) fits the hard cap.
+- v3 instructions now read `Turns 6-100`.
+
 ## Verify
 
 ```bash

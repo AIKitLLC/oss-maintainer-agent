@@ -50,8 +50,8 @@ data class OptimizationRunRequest(
     }
 
     companion object {
-        const val MAX_TURNS_LIMIT = 50
-        const val DEFAULT_MAX_TURNS = 50
+        const val MAX_TURNS_LIMIT = 100
+        const val DEFAULT_MAX_TURNS = 100
     }
 }
 
