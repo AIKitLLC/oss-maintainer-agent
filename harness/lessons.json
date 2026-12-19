@@ -1,106 +1,106 @@
 [ {
-  "id" : "L-20204",
-  "rule" : "If diff lines >650, shrink by reverting Kotlin tests to root typealiases and moving largest low-entity files back to root; update only Java callers to new package.",
+  "id" : "L-23578",
+  "rule" : "Move types with old-FQN shim for Java callers; if ARCADE improves+Maven passes, finish; don't move large Spring properties to chase residual overload.",
   "category" : "strategy",
-  "createdAt" : "2026-12-19T22:43:24.494023019Z",
+  "createdAt" : "2026-12-19T23:39:38.815155216Z",
   "appliedCount" : 0,
   "successCount" : 0
+}, {
+  "id" : "L-23090",
+  "rule" : "Monitor git diff --stat from start; mass package moves (38 files) fail hard gate—break cycle with minimal 1-2 file move/typealias shim and run Maven/kapt immediately after.",
+  "category" : "strategy",
+  "createdAt" : "2026-12-19T23:31:30.852633837Z",
+  "appliedCount" : 1,
+  "successCount" : 1
 }, {
   "id" : "L-19379",
   "rule" : "Downstream missing SNAPSHOT artifact: local PASS won't clear gate. Don't retry finish; build/install upstream from root (-am -U, purge .lastUpdated) or stop as infra-blocked.",
   "category" : "maven",
   "createdAt" : "2026-12-19T22:29:39.181683177Z",
-  "appliedCount" : 1,
-  "successCount" : 1
+  "appliedCount" : 3,
+  "successCount" : 2
 }, {
   "id" : "L-16463",
   "rule" : "Check git_diff_summary early and keep diff <25 files; prefer minimal cycle-break edits over bulk package moves even if Maven/ARCADE pass.",
   "category" : "strategy",
   "createdAt" : "2026-12-19T21:41:03.054442319Z",
-  "appliedCount" : 3,
-  "successCount" : 2
+  "appliedCount" : 5,
+  "successCount" : 3
 }, {
   "id" : "L-93695",
   "rule" : "Break down large concern-overload refactoring tasks into incremental sub-tasks to avoid exhausting max turns before completion.",
   "category" : "strategy",
   "createdAt" : "2026-12-18T11:34:55.307237703Z",
-  "appliedCount" : 60,
-  "successCount" : 5
+  "appliedCount" : 62,
+  "successCount" : 6
 }, {
   "id" : "L-21466",
   "rule" : "Keep refactoring diffs minimal to avoid diff_too_large rejections by targeting only necessary files and lines.",
   "category" : "strategy",
   "createdAt" : "2026-12-17T15:31:06.132805171Z",
-  "appliedCount" : 72,
-  "successCount" : 6
+  "appliedCount" : 74,
+  "successCount" : 7
 }, {
   "id" : "L-93235",
   "rule" : "Partition large packages early in the run to avoid running out of turns when updating extensive cross-module imports and resolving formatting/test failures.",
   "category" : "strategy",
   "createdAt" : "2026-12-17T07:40:35.124382986Z",
-  "appliedCount" : 90,
-  "successCount" : 7
+  "appliedCount" : 92,
+  "successCount" : 8
 }, {
   "id" : "L-27266",
   "rule" : "Verify all abstract methods are implemented when splitting or moving classes into subpackages to avoid compilation failures.",
   "category" : "kotlin",
   "createdAt" : "2026-12-14T05:47:46.456422674Z",
-  "appliedCount" : 208,
-  "successCount" : 15
+  "appliedCount" : 210,
+  "successCount" : 16
 }, {
   "id" : "L-21284",
   "rule" : "Ensure all downstream modules in the Maven reactor compile successfully after refactoring shared classes to prevent downstream compile failures.",
   "category" : "maven",
   "createdAt" : "2026-12-14T04:08:04.842972335Z",
-  "appliedCount" : 209,
-  "successCount" : 15
+  "appliedCount" : 211,
+  "successCount" : 16
 }, {
   "id" : "L-21081",
   "rule" : "For complex multi-file ARCADE cycle breaking tasks, batch edits earlier or scope down the cycle target to avoid max turn exhaustion.",
   "category" : "arcade",
   "createdAt" : "2026-12-14T04:04:41.489871806Z",
-  "appliedCount" : 210,
-  "successCount" : 15
+  "appliedCount" : 212,
+  "successCount" : 16
 }, {
   "id" : "L-19935",
   "rule" : "Check all Java and Kotlin callers across test and main sources for import updates before moving classes to new packages.",
   "category" : "kotlin",
   "createdAt" : "2026-12-14T03:45:35.727372Z",
-  "appliedCount" : 211,
-  "successCount" : 15
+  "appliedCount" : 213,
+  "successCount" : 16
 }, {
   "id" : "L-18808",
   "rule" : "For cycle breaking tasks, immediately run ARCADE first to inspect cycle edges rather than spending turns reading unrelated files.",
   "category" : "arcade",
   "createdAt" : "2026-12-14T03:26:48.468288685Z",
-  "appliedCount" : 212,
-  "successCount" : 15
+  "appliedCount" : 214,
+  "successCount" : 16
 }, {
   "id" : "L-28817",
   "rule" : "Apply spotless early and often before running out of turns to prevent spotless failures from blocking completion within the budget.",
   "category" : "maven",
   "createdAt" : "2026-12-14T06:13:37.090421139Z",
-  "appliedCount" : 206,
-  "successCount" : 14
+  "appliedCount" : 208,
+  "successCount" : 15
 }, {
   "id" : "L-27384",
   "rule" : "When resolving concern overload in monolithic packages, partition helper classes into focused sub-packages (e.g., prompt, render) and update all cross-file references.",
   "category" : "arcade",
   "createdAt" : "2026-12-14T05:49:44.221879288Z",
-  "appliedCount" : 207,
-  "successCount" : 14
+  "appliedCount" : 209,
+  "successCount" : 15
 }, {
   "id" : "L-33097",
   "rule" : "When moving classes to sub-packages during cycle refactoring, immediately search and update all dependent files for broken imports to prevent compilation errors.",
   "category" : "strategy",
   "createdAt" : "2026-12-14T07:24:57.869930472Z",
-  "appliedCount" : 202,
-  "successCount" : 13
-}, {
-  "id" : "L-43973",
-  "rule" : "Ensure all required utility imports and logger helpers are explicitly added when splitting large Kotlin classes into subpackages.",
-  "category" : "kotlin",
-  "createdAt" : "2026-12-14T10:26:13.082440918Z",
-  "appliedCount" : 196,
-  "successCount" : 12
+  "appliedCount" : 204,
+  "successCount" : 14
 } ]
