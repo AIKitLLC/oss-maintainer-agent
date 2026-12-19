@@ -77,6 +77,8 @@ Gemini.
 
 ## Safety / rollback
 
+- Manual cooldown retry: `workflow_dispatch` with `ignore_cooldown=true` (or CLI `--ignore-cooldown`,
+  env `OSM_OPTIMIZE_IGNORE_COOLDOWN=true`) bypasses the 12h failed-task cooldown for one run.
 - Kill switch: set repo variable `OSM_KILL=true` or disable the two workflows in the Actions tab.
 - The speed loop never touches upstream `embabel/embabel-agent`; the reviewer is scope-locked to the fork.
 - It merges only PRs whose CI is green, policy allows and the reviewer approves; the merge is

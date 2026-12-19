@@ -35,6 +35,10 @@ on:
         description: "Optional specific task_id filter (blank = highest-ROI auto-discovery)"
         type: string
         default: ""
+      ignore_cooldown:
+        description: "Bypass the 12h failed-task cooldown once (manual retry/testing only)"
+        type: boolean
+        default: false
       open_pr:
         description: "Open Ready PR on target fork when Hard Gate passes 100%"
         type: boolean
@@ -133,6 +137,7 @@ jobs:
           OSM_GITHUB_APP_INSTALLATION_ID: ${{ secrets.OSM_GITHUB_APP_INSTALLATION_ID }}
           OSM_GITHUB_APP_PRIVATE_KEY: ${{ secrets.OSM_GITHUB_APP_PRIVATE_KEY }}
           OSM_KILL_FILE: /tmp/.osm-kill
+          OSM_OPTIMIZE_IGNORE_COOLDOWN: ${{ inputs.ignore_cooldown || 'false' }}
         run: |
           set -o pipefail
           OPEN_PR_FLAG=""

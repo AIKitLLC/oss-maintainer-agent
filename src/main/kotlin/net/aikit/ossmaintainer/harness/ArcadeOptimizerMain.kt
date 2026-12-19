@@ -80,6 +80,7 @@ data class OptimizerCliOptions(
     val summaryOut: Path? = null,
     val taskIdFilter: String? = null,
     val excludeTaskIds: Set<String> = emptySet(),
+    val ignoreCooldown: Boolean = false,
     val ruliteMode: String = "auto",
     val ruliteMcpBin: Path? = null,
 ) {
@@ -119,6 +120,7 @@ data class OptimizerCliOptions(
                 ?.filter { it.isNotEmpty() }
                 ?.toSet()
                 ?: emptySet()
+            var ignoreCooldown = env("OSM_OPTIMIZE_IGNORE_COOLDOWN").equals("true", ignoreCase = true)
             var ruliteMode = env("OSM_RULITE_MODE")?.trim()?.lowercase()?.ifEmpty { null } ?: "auto"
             var ruliteMcpBin = env("OSM_RULITE_MCP_BIN")?.trim()?.takeIf { it.isNotEmpty() }?.let { Path.of(it) }
 
@@ -138,6 +140,7 @@ data class OptimizerCliOptions(
                     arg.startsWith("--task-id=") -> taskIdFilter = arg.removePrefix("--task-id=").trim().ifEmpty { null }
                     arg.startsWith("--exclude-task-ids=") -> excludeTaskIds = arg.removePrefix("--exclude-task-ids=")
                         .split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                    arg == "--ignore-cooldown" -> ignoreCooldown = true
                     arg.startsWith("--rulite=") -> ruliteMode = arg.removePrefix("--rulite=").trim().lowercase()
                     arg.startsWith("--rulite-mcp-bin=") -> ruliteMcpBin = Path.of(arg.removePrefix("--rulite-mcp-bin="))
                     else -> throw IllegalArgumentException("Unknown argument: $arg")
@@ -161,6 +164,7 @@ data class OptimizerCliOptions(
                 summaryOut = summaryOut,
                 taskIdFilter = taskIdFilter,
                 excludeTaskIds = excludeTaskIds,
+                ignoreCooldown = ignoreCooldown,
                 ruliteMode = ruliteMode,
                 ruliteMcpBin = ruliteMcpBin,
             )
@@ -544,12 +548,17 @@ object ArcadeOptimizerMain {
         )
 
         val openBranches = fetchOpenPrBranches(options.targetRepo, writeGuard, gate, appTokenProvider)
-        val cooldownIds = InstructionRegistry.cooldownTaskIds(
-            historicalMetrics,
-            currentBaseSha = baseSha,
-            maxConsecutiveFailures = 2,
-            cooldownWindow = java.time.Duration.ofHours(12),
-        )
+        val cooldownIds = if (options.ignoreCooldown) {
+            println("Cooldown bypassed (--ignore-cooldown / OSM_OPTIMIZE_IGNORE_COOLDOWN=true)")
+            emptySet()
+        } else {
+            InstructionRegistry.cooldownTaskIds(
+                historicalMetrics,
+                currentBaseSha = baseSha,
+                maxConsecutiveFailures = 2,
+                cooldownWindow = java.time.Duration.ofHours(12),
+            )
+        }
 
         // Module-level lock: an open auto/arcade-* PR on module M blocks ALL M tasks. Same-module tasks
         // edited by two overlapping runs conflict after one merges (PR #35 -> #36 on 2026-12-14).
