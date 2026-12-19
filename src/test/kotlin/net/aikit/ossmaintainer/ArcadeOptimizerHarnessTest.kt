@@ -439,4 +439,55 @@ class ArcadeOptimizerHarnessTest {
         assertFalse(CodingWorkspaceTools.isSpotlessFailureOutput(kotlinFail))
         assertTrue(CodingWorkspaceTools.isSpotlessFailureOutput(pureSpotlessFail))
     }
+
+    @Test
+    fun `extractMavenDiagnostics keeps root-cause kotlin errors despite trailing maven boilerplate`() {
+        val boilerplate = (1..55).joinToString("\n") {
+            "[ERROR] -> [Help 1] at org.apache.maven.lifecycle.internal.MojoExecutor.step$it"
+        }
+        val noisyOutput = """
+            [INFO] Spotless check skipped
+            [INFO] Spotless.Kotlin is keeping 963 files clean - 0 were changed
+            [INFO] --- kotlin-maven-plugin:2.2.21:compile (compile) @ embabel-agent-oci-genai-autoconfigure ---
+            [ERROR] file:///repo/OciGenAiModelsConfig.kt:18:12 Unresolved reference 'PREFIX'.
+            [ERROR] Failed to execute goal org.jetbrains.kotlin:kotlin-maven-plugin:2.2.21:compile (compile): Compilation failure
+            $boilerplate
+            [ERROR] For more information about the errors and possible solutions, please read the following articles:
+            [ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoFailureException
+        """.trimIndent()
+
+        val extracted = CodingWorkspaceTools.extractMavenDiagnostics(noisyOutput)
+        assertTrue(extracted.contains("Unresolved reference 'PREFIX'"), extracted)
+        assertFalse(extracted.contains("-> [Help 1]"), extracted)
+        assertFalse(extracted.contains("MojoFailureException"), extracted)
+        assertFalse(extracted.contains("Spotless check skipped"), extracted)
+    }
+
+    @Test
+    fun `rewriteMovedSymbolImports preserves companion nested wildcard and alias imports without duplicates`() {
+        val source = """
+            package com.embabel.agent.config.models.ocigenai.config
+
+            import com.embabel.agent.config.models.ocigenai.OciGenAiProperties.Companion.PREFIX
+            import com.embabel.agent.config.models.ocigenai.OciGenAiProperties.Nested as PropsNested
+            import com.embabel.agent.config.models.ocigenai.OciGenAiProperties.*
+            import com.embabel.agent.config.models.ocigenai.OciGenAiProperties
+            import com.embabel.agent.config.models.ocigenai.options.OciGenAiProperties
+            import com.embabel.agent.config.models.ocigenai.OciGenAiPropertiesExtra
+        """.trimIndent()
+
+        val (rewritten, matched) = CodingWorkspaceTools.rewriteMovedSymbolImports(
+            content = source,
+            oldPkg = "com.embabel.agent.config.models.ocigenai",
+            newPkg = "com.embabel.agent.config.models.ocigenai.options",
+            symbols = listOf("OciGenAiProperties"),
+        )
+        assertTrue(rewritten.contains("import com.embabel.agent.config.models.ocigenai.options.OciGenAiProperties.Companion.PREFIX"), rewritten)
+        assertTrue(rewritten.contains("import com.embabel.agent.config.models.ocigenai.options.OciGenAiProperties.Nested as PropsNested"), rewritten)
+        assertTrue(rewritten.contains("import com.embabel.agent.config.models.ocigenai.options.OciGenAiProperties.*"), rewritten)
+        assertTrue(rewritten.contains("import com.embabel.agent.config.models.ocigenai.OciGenAiPropertiesExtra"), rewritten)
+        val exactImports = rewritten.lineSequence().map { it.trim() }.filter { it == "import com.embabel.agent.config.models.ocigenai.options.OciGenAiProperties" }.toList()
+        assertEquals(1, exactImports.size, rewritten)
+        assertTrue(matched.contains("OciGenAiProperties.Companion.PREFIX"), matched.toString())
+    }
 }

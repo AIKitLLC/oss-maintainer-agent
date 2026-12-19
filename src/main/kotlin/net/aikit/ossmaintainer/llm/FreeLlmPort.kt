@@ -119,7 +119,7 @@ class FallbackFreeLlmPort(
             } catch (e: DailyBudgetExceeded) {
                 throw e
             } catch (e: LlmProviderException) {
-                errors += "${provider.providerName}: ${Redactor.excerpt(e.message ?: "error", 120)}"
+                errors += "${provider.providerName}/${provider.modelName}: ${Redactor.excerpt(e.message ?: "error", 120)}"
             }
         }
         throw LlmProviderException(

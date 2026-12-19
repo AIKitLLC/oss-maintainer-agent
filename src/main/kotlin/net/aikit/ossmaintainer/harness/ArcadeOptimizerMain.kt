@@ -54,6 +54,8 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.system.exitProcess
 
 /**
@@ -247,9 +249,11 @@ private const val MAX_COLAB_TIMEOUT_SEC = 300L
 private const val COLAB_CONNECT_TIMEOUT_SEC = 3L
 private const val DEFAULT_OPENROUTER_MAX_MODELS = 8
 private const val OPENROUTER_TIMEOUT_SEC = 90L
-private val OPENROUTER_DISABLE_STATUS_CODES = setOf(400, 401, 402, 403, 404, 429)
+private val OPENROUTER_DISABLE_STATUS_CODES = setOf(400, 401, 402, 403, 404)
+private val RATE_LIMIT_COOLDOWN_STATUS_CODES = setOf(429)
+private val RATE_LIMIT_COOLDOWN_DURATION: Duration = Duration.ofSeconds(90)
 private const val META_TIMEOUT_SEC = 90L
-private val META_DISABLE_STATUS_CODES = setOf(400, 401, 402, 403, 404, 429)
+private val META_DISABLE_STATUS_CODES = setOf(400, 401, 402, 403, 404)
 
 /**
  * Wall-clock deadline for one LLM call. HttpRequest.timeout alone does not interrupt a
@@ -300,21 +304,51 @@ internal class DeadlineFreeLlmPort(
 internal class DisableAfterFailureLlmPort(
     private val delegate: FreeLlmPort,
     private val disableOn: (LlmProviderException) -> Boolean = { true },
+    private val cooldownOn: (LlmProviderException) -> Boolean = { false },
+    private val cooldownDuration: Duration = RATE_LIMIT_COOLDOWN_DURATION,
+    private val clock: Clock = Clock.systemUTC(),
 ) : FreeLlmPort {
     private val disabled = AtomicBoolean(false)
+    private val cooldownUntilMs = AtomicLong(0L)
+    private val lastStatus = AtomicReference<Int?>(null)
 
     override val providerName: String get() = delegate.providerName
     override val modelName: String get() = delegate.modelName
 
     override fun complete(request: LlmCompletionRequest): LlmCompletionResponse {
         if (disabled.get()) {
-            throw LlmProviderException(providerName, null, "$providerName disabled after an earlier failure in this run")
+            throw LlmProviderException(
+                providerName,
+                lastStatus.get(),
+                "$providerName:$modelName disabled after an earlier failure in this run (HTTP ${lastStatus.get()})",
+            )
+        }
+        val remainingMs = cooldownUntilMs.get() - clock.millis()
+        if (remainingMs > 0L) {
+            val remainingSec = (remainingMs + 999L) / 1000L
+            throw LlmProviderException(
+                providerName,
+                lastStatus.get(),
+                "$providerName:$modelName in cooldown (${remainingSec}s left after HTTP ${lastStatus.get()})",
+            )
         }
         try {
             return delegate.complete(request)
         } catch (e: LlmProviderException) {
-            if (disableOn(e)) {
-                disabled.set(true)
+            lastStatus.set(e.statusCode)
+            val detail = Redactor.excerpt(e.message.orEmpty(), 140)
+            when {
+                disableOn(e) -> {
+                    disabled.set(true)
+                    println("LLM breaker DISABLED $providerName:$modelName (HTTP ${e.statusCode}): $detail")
+                }
+                cooldownOn(e) -> {
+                    cooldownUntilMs.set(clock.millis() + cooldownDuration.toMillis())
+                    println("LLM breaker COOLDOWN ${cooldownDuration.toSeconds()}s for $providerName:$modelName (HTTP ${e.statusCode}): $detail")
+                }
+                else -> {
+                    println("LLM transient failure $providerName:$modelName (HTTP ${e.statusCode}): $detail")
+                }
             }
             throw e
         }
@@ -455,6 +489,9 @@ object ArcadeOptimizerMain {
                         dailyBudget = dailyBudget,
                     ),
                     disableOn = { it.statusCode in META_DISABLE_STATUS_CODES },
+                    cooldownOn = { it.statusCode in RATE_LIMIT_COOLDOWN_STATUS_CODES },
+                    cooldownDuration = RATE_LIMIT_COOLDOWN_DURATION,
+                    clock = clock,
                 )
 
                 is LlmProviderEndpoint.OpenRouterFree -> DisableAfterFailureLlmPort(
@@ -471,6 +508,9 @@ object ArcadeOptimizerMain {
                         dailyBudget = dailyBudget,
                     ),
                     disableOn = { it.statusCode in OPENROUTER_DISABLE_STATUS_CODES },
+                    cooldownOn = { it.statusCode in RATE_LIMIT_COOLDOWN_STATUS_CODES },
+                    cooldownDuration = RATE_LIMIT_COOLDOWN_DURATION,
+                    clock = clock,
                 )
 
                 is LlmProviderEndpoint.GeminiApiFree -> GuardedLlmPort(

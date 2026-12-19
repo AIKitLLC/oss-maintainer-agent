@@ -311,9 +311,11 @@ class CodingWorkspaceTools(
         val oldPkg = extractPackageName(originalContent) ?: derivePackageFromPath(fromPath)
         val newPkg = derivePackageFromPath(toPath)
         val isKotlin = fromPath.endsWith(".kt") && toPath.endsWith(".kt")
+        val symbols = if (isKotlin) extractTopLevelSymbols(originalContent) else emptyList()
 
         val movedContent = if (updateImports && oldPkg != null && newPkg != null && oldPkg != newPkg) {
-            replacePackageDeclaration(originalContent, oldPkg, newPkg, isKotlin)
+            val pkgUpdated = replacePackageDeclaration(originalContent, oldPkg, newPkg, isKotlin)
+            if (symbols.isNotEmpty()) rewriteMovedSymbolImports(pkgUpdated, oldPkg, newPkg, symbols).first else pkgUpdated
         } else {
             originalContent
         }
@@ -328,7 +330,6 @@ class CodingWorkspaceTools(
             return ToolResult(true, "OK: Moved '$fromPath' -> '$toPath'")
         }
 
-        val symbols = if (isKotlin) extractTopLevelSymbols(originalContent) else emptyList()
         val updatedInModule = mutableListOf<String>()
         val externalCallers = mutableListOf<String>()
 
@@ -347,36 +348,24 @@ class CodingWorkspaceTools(
                         continue
                     }
 
-                    val oldImports = symbols.filter { sym ->
-                        Regex("""(?m)^import\s+${Regex.escape(oldPkg)}\.${Regex.escape(sym)}(?=\s*;?\s*$)""").containsMatchIn(text)
-                    }
+                    val (rewrittenText, matchedImports) = rewriteMovedSymbolImports(text, oldPkg, newPkg, symbols)
                     val filePkg = extractPackageName(text)
                     val siblingRefs = if (filePkg == oldPkg && ext == "kt") {
                         symbols.filter { sym ->
                             Regex("""\b${Regex.escape(sym)}\b""").containsMatchIn(stripPackageAndImports(text)) &&
-                                !text.contains("import $newPkg.$sym")
+                                !rewrittenText.contains("import $newPkg.$sym")
                         }
                     } else {
                         emptyList()
                     }
 
-                    if (oldImports.isEmpty() && siblingRefs.isEmpty()) continue
+                    if (matchedImports.isEmpty() && siblingRefs.isEmpty()) continue
                     if (!inModule) {
-                        externalCallers += "$rel (${(oldImports + siblingRefs).distinct().joinToString(", ")})"
+                        externalCallers += "$rel (${(matchedImports + siblingRefs).distinct().joinToString(", ")})"
                         continue
                     }
 
-                    var nextText = text
-                    for (sym in oldImports) {
-                        val oldImpRegex = Regex("""(?m)^import\s+${Regex.escape(oldPkg)}\.${Regex.escape(sym)}(\s*;?\s*)$""")
-                        val newImp = "import $newPkg.$sym"
-                        val hasNewImp = Regex("""(?m)^import\s+${Regex.escape(newPkg)}\.${Regex.escape(sym)}(?=\s*;?\s*$)""").containsMatchIn(nextText)
-                        nextText = if (hasNewImp) {
-                            nextText.replace(Regex("""(?m)^import\s+${Regex.escape(oldPkg)}\.${Regex.escape(sym)}\s*;?\s*\r?\n?"""), "")
-                        } else {
-                            oldImpRegex.replace(nextText) { "$newImp${it.groupValues[1]}" }
-                        }
-                    }
+                    var nextText = rewrittenText
                     val toAdd = siblingRefs.filter { sym -> !nextText.contains("import $newPkg.$sym") }
                     if (toAdd.isNotEmpty()) {
                         nextText = insertImports(nextText, toAdd.map { "import $newPkg.$it" })
@@ -455,15 +444,7 @@ class CodingWorkspaceTools(
             return ToolResult(true, "PASS: Maven test + spotless:check succeeded for $safeMod\n$summary")
         }
         val isSpotless = isSpotlessFailureOutput(res.second)
-        val errorLines = res.second.lineSequence()
-            .filter {
-                it.startsWith("[ERROR]") || it.contains("error:") || it.contains("Unresolved reference") ||
-                    it.contains("Failures:") || it.contains("spotless", ignoreCase = true)
-            }
-            .toList()
-            .takeLast(45)
-            .joinToString("\n")
-            .ifBlank { tailLines(res.second, 45) }
+        val errorLines = extractMavenDiagnostics(res.second).ifBlank { tailLines(res.second, 45) }
         return ToolResult(
             ok = false,
             output = "FAIL (exit=${res.first}) on $safeMod:\n$errorLines",
@@ -493,12 +474,7 @@ class CodingWorkspaceTools(
         if (res.first == 0) {
             return ToolResult(true, "PASS: Downstream dependent modules compiled cleanly (-pl $safeMod -amd test-compile)")
         }
-        val errorLines = res.second.lineSequence()
-            .filter { it.startsWith("[ERROR]") || it.contains("error:") || it.contains("Unresolved reference") || it.contains("cannot find symbol") }
-            .toList()
-            .takeLast(45)
-            .joinToString("\n")
-            .ifBlank { tailLines(res.second, 45) }
+        val errorLines = extractMavenDiagnostics(res.second).ifBlank { tailLines(res.second, 45) }
         return ToolResult(
             ok = false,
             output = "FAIL (exit=${res.first}) downstream compile (-pl $safeMod -amd test-compile):\n$errorLines",
@@ -641,6 +617,103 @@ class CodingWorkspaceTools(
         private val TOP_LEVEL_DECL_REGEX = Regex(
             """(?m)^(?:(?:public|internal|open|abstract|sealed|data|value|enum|annotation|inline|suspend|operator|infix|tailrec|external|override)\s+)*(?:class|interface|object|typealias|fun)\s+(?:<[^>]+>\s+)?(?:[A-Za-z0-9_?.<>]+\.)?([A-Za-z_][A-Za-z0-9_]*)\b""",
         )
+
+        /**
+         * Extracts root-cause Maven/Kotlin/Java compiler and test diagnostics from the START of
+         * the error stream so trailing boilerplate (`[Help 1]`, stack traces, `MojoFailureException`)
+         * never pushes actual `file://` / `Unresolved reference` compiler errors out of context.
+         */
+        fun extractMavenDiagnostics(output: String, maxLines: Int = 55): String {
+            val all = output.lines()
+            val rootCause = mutableListOf<String>()
+            val errorSummary = mutableListOf<String>()
+            for (line in all) {
+                val trimmed = line.trim()
+                if (trimmed.isEmpty() || isMavenBoilerplate(trimmed)) continue
+                val isDiagnostic = trimmed.contains("file://") ||
+                    trimmed.startsWith("e: ") ||
+                    trimmed.contains("[ERROR] e:") ||
+                    trimmed.contains("Unresolved reference") ||
+                    trimmed.contains("cannot find symbol") ||
+                    trimmed.contains("symbol:") ||
+                    trimmed.contains("location:") ||
+                    trimmed.contains("Type mismatch") ||
+                    trimmed.contains("Argument type mismatch") ||
+                    trimmed.contains("Overload resolution ambiguity") ||
+                    trimmed.contains("COMPILATION ERROR") ||
+                    trimmed.contains("Compilation failure") ||
+                    trimmed.contains("<<< FAILURE!") ||
+                    trimmed.contains("<<< ERROR!") ||
+                    trimmed.contains("AssertionError") ||
+                    trimmed.contains("AssertionFailedError") ||
+                    trimmed.contains("Failures:") ||
+                    trimmed.contains("Failed tests:") ||
+                    trimmed.contains("error:", ignoreCase = true) ||
+                    (trimmed.contains("spotless", ignoreCase = true) && !trimmed.contains("skipped") && !trimmed.contains("is keeping"))
+                if (isDiagnostic) {
+                    if (rootCause.lastOrNull() != trimmed) rootCause += trimmed
+                } else if (trimmed.startsWith("[ERROR]")) {
+                    if (errorSummary.lastOrNull() != trimmed) errorSummary += trimmed
+                }
+            }
+            val head = rootCause.take(45)
+            val combined = LinkedHashSet<String>(head)
+            for (line in errorSummary) {
+                if (combined.size >= maxLines) break
+                combined += line
+            }
+            if (combined.isEmpty()) {
+                return all.takeLast(maxLines).joinToString("\n")
+            }
+            return combined.take(maxLines).joinToString("\n")
+        }
+
+        private fun isMavenBoilerplate(trimmed: String): Boolean =
+            trimmed.contains("-> [Help ") ||
+                trimmed.contains("For more information about the errors and possible solutions") ||
+                trimmed.contains("To see the full stack trace of the errors") ||
+                trimmed.contains("Re-run Maven using the -X switch") ||
+                trimmed.contains("http://cwiki.apache.org/confluence") ||
+                trimmed.contains("Spotless check skipped") ||
+                trimmed.contains("is keeping ")
+
+        /**
+         * Rewrites `import oldPkg.<Symbol>(.Companion.CONST|.Nested|.*)?( as Alias)?(;)?` to `newPkg`,
+         * dropping the old line instead of duplicating when the rewritten import already exists.
+         */
+        fun rewriteMovedSymbolImports(
+            content: String,
+            oldPkg: String,
+            newPkg: String,
+            symbols: List<String>,
+        ): Pair<String, List<String>> {
+            if (symbols.isEmpty()) return content to emptyList()
+            val sortedAlternation = symbols.distinct().sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }
+            val lineRegex = Regex(
+                """^(\s*import\s+)${Regex.escape(oldPkg)}\.($sortedAlternation)((?:\.[A-Za-z0-9_*]+)*)(\s+as\s+[A-Za-z0-9_]+)?(\s*;?\s*)$""",
+            )
+            val existingLines = content.lineSequence().map { it.trim() }.toSet()
+            val matched = mutableListOf<String>()
+            val out = mutableListOf<String>()
+            for (line in content.lines()) {
+                val match = lineRegex.matchEntire(line)
+                if (match == null) {
+                    out += line
+                    continue
+                }
+                val prefix = match.groupValues[1]
+                val sym = match.groupValues[2]
+                val suffix = match.groupValues[3]
+                val alias = match.groupValues[4]
+                val tail = match.groupValues[5]
+                matched += "$sym$suffix"
+                val rewritten = "$prefix$newPkg.$sym$suffix$alias$tail"
+                if (rewritten.trim() !in existingLines) {
+                    out += rewritten
+                }
+            }
+            return if (matched.isEmpty()) content to emptyList() else out.joinToString("\n") to matched.distinct()
+        }
 
         /**
          * Classifies whether a failed Maven output is a pure Spotless formatting failure vs a
