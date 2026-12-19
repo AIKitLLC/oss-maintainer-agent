@@ -36,6 +36,8 @@ import net.aikit.ossmaintainer.llm.LlmCompletionRequest
 import net.aikit.ossmaintainer.llm.LlmCompletionResponse
 import net.aikit.ossmaintainer.llm.LlmProviderException
 import net.aikit.ossmaintainer.llm.OpenAiCompatibleFreeLlmPort
+import net.aikit.ossmaintainer.llm.OpenRouterFreeCandidate
+import net.aikit.ossmaintainer.llm.OpenRouterFreeCatalog
 import net.aikit.ossmaintainer.rulite.RuliteKnowledgeEngine
 import tools.jackson.databind.json.JsonMapper
 import java.net.URI
@@ -67,6 +69,7 @@ data class OptimizerCliOptions(
     val targetRepo: RepoRef = RepoRef.FORK,
     val instructionsPath: Path? = Path.of("instructions/arcade-optimizer/v2.md"),
     val models: List<String> = DEFAULT_FREE_GEMINI_MODELS,
+    val openRouterModels: String = DEFAULT_OPENROUTER_MODELS,
     val maxTurns: Int = OptimizationRunRequest.DEFAULT_MAX_TURNS,
     val maxTasks: Int = 1,
     val openPr: Boolean = false,
@@ -83,6 +86,7 @@ data class OptimizerCliOptions(
             "gemini-3.8-flash",
             "gemini-3.5-flash-lite",
         )
+        const val DEFAULT_OPENROUTER_MODELS = "auto"
 
         fun parse(args: Array<String>, env: (String) -> String? = System::getenv): OptimizerCliOptions {
             var targetDir = env("OSM_OPTIMIZE_TARGET_DIR")?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
@@ -95,6 +99,8 @@ data class OptimizerCliOptions(
                 ?.filter { it.isNotEmpty() }
                 ?.takeIf { it.isNotEmpty() }
                 ?: DEFAULT_FREE_GEMINI_MODELS
+            var openRouterModels = env("OSM_OPENROUTER_MODELS")?.trim()?.ifEmpty { null }
+                ?: DEFAULT_OPENROUTER_MODELS
             var maxTurns = env("OSM_OPTIMIZE_MAX_TURNS")?.toIntOrNull() ?: OptimizationRunRequest.DEFAULT_MAX_TURNS
             var maxTasks = env("OSM_OPTIMIZE_MAX_TASKS")?.toIntOrNull() ?: 1
             var openPr = env("OSM_OPTIMIZE_OPEN_PR").equals("true", ignoreCase = true)
@@ -116,6 +122,7 @@ data class OptimizerCliOptions(
                     arg.startsWith("--target-repo=") -> targetRepo = RepoRef.parse(arg.removePrefix("--target-repo="))
                     arg.startsWith("--instructions=") -> instructionsPath = Path.of(arg.removePrefix("--instructions="))
                     arg.startsWith("--models=") -> models = arg.removePrefix("--models=").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                    arg.startsWith("--openrouter-models=") -> openRouterModels = arg.removePrefix("--openrouter-models=").trim().ifEmpty { DEFAULT_OPENROUTER_MODELS }
                     arg.startsWith("--max-turns=") -> maxTurns = arg.removePrefix("--max-turns=").toInt()
                     arg.startsWith("--max-tasks=") -> maxTasks = arg.removePrefix("--max-tasks=").toInt()
                     arg == "--open-pr" -> openPr = true
@@ -138,6 +145,7 @@ data class OptimizerCliOptions(
                 targetRepo = targetRepo,
                 instructionsPath = instructionsPath,
                 models = models,
+                openRouterModels = openRouterModels,
                 maxTurns = maxTurns.coerceIn(1, OptimizationRunRequest.MAX_TURNS_LIMIT),
                 maxTasks = maxTasks.coerceIn(1, 3),
                 openPr = openPr,
@@ -153,15 +161,20 @@ data class OptimizerCliOptions(
 }
 
 /**
- * Resolves the LLM endpoint chain for the ARCADE optimizer: the optional Colab/NInfer
- * endpoint (Qwen4-35B-A3B) comes first, then the Google Free Gemini chain.
+ * Resolves the LLM endpoint chain for the ARCADE optimizer:
+ * 1. Optional Colab/NInfer endpoint (when both OSM_COLAB_LLM_URL and OSM_COLAB_LLM_API_KEY are set)
+ * 2. OpenRouter `$0` `:free` models ordered descending by total token volume (when OPENROUTER_API_KEY is set)
+ * 3. Google Free Gemini chain (when GEMINI_API_KEY is set)
  *
- * Colab/NInfer is enabled only when both OSM_COLAB_LLM_URL and OSM_COLAB_LLM_API_KEY
- * are set. It can therefore run alone (no GEMINI_API_KEY needed); when both are
- * configured, FallbackFreeLlmPort degrades to Gemini if the Colab endpoint is down.
+ * OpenRouter enforces `$0` spend (`openrouter/free` or `*:free` only). Passing `auto` (default)
+ * discovers live models ordered by `total_prompt_tokens + total_completion_tokens` from
+ * `openrouter.ai/rankings?view=week`, appending `openrouter/free` last.
  */
 internal fun resolveArcadeOptimizerEndpoints(
     options: OptimizerCliOptions,
+    openRouterCatalogProvider: () -> List<OpenRouterFreeCandidate> = {
+        OpenRouterFreeCatalog.discoverByTotalVolume(maxModels = DEFAULT_OPENROUTER_MAX_MODELS)
+    },
     env: (String) -> String? = System::getenv,
 ): List<LlmProviderEndpoint> {
     val endpoints = mutableListOf<LlmProviderEndpoint>()
@@ -175,14 +188,40 @@ internal fun resolveArcadeOptimizerEndpoints(
             .ifEmpty { LlmProviderEndpoint.ColabNinfer.DEFAULT_MODEL }
         endpoints += LlmProviderEndpoint.ColabNinfer(baseUrl = colabUrl, model = colabModel)
     }
+    val openRouterApiKey = env("OPENROUTER_API_KEY")?.trim().orEmpty()
+    if (openRouterApiKey.isNotEmpty()) {
+        val rawModels = options.openRouterModels.trim()
+        val candidates = if (rawModels.isEmpty() || rawModels.equals(OptimizerCliOptions.DEFAULT_OPENROUTER_MODELS, ignoreCase = true)) {
+            openRouterCatalogProvider()
+        } else {
+            OpenRouterFreeCatalog.parseExplicitModels(rawModels)
+        }
+        if (candidates.isNotEmpty()) {
+            println(
+                "Resolved OpenRouter :free chain (volume order): " +
+                    candidates.joinToString(" -> ") {
+                        "${it.modelId}(vol=${formatTokenVolume(it.totalVolumeTokens)},json=${it.supportsJsonObject})"
+                    },
+            )
+            endpoints += candidates.map { it.toEndpoint() }
+        }
+    }
     val geminiApiKey = env("GEMINI_API_KEY")?.trim().orEmpty()
     if (geminiApiKey.isNotEmpty()) {
         endpoints += options.models.map { LlmProviderEndpoint.GeminiApiFree(model = it) }
     }
     require(endpoints.isNotEmpty()) {
-        "Set GEMINI_API_KEY, or both OSM_COLAB_LLM_URL and OSM_COLAB_LLM_API_KEY, to run the ARCADE optimizer"
+        "Set OPENROUTER_API_KEY, GEMINI_API_KEY, or both OSM_COLAB_LLM_URL and OSM_COLAB_LLM_API_KEY, to run the ARCADE optimizer"
     }
     return endpoints
+}
+
+private fun formatTokenVolume(tokens: Long): String = when {
+    tokens >= 1_000_000_000_000L -> String.format(java.util.Locale.US, "%.2fT", tokens / 1_000_000_000_000.0)
+    tokens >= 1_000_000_000L -> String.format(java.util.Locale.US, "%.1fB", tokens / 1_000_000_000.0)
+    tokens >= 1_000_000L -> String.format(java.util.Locale.US, "%.1fM", tokens / 1_000_000.0)
+    tokens > 0L -> tokens.toString()
+    else -> "unranked"
 }
 
 internal fun resolveColabTimeoutSec(env: (String) -> String? = System::getenv): Long =
@@ -193,6 +232,9 @@ private const val DEFAULT_COLAB_TIMEOUT_SEC = 120L
 private const val MIN_COLAB_TIMEOUT_SEC = 30L
 private const val MAX_COLAB_TIMEOUT_SEC = 300L
 private const val COLAB_CONNECT_TIMEOUT_SEC = 3L
+private const val DEFAULT_OPENROUTER_MAX_MODELS = 8
+private const val OPENROUTER_TIMEOUT_SEC = 90L
+private val OPENROUTER_DISABLE_STATUS_CODES = setOf(400, 401, 402, 403, 404, 429)
 
 /**
  * Wall-clock deadline for one LLM call. HttpRequest.timeout alone does not interrupt a
@@ -242,6 +284,7 @@ internal class DeadlineFreeLlmPort(
  */
 internal class DisableAfterFailureLlmPort(
     private val delegate: FreeLlmPort,
+    private val disableOn: (LlmProviderException) -> Boolean = { true },
 ) : FreeLlmPort {
     private val disabled = AtomicBoolean(false)
 
@@ -255,7 +298,9 @@ internal class DisableAfterFailureLlmPort(
         try {
             return delegate.complete(request)
         } catch (e: LlmProviderException) {
-            disabled.set(true)
+            if (disableOn(e)) {
+                disabled.set(true)
+            }
             throw e
         }
     }
@@ -351,6 +396,8 @@ object ArcadeOptimizerMain {
         }
 
         val endpoints = resolveArcadeOptimizerEndpoints(options)
+        println("Resolved LLM chain (${endpoints.size}): " + endpoints.joinToString(" -> ") { "${it.providerName}:${it.model}" })
+        val openRouterApiKey = System.getenv("OPENROUTER_API_KEY")?.trim().orEmpty()
         val geminiApiKey = System.getenv("GEMINI_API_KEY")?.trim().orEmpty()
         val colabApiKey = System.getenv("OSM_COLAB_LLM_API_KEY")?.trim().orEmpty()
         val colabTimeoutSec = resolveColabTimeoutSec()
@@ -377,6 +424,22 @@ object ArcadeOptimizerMain {
                     ),
                 )
 
+                is LlmProviderEndpoint.OpenRouterFree -> DisableAfterFailureLlmPort(
+                    delegate = GuardedLlmPort(
+                        delegate = DeadlineFreeLlmPort(
+                            delegate = OpenAiCompatibleFreeLlmPort(
+                                endpoint = endpoint,
+                                apiKeySupplier = { openRouterApiKey },
+                                requestTimeout = Duration.ofSeconds(OPENROUTER_TIMEOUT_SEC),
+                            ),
+                            timeout = Duration.ofSeconds(OPENROUTER_TIMEOUT_SEC),
+                        ),
+                        gate = gate,
+                        dailyBudget = dailyBudget,
+                    ),
+                    disableOn = { it.statusCode in OPENROUTER_DISABLE_STATUS_CODES },
+                )
+
                 is LlmProviderEndpoint.GeminiApiFree -> GuardedLlmPort(
                     delegate = GoogleGenAiRestLlmPort(
                         endpoint = endpoint,
@@ -391,7 +454,7 @@ object ArcadeOptimizerMain {
             }
         }
         val primaryLlm: FreeLlmPort = FallbackFreeLlmPort(providerList)
-        val reflectorLlm: FreeLlmPort = providerList.last()
+        val reflectorLlm: FreeLlmPort = primaryLlm
 
         val profile = InstructionRegistry.loadInstructionProfile(options.instructionsPath)
         val remoteMetricsFile = runCatching { stateStore?.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.HARNESS_METRICS_PATH) }.getOrNull()
