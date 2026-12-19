@@ -11,6 +11,10 @@ on:
         description: "Google Free Gemini model fallback chain (comma-separated)"
         type: string
         default: "gemini-helium,gemini-3.8-flash,gemini-3.5-flash-lite"
+      openrouter_models:
+        description: "OpenRouter :free escalation chain ('auto' = live total token volume order, or comma-separated ':free' IDs)"
+        type: string
+        default: "auto"
       max_turns:
         description: "Max tool-using turns per optimization task (1..100)"
         type: string
@@ -111,6 +115,8 @@ jobs:
       - name: Run Embabel Tool-Using ARCADE Optimizer (Google Free Gemini + Self-Improvement)
         id: optimize
         env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OSM_OPENROUTER_MODELS: ${{ inputs.openrouter_models || 'auto' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           # Optional Colab/NInfer burst endpoint (deploy/colab/README.md). Empty secret = Gemini-only.
           OSM_COLAB_LLM_URL: ${{ secrets.OSM_COLAB_LLM_URL }}

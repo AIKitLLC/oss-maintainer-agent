@@ -183,6 +183,7 @@ sealed interface LlmProviderEndpoint {
     data class OpenRouterFree(
         override val model: String = DEFAULT_MODEL,
         val baseUrl: String = DEFAULT_BASE_URL,
+        val supportsJsonObject: Boolean = true,
     ) : LlmProviderEndpoint {
         override val providerName: String = "openrouter-free"
 
@@ -475,15 +476,17 @@ class OpenAiCompatibleFreeLlmPort(
         }
 
         val uri = completionsUri
-        val payload = linkedMapOf(
+        val payload = linkedMapOf<String, Any>(
             "model" to endpoint.model,
             "temperature" to request.temperature,
             "max_tokens" to request.maxOutputTokens,
-            "response_format" to mapOf("type" to "json_object"),
-            "messages" to listOf(
-                mapOf("role" to "system", "content" to request.systemPrompt),
-                mapOf("role" to "user", "content" to request.userPrompt),
-            ),
+        )
+        if (endpoint !is LlmProviderEndpoint.OpenRouterFree || endpoint.supportsJsonObject) {
+            payload["response_format"] = mapOf("type" to "json_object")
+        }
+        payload["messages"] = listOf(
+            mapOf("role" to "system", "content" to request.systemPrompt),
+            mapOf("role" to "user", "content" to request.userPrompt),
         )
         val bodyBytes = mapper.writeValueAsString(payload).toByteArray(StandardCharsets.UTF_8)
 
