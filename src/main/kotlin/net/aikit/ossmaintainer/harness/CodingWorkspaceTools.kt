@@ -15,6 +15,7 @@
  */
 package net.aikit.ossmaintainer.harness
 
+import com.embabel.agent.tools.file.PatternSearch
 import net.aikit.ossmaintainer.guard.KillSwitchEngaged
 import net.aikit.ossmaintainer.guard.Redactor
 import net.aikit.ossmaintainer.rulite.RuliteKnowledgeEngine
@@ -151,7 +152,13 @@ class CodingWorkspaceTools(
         return ToolResult(true, if (out.isEmpty()) "(empty)" else out.joinToString("\n"))
     }
 
-    fun searchCode(query: String, pathPrefix: String = ""): ToolResult {
+    fun searchCode(
+        query: String,
+        pathPrefix: String = "",
+        glob: String = "",
+        regex: Boolean = false,
+        maxResults: Int = DEFAULT_SEARCH_MAX_RESULTS,
+    ): ToolResult {
         val q = query.trim()
         if (q.length < 2) return ToolResult(false, "ERROR: query must be at least 2 characters")
         val base = if (pathPrefix.isBlank()) normalizedRoot else {
@@ -159,22 +166,37 @@ class CodingWorkspaceTools(
         }
         if (!Files.exists(base)) return ToolResult(false, "ERROR: Path not found: '$pathPrefix'")
 
+        val compiledRegex = if (regex) {
+            try {
+                Regex(q)
+            } catch (e: Exception) {
+                return ToolResult(false, "ERROR: Invalid regex '$q': ${e.message}")
+            }
+        } else {
+            null
+        }
+        val cleanGlob = glob.trim().replace('\\', '/')
+        val globMatcher = if (cleanGlob.isNotEmpty()) UpstreamGlobMatcher(normalizedRoot.toString()) else null
+        val limit = maxResults.coerceIn(1, 200)
+
         val matches = mutableListOf<String>()
         Files.walk(base).use { stream ->
             for (p in stream) {
-                if (matches.size >= 45) break
+                if (matches.size >= limit) break
                 if (!p.isRegularFile() || isIgnoredPath(p)) continue
                 val ext = p.extension.lowercase()
                 if (ext !in setOf("kt", "java", "xml", "yml", "yaml", "properties")) continue
                 val rel = normalizedRoot.relativize(p).toString().replace('\\', '/')
+                if (globMatcher != null && !globMatcher.matches(rel, cleanGlob)) continue
                 val lines = try {
                     Files.readAllLines(p)
                 } catch (_: Exception) {
                     continue
                 }
                 lines.forEachIndexed { idx, line ->
-                    if (matches.size < 45 && line.contains(q)) {
-                        matches += "$rel:${idx + 1}: ${line.trim().take(160)}"
+                    val hit = if (compiledRegex != null) compiledRegex.containsMatchIn(line) else line.contains(q)
+                    if (matches.size < limit && hit) {
+                        matches += "$rel:${idx + 1}: ${line.trim().take(180)}"
                     }
                 }
             }
@@ -185,13 +207,13 @@ class CodingWorkspaceTools(
         )
     }
 
-    fun readFile(relPath: String, startLine: Int = 1, endLine: Int = 160): ToolResult {
+    fun readFile(relPath: String, startLine: Int = 1, endLine: Int = DEFAULT_READ_LINES): ToolResult {
         val target = resolveReadPath(relPath) ?: return ToolResult(false, "ERROR: Invalid path '$relPath'")
         if (!Files.isRegularFile(target)) return ToolResult(false, "ERROR: File not found: '$relPath'")
         val allLines = Files.readAllLines(target)
         val total = allLines.size
         val s = startLine.coerceIn(1, maxOf(1, total))
-        val e = endLine.coerceIn(s, minOf(total, s + 199))
+        val e = endLine.coerceIn(s, minOf(total, s + DEFAULT_READ_LINES - 1))
         val body = buildString {
             appendLine("FILE: $relPath (lines $s..$e of $total)")
             for (i in s..e) {
@@ -262,6 +284,128 @@ class CodingWorkspaceTools(
         return ToolResult(true, "OK: Deleted '$relPath'")
     }
 
+    /**
+     * Atomically relocates a Kotlin/Java source file inside the allowed module, updates its
+     * `package` declaration, rewrites in-module imports (and adds explicit imports to same-package
+     * siblings referencing moved symbols), and reports any external-module callers without modifying them.
+     */
+    fun moveFile(fromPath: String, toPath: String, updateImports: Boolean = true): ToolResult {
+        val src = resolveWriteSourcePath(fromPath)
+            ?: return ToolResult(false, "ERROR: Source move disallowed for '$fromPath' (must be Kotlin/Java inside module '$allowedModulePrefix')")
+        val dst = resolveWriteSourcePath(toPath)
+            ?: return ToolResult(false, "ERROR: Destination move disallowed for '$toPath' (must be Kotlin/Java inside module '$allowedModulePrefix')")
+        if (fromPath.contains("/src/test/")) {
+            return ToolResult(false, "ERROR: Moving test files is strictly prohibited: '$fromPath'")
+        }
+        if (src == dst) {
+            return ToolResult(false, "ERROR: Source and destination paths are identical: '$fromPath'")
+        }
+        if (!Files.isRegularFile(src)) {
+            return ToolResult(false, "ERROR: File not found: '$fromPath'")
+        }
+        if (Files.exists(dst)) {
+            return ToolResult(false, "ERROR: Destination already exists: '$toPath'")
+        }
+
+        val originalContent = Files.readString(src)
+        val oldPkg = extractPackageName(originalContent) ?: derivePackageFromPath(fromPath)
+        val newPkg = derivePackageFromPath(toPath)
+        val isKotlin = fromPath.endsWith(".kt") && toPath.endsWith(".kt")
+
+        val movedContent = if (updateImports && oldPkg != null && newPkg != null && oldPkg != newPkg) {
+            replacePackageDeclaration(originalContent, oldPkg, newPkg, isKotlin)
+        } else {
+            originalContent
+        }
+
+        Files.createDirectories(dst.parent)
+        Files.move(src, dst)
+        if (movedContent != originalContent) {
+            Files.writeString(dst, movedContent)
+        }
+
+        if (!updateImports || oldPkg == null || newPkg == null || oldPkg == newPkg) {
+            return ToolResult(true, "OK: Moved '$fromPath' -> '$toPath'")
+        }
+
+        val symbols = if (isKotlin) extractTopLevelSymbols(originalContent) else emptyList()
+        val updatedInModule = mutableListOf<String>()
+        val externalCallers = mutableListOf<String>()
+
+        if (symbols.isNotEmpty()) {
+            val moduleRoot = if (allowedModulePrefix.isBlank()) normalizedRoot else normalizedRoot.resolve(allowedModulePrefix).normalize()
+            Files.walk(normalizedRoot).use { stream ->
+                for (p in stream) {
+                    if (!p.isRegularFile() || p == dst || isIgnoredPath(p)) continue
+                    val ext = p.extension.lowercase()
+                    if (ext != "kt" && ext != "java") continue
+                    val rel = normalizedRoot.relativize(p).toString().replace('\\', '/')
+                    val inModule = p.startsWith(moduleRoot)
+                    val text = try {
+                        Files.readString(p)
+                    } catch (_: Exception) {
+                        continue
+                    }
+
+                    val oldImports = symbols.filter { sym ->
+                        Regex("""(?m)^import\s+${Regex.escape(oldPkg)}\.${Regex.escape(sym)}(?=\s*;?\s*$)""").containsMatchIn(text)
+                    }
+                    val filePkg = extractPackageName(text)
+                    val siblingRefs = if (filePkg == oldPkg && ext == "kt") {
+                        symbols.filter { sym ->
+                            Regex("""\b${Regex.escape(sym)}\b""").containsMatchIn(stripPackageAndImports(text)) &&
+                                !text.contains("import $newPkg.$sym")
+                        }
+                    } else {
+                        emptyList()
+                    }
+
+                    if (oldImports.isEmpty() && siblingRefs.isEmpty()) continue
+                    if (!inModule) {
+                        externalCallers += "$rel (${(oldImports + siblingRefs).distinct().joinToString(", ")})"
+                        continue
+                    }
+
+                    var nextText = text
+                    for (sym in oldImports) {
+                        val oldImpRegex = Regex("""(?m)^import\s+${Regex.escape(oldPkg)}\.${Regex.escape(sym)}(\s*;?\s*)$""")
+                        val newImp = "import $newPkg.$sym"
+                        val hasNewImp = Regex("""(?m)^import\s+${Regex.escape(newPkg)}\.${Regex.escape(sym)}(?=\s*;?\s*$)""").containsMatchIn(nextText)
+                        nextText = if (hasNewImp) {
+                            nextText.replace(Regex("""(?m)^import\s+${Regex.escape(oldPkg)}\.${Regex.escape(sym)}\s*;?\s*\r?\n?"""), "")
+                        } else {
+                            oldImpRegex.replace(nextText) { "$newImp${it.groupValues[1]}" }
+                        }
+                    }
+                    val toAdd = siblingRefs.filter { sym -> !nextText.contains("import $newPkg.$sym") }
+                    if (toAdd.isNotEmpty()) {
+                        nextText = insertImports(nextText, toAdd.map { "import $newPkg.$it" })
+                    }
+                    if (nextText != text) {
+                        val imports = nextText.lineSequence().map { it.trim() }.filter { it.startsWith("import ") }.toList()
+                        if (imports.size == imports.toSet().size) {
+                            Files.writeString(p, nextText)
+                            updatedInModule += rel
+                        }
+                    }
+                }
+            }
+        }
+
+        val summary = buildString {
+            append("OK: Moved '$fromPath' -> '$toPath' (pkg $oldPkg -> $newPkg)")
+            if (symbols.isNotEmpty()) append(", symbols=${symbols.joinToString(",")}")
+            append(", updatedInModule=${updatedInModule.size}")
+            if (updatedInModule.isNotEmpty()) {
+                append(" [${updatedInModule.take(10).joinToString(", ")}${if (updatedInModule.size > 10) ", ..." else ""}]")
+            }
+            if (externalCallers.isNotEmpty()) {
+                append("; EXTERNAL_CALLERS=${externalCallers.take(10).joinToString("; ")}")
+            }
+        }
+        return ToolResult(true, summary)
+    }
+
     private fun mavenBaseCommand(): List<String> {
         val cmd = mutableListOf("mvn", "-B", "-ntp")
         if (System.getenv("OSM_MAVEN_OFFLINE")?.equals("true", ignoreCase = true) == true) {
@@ -310,7 +454,7 @@ class CodingWorkspaceTools(
                 .joinToString("\n")
             return ToolResult(true, "PASS: Maven test + spotless:check succeeded for $safeMod\n$summary")
         }
-        val isSpotless = res.second.contains("spotless", ignoreCase = true) && !res.second.contains("COMPILATION ERROR")
+        val isSpotless = isSpotlessFailureOutput(res.second)
         val errorLines = res.second.lineSequence()
             .filter {
                 it.startsWith("[ERROR]") || it.contains("error:") || it.contains("Unresolved reference") ||
@@ -487,8 +631,92 @@ class CodingWorkspaceTools(
         text.lineSequence().toList().takeLast(n).joinToString("\n")
 
     companion object {
+        const val DEFAULT_SEARCH_MAX_RESULTS = 120
+        const val DEFAULT_READ_LINES = 450
+
         private val ALLOWED_SOURCE_PATH =
             Regex("^([A-Za-z0-9._-]+/)*src/(main|test)/(kotlin|java)/[A-Za-z0-9._/-]+\\.(kt|java)$")
+
+        private val PACKAGE_LINE_REGEX = Regex("""(?m)^\s*package\s+([A-Za-z0-9_.]+)\s*;?\s*$""")
+        private val TOP_LEVEL_DECL_REGEX = Regex(
+            """(?m)^(?:(?:public|internal|open|abstract|sealed|data|value|enum|annotation|inline|suspend|operator|infix|tailrec|external|override)\s+)*(?:class|interface|object|typealias|fun)\s+(?:<[^>]+>\s+)?(?:[A-Za-z0-9_?.<>]+\.)?([A-Za-z_][A-Za-z0-9_]*)\b""",
+        )
+
+        /**
+         * Classifies whether a failed Maven output is a pure Spotless formatting failure vs a
+         * Java/Kotlin compilation or test failure.
+         */
+        fun isSpotlessFailureOutput(output: String): Boolean {
+            val hasCompileFailure = output.contains("COMPILATION ERROR") ||
+                output.contains("Compilation failure") ||
+                output.contains("Unresolved reference") ||
+                (output.contains("kotlin-maven-plugin") && output.contains("[ERROR]"))
+            return output.contains("spotless", ignoreCase = true) && !hasCompileFailure
+        }
+
+        private class UpstreamGlobMatcher(override val root: String) : PatternSearch {
+            fun matches(relPath: String, globPattern: String): Boolean {
+                val normalized = relPath.replace('\\', '/')
+                if (matchesGlob(normalized, globPattern)) return true
+                if (globPattern.startsWith("**/")) {
+                    val stripped = globPattern.removePrefix("**/")
+                    if (!normalized.contains('/') && matchesGlob(normalized, stripped)) return true
+                }
+                return false
+            }
+        }
+
+        private fun extractPackageName(content: String): String? =
+            PACKAGE_LINE_REGEX.find(content)?.groupValues?.get(1)
+
+        private fun derivePackageFromPath(relPath: String): String? {
+            val normalized = relPath.replace('\\', '/')
+            val match = Regex("""src/(?:main|test)/(?:kotlin|java)/(.+)/[^/]+\.(?:kt|java)$""").find(normalized)
+                ?: return null
+            return match.groupValues[1].replace('/', '.')
+        }
+
+        private fun replacePackageDeclaration(
+            content: String,
+            oldPkg: String,
+            newPkg: String,
+            isKotlin: Boolean,
+        ): String {
+            val suffix = if (isKotlin) "" else ";"
+            val regex = Regex("""(?m)^(\s*package\s+)${Regex.escape(oldPkg)}(\s*;?\s*)$""")
+            val match = regex.find(content) ?: return content
+            return content.replaceRange(match.range, "${match.groupValues[1]}$newPkg$suffix")
+        }
+
+        private fun extractTopLevelSymbols(content: String): List<String> =
+            TOP_LEVEL_DECL_REGEX.findAll(content)
+                .map { it.groupValues[1] }
+                .distinct()
+                .toList()
+
+        private fun stripPackageAndImports(content: String): String =
+            content.lineSequence()
+                .filterNot { line ->
+                    val t = line.trim()
+                    t.startsWith("package ") || t.startsWith("import ") || t.startsWith("//") || t.startsWith("*")
+                }
+                .joinToString("\n")
+
+        private fun insertImports(content: String, newImports: List<String>): String {
+            val lines = content.lines().toMutableList()
+            val lastImportIdx = lines.indexOfLast { it.trim().startsWith("import ") }
+            val pkgIdx = lines.indexOfFirst { it.trim().startsWith("package ") }
+            val insertAt = when {
+                lastImportIdx >= 0 -> lastImportIdx + 1
+                pkgIdx >= 0 -> {
+                    lines.add(pkgIdx + 1, "")
+                    pkgIdx + 2
+                }
+                else -> 0
+            }
+            lines.addAll(insertAt, newImports)
+            return lines.joinToString("\n")
+        }
 
         private val FORBIDDEN_PATTERNS: List<Pair<String, Regex>> = listOf(
             "@Disabled/@Ignore" to Regex("@(Disabled|Ignore)\\b"),

@@ -299,4 +299,144 @@ class ArcadeOptimizerHarnessTest {
         assertEquals(1, parsed.size)
         assertEquals("L-19935", parsed.first().id)
     }
+
+    @Test
+    fun `searchCode supports upstream glob and regex and readFile returns up to 450 lines`() {
+        val tmpDir = Files.createTempDirectory("arcade-search-read-test-")
+        try {
+            val ktFile = tmpDir.resolve("mod/src/main/kotlin/com/example/Big.kt")
+            val javaFile = tmpDir.resolve("mod/src/main/java/com/example/Caller.java")
+            Files.createDirectories(ktFile.parent)
+            Files.createDirectories(javaFile.parent)
+            val lines = (1..300).joinToString("\n") { "val item$it = $it" }
+            Files.writeString(ktFile, "package com.example\n$lines\nclass TargetSymbol\n")
+            Files.writeString(javaFile, "package com.example;\nclass Caller { TargetSymbol x; }\n")
+
+            val tools = CodingWorkspaceTools(tmpDir, allowedModulePrefix = "mod")
+
+            val fullRead = tools.readFile("mod/src/main/kotlin/com/example/Big.kt")
+            assertTrue(fullRead.ok)
+            assertTrue(fullRead.output.contains("lines 1..302 of 302"), fullRead.output)
+            assertTrue(fullRead.output.contains("TargetSymbol"))
+
+            val ktOnly = tools.searchCode(query = "\\bTargetSymbol\\b", glob = "**/*.kt", regex = true)
+            assertTrue(ktOnly.ok, ktOnly.output)
+            assertTrue(ktOnly.output.contains("Big.kt"))
+            assertFalse(ktOnly.output.contains("Caller.java"))
+
+            val javaOnly = tools.searchCode(query = "TargetSymbol", glob = "**/*.java")
+            assertTrue(javaOnly.ok, javaOnly.output)
+            assertTrue(javaOnly.output.contains("Caller.java"))
+            assertFalse(javaOnly.output.contains("Big.kt"))
+
+            val badRegex = tools.searchCode(query = "[unclosed", regex = true)
+            assertFalse(badRegex.ok)
+            assertTrue(badRegex.output.contains("Invalid regex"))
+
+            val manyHits = tools.searchCode(query = "val item", maxResults = 100)
+            assertTrue(manyHits.ok)
+            assertEquals(100, manyHits.output.lineSequence().count())
+        } finally {
+            tmpDir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `moveFile relocates kotlin file updates in-module imports and reports external callers`() {
+        val tmpDir = Files.createTempDirectory("arcade-move-test-")
+        try {
+            val helper = tmpDir.resolve("mod-a/src/main/kotlin/com/example/old/Helper.kt")
+            val sibling = tmpDir.resolve("mod-a/src/main/kotlin/com/example/old/Sibling.kt")
+            val consumer = tmpDir.resolve("mod-a/src/main/kotlin/com/example/use/Consumer.kt")
+            val ext = tmpDir.resolve("mod-b/src/main/kotlin/com/other/External.kt")
+            val testFile = tmpDir.resolve("mod-a/src/test/kotlin/com/example/old/HelperTest.kt")
+            listOf(helper, sibling, consumer, ext, testFile).forEach { Files.createDirectories(it.parent) }
+
+            Files.writeString(
+                helper,
+                """
+                /* Apache License, Version 2.0 */
+                package com.example.old
+
+                class Helper
+                """.trimIndent() + "\n",
+            )
+            Files.writeString(
+                sibling,
+                """
+                package com.example.old
+
+                class Sibling(val h: Helper)
+                """.trimIndent() + "\n",
+            )
+            Files.writeString(
+                consumer,
+                """
+                package com.example.use
+
+                import com.example.old.Helper
+                import com.example.old.HelperExtra
+
+                class Consumer(val h: Helper, val e: HelperExtra)
+                """.trimIndent() + "\n",
+            )
+            val extOriginal = """
+                package com.other
+
+                import com.example.old.Helper
+
+                class External(val h: Helper)
+            """.trimIndent() + "\n"
+            Files.writeString(ext, extOriginal)
+            Files.writeString(testFile, "package com.example.old\nclass HelperTest\n")
+
+            val tools = CodingWorkspaceTools(tmpDir, allowedModulePrefix = "mod-a")
+
+            // Test files must never be moved
+            val blockedTest = tools.moveFile(
+                "mod-a/src/test/kotlin/com/example/old/HelperTest.kt",
+                "mod-a/src/test/kotlin/com/example/sub/HelperTest.kt",
+            )
+            assertFalse(blockedTest.ok)
+
+            val res = tools.moveFile(
+                "mod-a/src/main/kotlin/com/example/old/Helper.kt",
+                "mod-a/src/main/kotlin/com/example/sub/Helper.kt",
+            )
+            assertTrue(res.ok, res.output)
+            assertFalse(Files.exists(helper))
+            val movedPath = tmpDir.resolve("mod-a/src/main/kotlin/com/example/sub/Helper.kt")
+            assertTrue(Files.exists(movedPath))
+            assertTrue(Files.readString(movedPath).contains("package com.example.sub"))
+
+            val siblingText = Files.readString(sibling)
+            assertTrue(siblingText.contains("import com.example.sub.Helper"), siblingText)
+
+            val consumerText = Files.readString(consumer)
+            assertTrue(consumerText.contains("import com.example.sub.Helper"), consumerText)
+            assertTrue(consumerText.contains("import com.example.old.HelperExtra"), consumerText)
+
+            // External module file must be reported, NOT mutated
+            assertTrue(res.output.contains("EXTERNAL_CALLERS=mod-b/src/main/kotlin/com/other/External.kt"), res.output)
+            assertEquals(extOriginal, Files.readString(ext))
+        } finally {
+            tmpDir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `isSpotlessFailureOutput distinguishes kotlin compile errors from spotless failures`() {
+        val kotlinFail = """
+            [INFO] --- spotless:2.35.0:check (default) @ embabel-agent-skills ---
+            [INFO] --- kotlin-maven-plugin:2.2.21:compile (compile) @ embabel-agent-skills ---
+            [ERROR] file:///tmp/A.kt:12:5: Unresolved reference 'Foo'.
+            [ERROR] Failed to execute goal org.jetbrains.kotlin:kotlin-maven-plugin:2.2.21:compile: Compilation failure
+        """.trimIndent()
+        val pureSpotlessFail = """
+            [INFO] --- spotless:2.35.0:check (default) @ embabel-agent-skills ---
+            [ERROR] The following files had format violations: src/main/kotlin/A.kt
+        """.trimIndent()
+        assertFalse(CodingWorkspaceTools.isSpotlessFailureOutput(kotlinFail))
+        assertTrue(CodingWorkspaceTools.isSpotlessFailureOutput(pureSpotlessFail))
+    }
 }

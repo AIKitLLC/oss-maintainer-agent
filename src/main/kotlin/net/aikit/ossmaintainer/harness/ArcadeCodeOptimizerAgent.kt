@@ -195,7 +195,7 @@ class ArcadeCodeOptimizerAgent(
 
             val turnObsParts = mutableListOf<String>()
             val turnToolsUsed = mutableListOf<String>()
-            for ((toolName, args) in actionItems.take(5)) {
+            for ((toolName, args) in actionItems.take(10)) {
                 turnToolsUsed += toolName
                 if (toolName in codegraphToolNames) codegraphCalls++
                 if (toolName == "finish") {
@@ -365,6 +365,9 @@ class ArcadeCodeOptimizerAgent(
             tools.searchCode(
                 query = args.path("query").asString(""),
                 pathPrefix = args.path("pathPrefix").asString(""),
+                glob = args.path("glob").asString(""),
+                regex = args.path("regex").asBoolean(false),
+                maxResults = args.path("maxResults").asInt(CodingWorkspaceTools.DEFAULT_SEARCH_MAX_RESULTS),
             ),
         )
         "graph_lookup" -> ToolExecOutcome(
@@ -390,7 +393,7 @@ class ArcadeCodeOptimizerAgent(
             tools.readFile(
                 relPath = args.path("path").asString(""),
                 startLine = args.path("startLine").asInt(1),
-                endLine = args.path("endLine").asInt(160),
+                endLine = args.path("endLine").asInt(CodingWorkspaceTools.DEFAULT_READ_LINES),
             ),
         )
         "edit_file" -> ToolExecOutcome(
@@ -408,6 +411,13 @@ class ArcadeCodeOptimizerAgent(
         )
         "delete_file" -> ToolExecOutcome(
             tools.deleteFile(relPath = args.path("path").asString("")),
+        )
+        "move_file" -> ToolExecOutcome(
+            tools.moveFile(
+                fromPath = args.path("from").asString(args.path("fromPath").asString("")),
+                toPath = args.path("to").asString(args.path("toPath").asString("")),
+                updateImports = args.path("updateImports").asBoolean(true),
+            ),
         )
         "run_spotless_apply" -> ToolExecOutcome(
             tools.runSpotlessApply(args.path("module").asString(request.task.module)),
@@ -594,7 +604,7 @@ class ArcadeCodeOptimizerAgent(
         if (turn >= maxTurns - 2) {
             appendLine("URGENT: You are near the turn limit. Run `run_spotless_apply`, `run_maven`, `run_arcade`, and call `finish` if green!")
         }
-        appendLine("Return strictly ONE raw JSON object: {\"thought\": \"...\", \"actions\": [{\"tool\": \"...\", \"args\": {...}}]} (1..5 actions per turn).")
+        appendLine("Return strictly ONE raw JSON object: {\"thought\": \"...\", \"actions\": [{\"tool\": \"...\", \"args\": {...}}]} (1..10 actions per turn).")
     }
 
     private fun extractActionItems(actionNode: JsonNode): List<Pair<String, JsonNode>> {
@@ -619,7 +629,8 @@ class ArcadeCodeOptimizerAgent(
 
     private fun compactObservation(toolName: String, raw: String): String {
         val cap = when (toolName) {
-            "read_file" -> 5_500
+            "read_file" -> 16_000
+            "search_code" -> 6_000
             "run_maven" -> 3_500
             else -> 2_400
         }
