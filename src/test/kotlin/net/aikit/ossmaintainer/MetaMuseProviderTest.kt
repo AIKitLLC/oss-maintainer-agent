@@ -43,6 +43,7 @@ class MetaMuseProviderTest {
         assertEquals("meta-model-api", endpoint.providerName)
         assertEquals("muse-ember-1.1", endpoint.model)
         assertEquals("https://api.meta.ai/v1", endpoint.baseUrl)
+        assertEquals(262_144, LlmProviderEndpoint.MetaModelApi.MAX_OUTPUT_TOKENS)
     }
 
     @Test
@@ -102,6 +103,7 @@ class MetaMuseProviderTest {
             assertEquals("{\"ok\":true}", response.text)
             assertEquals("Bearer meta-test-key", lastAuth.get())
             assertTrue(lastBody.get().contains("\"model\":\"muse-ember-1.1\""))
+            assertTrue(lastBody.get().contains("\"max_tokens\":262144"), "expected 256K max_tokens: ${lastBody.get()}")
             assertFalse(lastBody.get().contains("\"response_format\""), "Meta Chat Completions json_object must be omitted")
         } finally {
             server.stop(0)

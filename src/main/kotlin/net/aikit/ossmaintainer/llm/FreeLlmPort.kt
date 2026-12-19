@@ -254,6 +254,8 @@ sealed interface LlmProviderEndpoint {
         companion object {
             const val DEFAULT_MODEL = "muse-ember-1.1"
             const val DEFAULT_BASE_URL = "https://api.meta.ai/v1"
+            /** Muse Ember max output is 524,288 tokens; use a 256K output cap for the optimizer turns. */
+            const val MAX_OUTPUT_TOKENS = 262_144
         }
     }
 
@@ -500,10 +502,15 @@ class OpenAiCompatibleFreeLlmPort(
         }
 
         val uri = completionsUri
+        val effectiveMaxOutputTokens = if (endpoint is LlmProviderEndpoint.MetaModelApi) {
+            maxOf(request.maxOutputTokens, LlmProviderEndpoint.MetaModelApi.MAX_OUTPUT_TOKENS)
+        } else {
+            request.maxOutputTokens
+        }
         val payload = linkedMapOf<String, Any>(
             "model" to endpoint.model,
             "temperature" to request.temperature,
-            "max_tokens" to request.maxOutputTokens,
+            "max_tokens" to effectiveMaxOutputTokens,
         )
         val supportsJsonObjectResponseFormat = when (endpoint) {
             is LlmProviderEndpoint.OpenRouterFree -> endpoint.supportsJsonObject
