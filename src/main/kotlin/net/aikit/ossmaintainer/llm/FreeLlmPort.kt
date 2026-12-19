@@ -235,6 +235,29 @@ sealed interface LlmProviderEndpoint {
     }
 
     /**
+     * Meta Model API (dev.meta.ai) — OpenAI-compatible Chat Completions endpoint hosting
+     * Muse models. Pay-as-you-go; Muse Ember 1.1 is the cheapest ($0.07 in / $0.35 out per 1M).
+     * Chat Completions only supports json_schema structured output, so the json_object
+     * response_format is omitted for this provider and the prompt's raw-JSON contract is used.
+     */
+    data class MetaModelApi(
+        override val model: String = DEFAULT_MODEL,
+        val baseUrl: String = DEFAULT_BASE_URL,
+    ) : LlmProviderEndpoint {
+        override val providerName: String = "meta-model-api"
+
+        init {
+            validateId("model", model)
+            validateHttpUrl("baseUrl", baseUrl)
+        }
+
+        companion object {
+            const val DEFAULT_MODEL = "muse-ember-1.1"
+            const val DEFAULT_BASE_URL = "https://api.meta.ai/v1"
+        }
+    }
+
+    /**
      * Self-hosted OpenAI-compatible Colab/NInfer endpoint (e.g., Qwen4-35B-A3B behind
      * Caddy + FRP tunnel). Accepts either a `/v1` base URL or a full `/v1/chat/completions` URL.
      */
@@ -454,10 +477,11 @@ class OpenAiCompatibleFreeLlmPort(
         is LlmProviderEndpoint.OpenRouterFree -> URI.create("${endpoint.baseUrl.trimEnd('/')}/chat/completions")
         is LlmProviderEndpoint.NvidiaNimFree -> URI.create("${endpoint.baseUrl.trimEnd('/')}/chat/completions")
         is LlmProviderEndpoint.GroqFree -> URI.create("${endpoint.baseUrl.trimEnd('/')}/chat/completions")
+        is LlmProviderEndpoint.MetaModelApi -> URI.create("${endpoint.baseUrl.trimEnd('/')}/chat/completions")
         is LlmProviderEndpoint.ColabNinfer -> endpoint.resolvedChatCompletionsUri()
         is LlmProviderEndpoint.CustomOpenAiCompatible -> URI.create("${endpoint.baseUrl.trimEnd('/')}/chat/completions")
         else -> throw IllegalArgumentException(
-            "OpenAiCompatibleFreeLlmPort only supports OpenRouterFree, NvidiaNimFree, GroqFree, ColabNinfer, or CustomOpenAiCompatible",
+            "OpenAiCompatibleFreeLlmPort only supports OpenRouterFree, NvidiaNimFree, GroqFree, MetaModelApi, ColabNinfer, or CustomOpenAiCompatible",
         )
     }
 
@@ -481,7 +505,12 @@ class OpenAiCompatibleFreeLlmPort(
             "temperature" to request.temperature,
             "max_tokens" to request.maxOutputTokens,
         )
-        if (endpoint !is LlmProviderEndpoint.OpenRouterFree || endpoint.supportsJsonObject) {
+        val supportsJsonObjectResponseFormat = when (endpoint) {
+            is LlmProviderEndpoint.OpenRouterFree -> endpoint.supportsJsonObject
+            is LlmProviderEndpoint.MetaModelApi -> false
+            else -> true
+        }
+        if (supportsJsonObjectResponseFormat) {
             payload["response_format"] = mapOf("type" to "json_object")
         }
         payload["messages"] = listOf(
