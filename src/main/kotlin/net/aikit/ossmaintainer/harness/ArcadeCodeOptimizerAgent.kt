@@ -631,7 +631,7 @@ class ArcadeCodeOptimizerAgent(
         val cap = when (toolName) {
             "read_file" -> 16_000
             "search_code" -> 6_000
-            "run_maven" -> 3_500
+            "run_maven" -> 6_000
             else -> 2_400
         }
         return if (raw.length <= cap) raw else raw.take(cap) + "\n... (truncated ${raw.length - cap} chars)"

@@ -276,4 +276,50 @@ class OpenRouterFreeCatalogTest {
         assertEquals(3, attempts)
         assertTrue(disabled.message.orEmpty().contains("disabled after an earlier failure"))
     }
+
+    @Test
+    fun `DisableAfterFailureLlmPort cools down 429 temporarily and disables 404 permanently`() {
+        var now = java.time.Instant.parse("2026-12-19T16:00:00Z")
+        val mutableClock = object : java.time.Clock() {
+            override fun getZone(): java.time.ZoneId = java.time.ZoneOffset.UTC
+            override fun withZone(zone: java.time.ZoneId): java.time.Clock = this
+            override fun instant(): java.time.Instant = now
+        }
+        var attempts = 0
+        var nextStatus = 429
+        val flaky = object : FreeLlmPort {
+            override val providerName: String = "openrouter-free"
+            override val modelName: String = "z-ai/glm-5.3:free"
+            override fun complete(request: LlmCompletionRequest): LlmCompletionResponse {
+                attempts++
+                if (nextStatus == 200) return LlmCompletionResponse("{\"ok\":true}", providerName, modelName)
+                throw LlmProviderException(providerName, nextStatus, "err $nextStatus")
+            }
+        }
+        val port = DisableAfterFailureLlmPort(
+            delegate = flaky,
+            disableOn = { it.statusCode in setOf(400, 401, 402, 403, 404) },
+            cooldownOn = { it.statusCode == 429 },
+            cooldownDuration = java.time.Duration.ofSeconds(90),
+            clock = mutableClock,
+        )
+
+        assertThrows(LlmProviderException::class.java) { port.complete(LlmCompletionRequest("s", "u")) }
+        assertEquals(1, attempts)
+        val cooling = assertThrows(LlmProviderException::class.java) { port.complete(LlmCompletionRequest("s", "u")) }
+        assertEquals(1, attempts)
+        assertTrue(cooling.message.orEmpty().contains("in cooldown"), cooling.message)
+
+        now = now.plusSeconds(91)
+        nextStatus = 200
+        assertEquals("{\"ok\":true}", port.complete(LlmCompletionRequest("s", "u")).text)
+        assertEquals(2, attempts)
+
+        nextStatus = 404
+        assertThrows(LlmProviderException::class.java) { port.complete(LlmCompletionRequest("s", "u")) }
+        now = now.plusSeconds(600)
+        val dead = assertThrows(LlmProviderException::class.java) { port.complete(LlmCompletionRequest("s", "u")) }
+        assertEquals(3, attempts)
+        assertTrue(dead.message.orEmpty().contains("disabled after an earlier failure"), dead.message)
+    }
 }
