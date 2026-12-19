@@ -15,6 +15,10 @@ on:
         description: "OpenRouter :free escalation chain ('auto' = live total token volume order, or comma-separated ':free' IDs)"
         type: string
         default: "auto"
+      meta_models:
+        description: "Meta Model API Muse chain (cheapest default: muse-ember-1.1)"
+        type: string
+        default: "muse-ember-1.1"
       max_turns:
         description: "Max tool-using turns per optimization task (1..100)"
         type: string
@@ -115,6 +119,8 @@ jobs:
       - name: Run Embabel Tool-Using ARCADE Optimizer (Google Free Gemini + Self-Improvement)
         id: optimize
         env:
+          META_API_KEY: ${{ secrets.META_API_KEY }}
+          OSM_META_MODELS: ${{ inputs.meta_models || 'muse-ember-1.1' }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           OSM_OPENROUTER_MODELS: ${{ inputs.openrouter_models || 'auto' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -151,6 +157,7 @@ jobs:
             --target-repo="${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}" \
             --instructions="${{ inputs.instructions || 'instructions/arcade-optimizer/v2.md' }}" \
             --models="${{ inputs.models || 'gemini-helium,gemini-3.8-flash,gemini-3.5-flash-lite' }}" \
+            --meta-models="${{ inputs.meta_models || 'muse-ember-1.1' }}" \
             --max-turns="${{ inputs.max_turns || '100' }}" \
             --max-tasks="${{ inputs.max_tasks || '2' }}" \
             --rulite=auto \

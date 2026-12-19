@@ -67,6 +67,7 @@ Already present for the optimizer workflow:
 
 | Secret | Use |
 |---|---|
+| `META_API_KEY` | Optimizer Muse lane (Meta Model API, default `muse-ember-1.1`; `MODEL_API_KEY` is also accepted) |
 | `GEMINI_API_KEY` | Optimizer + semantic review (Google Free Gemini) |
 | `OSM_GITHUB_APP_ID`, `OSM_GITHUB_APP_INSTALLATION_ID`, `OSM_GITHUB_APP_PRIVATE_KEY` | GitHub App for review, merge, state branch and repository_dispatch |
 
@@ -104,6 +105,17 @@ The optimizer already ingests a JVM codegraph with the `rulite-mcp` sidecar (17k
 - Both optimizer workflows default `max_turns` to `100` (job timeout 75 → 150 min); the Colab batch runner defaults `OSM_OPTIMIZE_MAX_TURNS=100` (`colab exec --timeout` 2400 → 4800 s).
 - `DailyBudgetGuard.HARD_MAX_LLM_CALLS_PER_DAY` 200 → 300 so `optimizerLlmBudget(100, 2)` = 220 calls (100 turns × 2 tasks + 20 headroom) fits the hard cap.
 - v3 instructions now read `Turns 6-100`.
+
+### 2026-12-19 — Meta Model API Muse lane
+
+- `META_API_KEY` (or the docs-standard alias `MODEL_API_KEY`) adds a Meta Model API endpoint
+  `https://api.meta.ai/v1` ahead of OpenRouter and Gemini. Default model is `muse-ember-1.1`
+  (cheapest Muse: $0.07 input / $0.35 output per 1M tokens, cached input $0.002; pay-as-you-go,
+  so the Meta account needs a payment method before an API key can be created).
+- Configure the chain with the `meta_models` workflow input / `OSM_META_MODELS` / `--meta-models`
+  (comma-separated; defaults to `muse-ember-1.1`).
+- Meta Chat Completions is OpenAI-compatible but only accepts `json_schema` structured output
+  (not `json_object`), so this lane omits `response_format` and relies on the prompt's raw-JSON contract.
 
 ## Verify
 

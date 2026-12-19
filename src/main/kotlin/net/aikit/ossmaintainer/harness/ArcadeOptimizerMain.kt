@@ -70,6 +70,7 @@ data class OptimizerCliOptions(
     val instructionsPath: Path? = Path.of("instructions/arcade-optimizer/v2.md"),
     val models: List<String> = DEFAULT_FREE_GEMINI_MODELS,
     val openRouterModels: String = DEFAULT_OPENROUTER_MODELS,
+    val metaModels: String = DEFAULT_META_MODELS,
     val maxTurns: Int = OptimizationRunRequest.DEFAULT_MAX_TURNS,
     val maxTasks: Int = 1,
     val openPr: Boolean = false,
@@ -87,6 +88,7 @@ data class OptimizerCliOptions(
             "gemini-3.5-flash-lite",
         )
         const val DEFAULT_OPENROUTER_MODELS = "auto"
+        const val DEFAULT_META_MODELS = "muse-ember-1.1"
 
         fun parse(args: Array<String>, env: (String) -> String? = System::getenv): OptimizerCliOptions {
             var targetDir = env("OSM_OPTIMIZE_TARGET_DIR")?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
@@ -101,6 +103,8 @@ data class OptimizerCliOptions(
                 ?: DEFAULT_FREE_GEMINI_MODELS
             var openRouterModels = env("OSM_OPENROUTER_MODELS")?.trim()?.ifEmpty { null }
                 ?: DEFAULT_OPENROUTER_MODELS
+            var metaModels = env("OSM_META_MODELS")?.trim()?.ifEmpty { null }
+                ?: DEFAULT_META_MODELS
             var maxTurns = env("OSM_OPTIMIZE_MAX_TURNS")?.toIntOrNull() ?: OptimizationRunRequest.DEFAULT_MAX_TURNS
             var maxTasks = env("OSM_OPTIMIZE_MAX_TASKS")?.toIntOrNull() ?: 1
             var openPr = env("OSM_OPTIMIZE_OPEN_PR").equals("true", ignoreCase = true)
@@ -123,6 +127,7 @@ data class OptimizerCliOptions(
                     arg.startsWith("--instructions=") -> instructionsPath = Path.of(arg.removePrefix("--instructions="))
                     arg.startsWith("--models=") -> models = arg.removePrefix("--models=").split(',').map { it.trim() }.filter { it.isNotEmpty() }
                     arg.startsWith("--openrouter-models=") -> openRouterModels = arg.removePrefix("--openrouter-models=").trim().ifEmpty { DEFAULT_OPENROUTER_MODELS }
+                    arg.startsWith("--meta-models=") -> metaModels = arg.removePrefix("--meta-models=").trim().ifEmpty { DEFAULT_META_MODELS }
                     arg.startsWith("--max-turns=") -> maxTurns = arg.removePrefix("--max-turns=").toInt()
                     arg.startsWith("--max-tasks=") -> maxTasks = arg.removePrefix("--max-tasks=").toInt()
                     arg == "--open-pr" -> openPr = true
@@ -146,6 +151,7 @@ data class OptimizerCliOptions(
                 instructionsPath = instructionsPath,
                 models = models,
                 openRouterModels = openRouterModels,
+                metaModels = metaModels,
                 maxTurns = maxTurns.coerceIn(1, OptimizationRunRequest.MAX_TURNS_LIMIT),
                 maxTasks = maxTasks.coerceIn(1, 3),
                 openPr = openPr,
@@ -163,8 +169,9 @@ data class OptimizerCliOptions(
 /**
  * Resolves the LLM endpoint chain for the ARCADE optimizer:
  * 1. Optional Colab/NInfer endpoint (when both OSM_COLAB_LLM_URL and OSM_COLAB_LLM_API_KEY are set)
- * 2. OpenRouter `$0` `:free` models ordered descending by total token volume (when OPENROUTER_API_KEY is set)
- * 3. Google Free Gemini chain (when GEMINI_API_KEY is set)
+ * 2. Meta Model API Muse chain (when META_API_KEY or MODEL_API_KEY is set; default muse-ember-1.1)
+ * 3. OpenRouter `$0` `:free` models ordered descending by total token volume (when OPENROUTER_API_KEY is set)
+ * 4. Google Free Gemini chain (when GEMINI_API_KEY is set)
  *
  * OpenRouter enforces `$0` spend (`openrouter/free` or `*:free` only). Passing `auto` (default)
  * discovers live models ordered by `total_prompt_tokens + total_completion_tokens` from
@@ -187,6 +194,12 @@ internal fun resolveArcadeOptimizerEndpoints(
         val colabModel = env("OSM_COLAB_LLM_MODEL")?.trim().orEmpty()
             .ifEmpty { LlmProviderEndpoint.ColabNinfer.DEFAULT_MODEL }
         endpoints += LlmProviderEndpoint.ColabNinfer(baseUrl = colabUrl, model = colabModel)
+    }
+    val metaApiKey = env("META_API_KEY")?.trim().orEmpty().ifEmpty { env("MODEL_API_KEY")?.trim().orEmpty() }
+    if (metaApiKey.isNotEmpty()) {
+        val metaModels = options.metaModels.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            .ifEmpty { listOf(LlmProviderEndpoint.MetaModelApi.DEFAULT_MODEL) }
+        endpoints += metaModels.map { LlmProviderEndpoint.MetaModelApi(model = it) }
     }
     val openRouterApiKey = env("OPENROUTER_API_KEY")?.trim().orEmpty()
     if (openRouterApiKey.isNotEmpty()) {
@@ -211,7 +224,7 @@ internal fun resolveArcadeOptimizerEndpoints(
         endpoints += options.models.map { LlmProviderEndpoint.GeminiApiFree(model = it) }
     }
     require(endpoints.isNotEmpty()) {
-        "Set OPENROUTER_API_KEY, GEMINI_API_KEY, or both OSM_COLAB_LLM_URL and OSM_COLAB_LLM_API_KEY, to run the ARCADE optimizer"
+        "Set META_API_KEY, OPENROUTER_API_KEY, GEMINI_API_KEY, or both OSM_COLAB_LLM_URL and OSM_COLAB_LLM_API_KEY, to run the ARCADE optimizer"
     }
     return endpoints
 }
@@ -235,6 +248,8 @@ private const val COLAB_CONNECT_TIMEOUT_SEC = 3L
 private const val DEFAULT_OPENROUTER_MAX_MODELS = 8
 private const val OPENROUTER_TIMEOUT_SEC = 90L
 private val OPENROUTER_DISABLE_STATUS_CODES = setOf(400, 401, 402, 403, 404, 429)
+private const val META_TIMEOUT_SEC = 90L
+private val META_DISABLE_STATUS_CODES = setOf(400, 401, 402, 403, 404, 429)
 
 /**
  * Wall-clock deadline for one LLM call. HttpRequest.timeout alone does not interrupt a
@@ -398,6 +413,8 @@ object ArcadeOptimizerMain {
         val endpoints = resolveArcadeOptimizerEndpoints(options)
         println("Resolved LLM chain (${endpoints.size}): " + endpoints.joinToString(" -> ") { "${it.providerName}:${it.model}" })
         val openRouterApiKey = System.getenv("OPENROUTER_API_KEY")?.trim().orEmpty()
+        val metaApiKey = System.getenv("META_API_KEY")?.trim().orEmpty()
+            .ifEmpty { System.getenv("MODEL_API_KEY")?.trim().orEmpty() }
         val geminiApiKey = System.getenv("GEMINI_API_KEY")?.trim().orEmpty()
         val colabApiKey = System.getenv("OSM_COLAB_LLM_API_KEY")?.trim().orEmpty()
         val colabTimeoutSec = resolveColabTimeoutSec()
@@ -422,6 +439,22 @@ object ArcadeOptimizerMain {
                         gate = gate,
                         dailyBudget = dailyBudget,
                     ),
+                )
+
+                is LlmProviderEndpoint.MetaModelApi -> DisableAfterFailureLlmPort(
+                    delegate = GuardedLlmPort(
+                        delegate = DeadlineFreeLlmPort(
+                            delegate = OpenAiCompatibleFreeLlmPort(
+                                endpoint = endpoint,
+                                apiKeySupplier = { metaApiKey },
+                                requestTimeout = Duration.ofSeconds(META_TIMEOUT_SEC),
+                            ),
+                            timeout = Duration.ofSeconds(META_TIMEOUT_SEC),
+                        ),
+                        gate = gate,
+                        dailyBudget = dailyBudget,
+                    ),
+                    disableOn = { it.statusCode in META_DISABLE_STATUS_CODES },
                 )
 
                 is LlmProviderEndpoint.OpenRouterFree -> DisableAfterFailureLlmPort(
