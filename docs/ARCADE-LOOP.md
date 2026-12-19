@@ -119,6 +119,18 @@ The optimizer already ingests a JVM codegraph with the `rulite-mcp` sidecar (17k
 - Meta Chat Completions is OpenAI-compatible but only accepts `json_schema` structured output
   (not `json_object`), so this lane omits `response_format` and relies on the prompt's raw-JSON contract.
 
+### 2026-12-19 — 256K Muse output + rulite-codegraph latest, version-gated installer
+
+- Meta Chat Completions requests now send `max_tokens: 262144` (256K) for `MetaModelApi` turns
+  (was the 8192 request default). Muse Ember's max output is 524,288 tokens and its default
+  `reasoning_effort=max` counts reasoning tokens toward the cap.
+- `rulite-mcp` (rulite-codegraph) pin advanced `0eb9e802` → `335377d1`: new `graph_save`/`graph_load`/
+  `graph_hotspots` ops plus codegraph conformance and ingest-speed fixes.
+- `scripts/build-rulite-mcp.sh` is now idempotent and version-gated: it reads `rulite-mcp --version`
+  and skips the cargo build when the installed binary already matches the pinned SHA; otherwise it
+  rebuilds, installs atomically, verifies the built revision and runs the stdio smoke test.
+  All 5 workflows call it after cache restore (cache keys bumped to the new pin).
+
 ## Verify
 
 ```bash

@@ -116,14 +116,11 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.local/bin/rulite-mcp
-          key: rulite-mcp-${{ runner.os }}-0eb9e802ba48ce97231b11ea55731c436dfd4c1c
+          key: rulite-mcp-${{ runner.os }}-335377d12e39bdb2fb3679701c72936473c71ad2
 
       - name: Ensure rulite-mcp sidecar is installed
         run: |
-          if [ ! -x "$HOME/.local/bin/rulite-mcp" ]; then
-            bash scripts/build-rulite-mcp.sh
-          fi
-          chmod +x "$HOME/.local/bin/rulite-mcp"
+          bash scripts/build-rulite-mcp.sh
           echo "OSM_RULITE_MODE=auto" >> "$GITHUB_ENV"
           echo "OSM_RULITE_MCP_BIN=$HOME/.local/bin/rulite-mcp" >> "$GITHUB_ENV"
 
