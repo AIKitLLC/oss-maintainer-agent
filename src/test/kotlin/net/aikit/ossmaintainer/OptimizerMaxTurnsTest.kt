@@ -22,6 +22,7 @@ import net.aikit.ossmaintainer.harness.OptimizationTask
 import net.aikit.ossmaintainer.harness.OptimizerCliOptions
 import net.aikit.ossmaintainer.harness.optimizerLlmBudget
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -83,5 +84,20 @@ class OptimizerMaxTurnsTest {
             env = { null },
         )
         assertEquals(setOf("task-a", "task-b"), opts.excludeTaskIds)
+    }
+
+    @Test
+    fun `ignore-cooldown flag and env are parsed and default off`() {
+        val viaFlag = OptimizerCliOptions.parse(
+            arrayOf("--target-dir=.", "--ignore-cooldown"),
+            env = { null },
+        )
+        assertTrue(viaFlag.ignoreCooldown)
+        val viaEnv = OptimizerCliOptions.parse(
+            arrayOf("--target-dir=."),
+            env = { if (it == "OSM_OPTIMIZE_IGNORE_COOLDOWN") "true" else null },
+        )
+        assertTrue(viaEnv.ignoreCooldown)
+        assertFalse(OptimizerCliOptions.parse(arrayOf("--target-dir=."), env = { null }).ignoreCooldown)
     }
 }
