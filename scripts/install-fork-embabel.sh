@@ -46,12 +46,24 @@ else
   echo "embabel-build ${EMBABEL_BUILD_VERSION} already cached in ${M2_REPO}."
 fi
 
-# 2. Fast-path if pinned fork modules are already cached (unless EMBABEL_FORK_DIR or FORCE_INSTALL=1)
+# 2. Fast-path if pinned fork modules (and matching HEAD SHA + module list) are already cached
+MOD_HASH="$(printf '%s' "${EMBABEL_FORK_MODULES}" | cksum | awk '{print $1}')"
+STAMP_FILE="${M2_REPO}/com/embabel/agent/.aikit-installed-${EMBABEL_FORK_VERSION}-${MOD_HASH}"
 API_MARKER="${M2_REPO}/com/embabel/agent/embabel-agent-api/${EMBABEL_FORK_VERSION}/embabel-agent-api-${EMBABEL_FORK_VERSION}.jar"
 JDBC_MARKER="${M2_REPO}/com/embabel/agent/embabel-agent-jdbc/${EMBABEL_FORK_VERSION}/embabel-agent-jdbc-${EMBABEL_FORK_VERSION}.jar"
-if [[ -z "${EMBABEL_FORK_DIR:-}" && "${FORCE_INSTALL:-0}" != "1" && -f "${API_MARKER}" && -f "${JDBC_MARKER}" ]]; then
-  echo "Fork embabel-agent (${EMBABEL_FORK_VERSION}) already cached in ${M2_REPO}; skipping rebuild."
-  exit 0
+TARGET_SHA="${EMBABEL_FORK_SHA}"
+if [[ -n "${EMBABEL_FORK_DIR:-}" && -d "${EMBABEL_FORK_DIR}/.git" ]]; then
+  TARGET_SHA="$(git -C "${EMBABEL_FORK_DIR}" rev-parse HEAD)"
+fi
+if [[ "${FORCE_INSTALL:-0}" != "1" && -f "${API_MARKER}" && -f "${JDBC_MARKER}" ]]; then
+  if [[ -f "${STAMP_FILE}" && "$(cat "${STAMP_FILE}")" == "${TARGET_SHA}" ]]; then
+    echo "Fork embabel-agent (${TARGET_SHA:0:9}) modules already cached in ${M2_REPO}; skipping rebuild."
+    exit 0
+  fi
+  if [[ -z "${EMBABEL_FORK_DIR:-}" ]]; then
+    echo "Fork embabel-agent (${EMBABEL_FORK_VERSION}) already cached in ${M2_REPO}; skipping rebuild."
+    exit 0
+  fi
 fi
 
 if [[ -n "${EMBABEL_FORK_DIR:-}" && -d "${EMBABEL_FORK_DIR}" ]]; then
@@ -67,7 +79,7 @@ else
   git -C "${WORK_DIR}" checkout -q FETCH_HEAD
 fi
 
-echo "Installing fork embabel-agent (${EMBABEL_FORK_SHA:0:9}) modules: ${EMBABEL_FORK_MODULES}"
+echo "Installing fork embabel-agent (${TARGET_SHA:0:9}) modules: ${EMBABEL_FORK_MODULES}"
 mvn -B -ntp -T 1C "${MVN_SETTINGS_ARGS[@]}" "${MVN_HTTP_ARGS[@]}" "-Dmaven.repo.local=${M2_REPO}" \
   -f "${WORK_DIR}/pom.xml" \
   -Dmaven.test.skip=true \
@@ -76,3 +88,5 @@ mvn -B -ntp -T 1C "${MVN_SETTINGS_ARGS[@]}" "${MVN_HTTP_ARGS[@]}" "-Dmaven.repo.
   -Dmaven.source.skip=true \
   -Dmaven.gitcommitid.skip=true \
   -pl "${EMBABEL_FORK_MODULES}" -am install
+mkdir -p "$(dirname "${STAMP_FILE}")"
+printf '%s\n' "${TARGET_SHA}" > "${STAMP_FILE}"
