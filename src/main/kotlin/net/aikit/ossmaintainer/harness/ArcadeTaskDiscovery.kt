@@ -55,7 +55,7 @@ data class ArcadeRepoSnapshot(
 
 data class OptimizationTask(
     val taskId: String,
-    val taskType: String, // "cycle" | "high_smell"
+    val taskType: String, // "cycle" | "high_smell" | "medium_smell"
     val module: String,
     val targetPackages: List<String>,
     val description: String,
@@ -173,7 +173,11 @@ object ArcadeTaskDiscovery {
     /**
      * Discovers candidate optimization tasks sorted by highest ROI:
      * 1. Tractable Level-2 Dependency Cycles (2..8 packages, smallest first).
-     * 2. High-severity Concern Overload / Scattered Parasitic Functionality in compact modules (<= 220 entities).
+     * 2. High-severity smells in compact modules (15..220 entities).
+     * 3. High-severity single-package `Concern Overload` smells in mid-sized modules (221..800 entities)
+     *    with per-package task IDs so one failing package cannot block siblings.
+     * 4. Medium-severity single-package `Concern Overload` smells in compact modules (15..220 entities)
+     *    to keep total smells dropping cleanly when higher-priority tasks are in cooldown.
      */
     fun discoverTasks(
         repoDir: Path,
@@ -184,15 +188,33 @@ object ArcadeTaskDiscovery {
     ): List<OptimizationTask> {
         val cycleCandidates = mutableListOf<Triple<Int, ArcadeModuleMetrics, ArcadeSmellEntry>>()
         val smellCandidates = mutableListOf<Triple<Int, ArcadeModuleMetrics, ArcadeSmellEntry>>()
+        val expandedHighCandidates = mutableListOf<Triple<Int, ArcadeModuleMetrics, ArcadeSmellEntry>>()
+        val mediumSmellCandidates = mutableListOf<Triple<Int, ArcadeModuleMetrics, ArcadeSmellEntry>>()
 
         for (mod in snapshot.modules) {
             for (smell in mod.smells) {
-                if (smell.smellType.equals("Dependency Cycle", ignoreCase = true)) {
-                    if (smell.affectedComponents.size in 2..8) {
-                        cycleCandidates += Triple(smell.affectedComponents.size, mod, smell)
+                val isConcernOverload = smell.smellType.equals("Concern Overload", ignoreCase = true)
+                when {
+                    smell.smellType.equals("Dependency Cycle", ignoreCase = true) -> {
+                        if (smell.affectedComponents.size in 2..8) {
+                            cycleCandidates += Triple(smell.affectedComponents.size, mod, smell)
+                        }
                     }
-                } else if (smell.severity.equals("high", ignoreCase = true) && mod.numEntities in 15..220) {
-                    smellCandidates += Triple(mod.numEntities, mod, smell)
+                    smell.severity.equals("high", ignoreCase = true) && mod.numEntities in 15..220 -> {
+                        smellCandidates += Triple(mod.numEntities, mod, smell)
+                    }
+                    smell.severity.equals("high", ignoreCase = true) &&
+                        isConcernOverload &&
+                        smell.affectedComponents.size == 1 &&
+                        mod.numEntities in 221..800 -> {
+                        expandedHighCandidates += Triple(mod.numEntities, mod, smell)
+                    }
+                    smell.severity.equals("medium", ignoreCase = true) &&
+                        isConcernOverload &&
+                        smell.affectedComponents.size == 1 &&
+                        mod.numEntities in 15..220 -> {
+                        mediumSmellCandidates += Triple(mod.numEntities, mod, smell)
+                    }
                 }
             }
         }
@@ -236,6 +258,55 @@ object ArcadeTaskDiscovery {
                 description = "${smell.smellType} [${smell.severity}]: ${smell.affectedComponents.joinToString(", ")}",
                 branchName = branch,
                 prTitle = "refactor(${mod.module.substringAfterLast('/')}): reduce ARCADE ${smell.smellType} smell",
+                edgeSummary = pkgSummary,
+            )
+        }
+
+        for ((_, mod, smell) in expandedHighCandidates.sortedWith(
+            compareBy<Triple<Int, ArcadeModuleMetrics, ArcadeSmellEntry>> { it.first }
+                .thenBy { it.second.module }
+                .thenBy { it.third.affectedComponents.firstOrNull().orEmpty() },
+        )) {
+            val slug = slugify(mod.module.substringAfterLast('/'))
+            val kindSlug = slugify(smell.smellType).take(18)
+            val pkgSlug = slugify(smell.affectedComponents.firstOrNull().orEmpty().substringAfterLast('.')).take(16)
+            val taskId = if (pkgSlug.isEmpty()) "smell-$slug-$kindSlug" else "smell-$slug-$kindSlug-$pkgSlug"
+            val branch = "$branchPrefix$taskId"
+            if (taskId in seenIds || taskId in cooldownTaskIds || branch in openBranches) continue
+            seenIds += taskId
+            val pkgSummary = buildSmellFileSummary(repoDir, mod.module, smell.affectedComponents.toSet())
+            tasks += OptimizationTask(
+                taskId = taskId,
+                taskType = "high_smell",
+                module = mod.module,
+                targetPackages = smell.affectedComponents,
+                description = "${smell.smellType} [${smell.severity}]: ${smell.affectedComponents.joinToString(", ")}",
+                branchName = branch,
+                prTitle = "refactor(${mod.module.substringAfterLast('/')}): reduce ARCADE ${smell.smellType} smell ($pkgSlug)",
+                edgeSummary = pkgSummary,
+            )
+        }
+
+        for ((_, mod, smell) in mediumSmellCandidates.sortedWith(
+            compareBy<Triple<Int, ArcadeModuleMetrics, ArcadeSmellEntry>> { it.first }
+                .thenBy { it.second.module }
+                .thenBy { it.third.affectedComponents.firstOrNull().orEmpty() },
+        )) {
+            val slug = slugify(mod.module.substringAfterLast('/'))
+            val pkgSlug = slugify(smell.affectedComponents.firstOrNull().orEmpty().substringAfterLast('.')).take(16)
+            val taskId = if (pkgSlug.isEmpty()) "med-$slug-concern" else "med-$slug-$pkgSlug"
+            val branch = "$branchPrefix$taskId"
+            if (taskId in seenIds || taskId in cooldownTaskIds || branch in openBranches) continue
+            seenIds += taskId
+            val pkgSummary = buildSmellFileSummary(repoDir, mod.module, smell.affectedComponents.toSet())
+            tasks += OptimizationTask(
+                taskId = taskId,
+                taskType = "medium_smell",
+                module = mod.module,
+                targetPackages = smell.affectedComponents,
+                description = "${smell.smellType} [${smell.severity}]: ${smell.affectedComponents.joinToString(", ")}",
+                branchName = branch,
+                prTitle = "refactor(${mod.module.substringAfterLast('/')}): reduce medium ARCADE ${smell.smellType} smell ($pkgSlug)",
                 edgeSummary = pkgSummary,
             )
         }

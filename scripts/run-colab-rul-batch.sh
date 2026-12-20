@@ -21,6 +21,7 @@ COLAB_AUTH="${COLAB_AUTH:-adc}"
 MAX_TURNS="${OSM_OPTIMIZE_MAX_TURNS:-100}"
 MAX_TASKS="${OSM_OPTIMIZE_MAX_TASKS:-1}"
 MODEL_ID="${OSM_RUL_INFERENCE_MODEL:-Qwen/Qwen2.5-Coder-3B-Instruct}"
+MAX_INPUT_TOKENS="${RUL_MAX_INPUT_TOKENS:-6144}"
 OPEN_PR="${OSM_OPTIMIZE_OPEN_PR:-true}"
 DRY_RUN="${DRY_RUN:-0}"
 
@@ -110,13 +111,15 @@ if os.path.exists("/content/rul-kit.tar.gz"):
 
 # 3. Start localhost-only OpenAI server (127.0.0.1:18080 — zero public ports)
 server_code = r'''
-import os, threading, time, traceback, uuid
+import gc, os, threading, time, traceback, uuid
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 import torch, uvicorn
 from fastapi import FastAPI, Header, HTTPException, Request
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 API_KEY = os.environ["RUL_API_KEY"]
 MODEL_ID = os.environ["OSM_COLAB_LLM_MODEL"]
+MAX_INPUT_TOKENS = int(os.environ.get("RUL_MAX_INPUT_TOKENS", "6144"))
 has_cuda = torch.cuda.is_available()
 dtype = torch.bfloat16 if (has_cuda and torch.cuda.is_bf16_supported()) else (torch.float16 if has_cuda else torch.float32)
 tok = AutoTokenizer.from_pretrained(MODEL_ID)
@@ -152,28 +155,37 @@ async def chat(request: Request, authorization: str | None = Header(default=None
         msgs = [{"role": str(m.get("role", "user")), "content": _flatten_content(m.get("content"))} for m in raw_msgs]
         prompt = tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
         with lock:
-            inp = tok(prompt, return_tensors="pt", truncation=True, max_length=12288)
-            if has_cuda:
-                inp = {k: v.to(mod.device) for k, v in inp.items()}
-            pt = int(inp["input_ids"].shape[1])
-            temp = float(req.get("temperature") or 0.2)
-            max_new = max(64, min(int(req.get("max_tokens") or 2048), 4096))
-            kw = {"max_new_tokens": max_new, "pad_token_id": tok.eos_token_id}
-            if temp > 0.05:
-                kw.update({"do_sample": True, "temperature": temp, "top_p": 0.95})
-            else:
-                kw["do_sample"] = False
-            with torch.inference_mode():
-                out = mod.generate(**inp, **kw)
-            new_ids = out[0][pt:]
-            text = tok.decode(new_ids, skip_special_tokens=True)
+            inp = None
+            out = None
+            try:
+                inp = tok(prompt, return_tensors="pt", truncation=True, max_length=MAX_INPUT_TOKENS)
+                if has_cuda:
+                    inp = {k: v.to(mod.device) for k, v in inp.items()}
+                pt = int(inp["input_ids"].shape[1])
+                temp = float(req.get("temperature") or 0.2)
+                max_new = max(64, min(int(req.get("max_tokens") or 2048), 4096))
+                kw = {"max_new_tokens": max_new, "pad_token_id": tok.eos_token_id}
+                if temp > 0.05:
+                    kw.update({"do_sample": True, "temperature": temp, "top_p": 0.95})
+                else:
+                    kw["do_sample"] = False
+                with torch.inference_mode():
+                    out = mod.generate(**inp, **kw)
+                new_ids = out[0][pt:]
+                text = tok.decode(new_ids, skip_special_tokens=True)
+                completion_tokens = int(new_ids.shape[0])
+            finally:
+                del inp, out
+                if has_cuda:
+                    gc.collect()
+                    torch.cuda.empty_cache()
         return {
             "id": f"chatcmpl-{uuid.uuid4().hex[:12]}",
             "object": "chat.completion",
             "created": int(time.time()),
             "model": req.get("model") or MODEL_ID,
             "choices": [{"index": 0, "message": {"role": "assistant", "content": text}, "finish_reason": "stop"}],
-            "usage": {"prompt_tokens": pt, "completion_tokens": int(new_ids.shape[0]), "total_tokens": pt + int(new_ids.shape[0])},
+            "usage": {"prompt_tokens": pt, "completion_tokens": completion_tokens, "total_tokens": pt + completion_tokens},
         }
     except HTTPException:
         raise
@@ -238,6 +250,7 @@ PY
 echo "[colab-batch] Executing zero-tunnel batch inside Colab '${SESSION}'..."
 colab --auth="${COLAB_AUTH}" exec --timeout 4800 -s "${SESSION}" \
   --env "RUL_MODEL_ID=${MODEL_ID}" \
+  --env "RUL_MAX_INPUT_TOKENS=${MAX_INPUT_TOKENS}" \
   --env "OSM_TARGET_REPO=${TARGET_REPO}" \
   --env "OSM_MAX_TURNS=${MAX_TURNS}" \
   --env "OSM_MAX_TASKS=${MAX_TASKS}" \
