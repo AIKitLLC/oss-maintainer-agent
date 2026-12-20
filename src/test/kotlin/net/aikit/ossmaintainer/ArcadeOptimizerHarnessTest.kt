@@ -490,4 +490,56 @@ class ArcadeOptimizerHarnessTest {
         assertEquals(1, exactImports.size, rewritten)
         assertTrue(matched.contains("OciGenAiProperties.Companion.PREFIX"), matched.toString())
     }
+
+    @Test
+    fun `discoverTasks expands to mid-sized high Concern Overload and compact medium Concern Overload when compact high smells are empty`() {
+        val tmpDir = Files.createTempDirectory("osm-discovery-expand-")
+        try {
+            val snap = ArcadeRepoSnapshot(
+                specErrors = 0,
+                specWarnings = 0,
+                unmappedEntities = 0,
+                modules = listOf(
+                    ArcadeModuleMetrics(
+                        module = "embabel-agent-api",
+                        numEntities = 3930,
+                        smells = listOf(
+                            ArcadeSmellEntry("Concern Overload", "high", listOf("com.embabel.agent.core"), "too big"),
+                        ),
+                    ),
+                    ArcadeModuleMetrics(
+                        module = "embabel-agent-rag/embabel-agent-rag-core",
+                        numEntities = 484,
+                        smells = listOf(
+                            ArcadeSmellEntry("Concern Overload", "high", listOf("com.embabel.agent.rag.ingestion"), "overload"),
+                            ArcadeSmellEntry("Concern Overload", "high", listOf("com.embabel.agent.rag.store"), "overload"),
+                            ArcadeSmellEntry("Link/Upstream Overload", "high", listOf("com.embabel.agent.rag.model"), "link"),
+                        ),
+                    ),
+                    ArcadeModuleMetrics(
+                        module = "embabel-agent-openai",
+                        numEntities = 137,
+                        smells = listOf(
+                            ArcadeSmellEntry("Concern Overload", "medium", listOf("com.embabel.agent.config.models.openai"), "med"),
+                        ),
+                    ),
+                ),
+            )
+            val tasks = ArcadeTaskDiscovery.discoverTasks(tmpDir, snap)
+            assertEquals(3, tasks.size, tasks.map { it.taskId }.toString())
+            assertEquals("smell-embabel-agent-rag-core-concern-overload-ingestion", tasks[0].taskId)
+            assertEquals("high_smell", tasks[0].taskType)
+            assertEquals("smell-embabel-agent-rag-core-concern-overload-store", tasks[1].taskId)
+            assertEquals("high_smell", tasks[1].taskType)
+            assertEquals("med-embabel-agent-openai-openai", tasks[2].taskId)
+            assertEquals("medium_smell", tasks[2].taskType)
+
+            // Cooldown on one package does not block the sibling package in rag-core
+            val afterCooldown = ArcadeTaskDiscovery.discoverTasks(tmpDir, snap, cooldownTaskIds = setOf(tasks[0].taskId))
+            assertEquals(2, afterCooldown.size)
+            assertEquals(tasks[1].taskId, afterCooldown[0].taskId)
+        } finally {
+            tmpDir.toFile().deleteRecursively()
+        }
+    }
 }
