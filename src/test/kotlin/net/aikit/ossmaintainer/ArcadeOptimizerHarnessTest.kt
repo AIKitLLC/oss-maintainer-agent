@@ -538,6 +538,14 @@ class ArcadeOptimizerHarnessTest {
             val afterCooldown = ArcadeTaskDiscovery.discoverTasks(tmpDir, snap, cooldownTaskIds = setOf(tasks[0].taskId))
             assertEquals(2, afterCooldown.size)
             assertEquals(tasks[1].taskId, afterCooldown[0].taskId)
+
+            // Batch selection picks distinct Maven modules so one batch never collides inside rag-core
+            val batch = net.aikit.ossmaintainer.harness.selectDistinctModuleTasks(tasks, maxTasks = 2)
+            assertEquals(2, batch.size)
+            assertEquals(
+                listOf("embabel-agent-rag/embabel-agent-rag-core", "embabel-agent-openai"),
+                batch.map { it.module },
+            )
         } finally {
             tmpDir.toFile().deleteRecursively()
         }

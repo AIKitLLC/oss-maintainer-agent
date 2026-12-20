@@ -20,9 +20,9 @@ on:
         type: string
         default: "muse-ember-1.1"
       max_turns:
-        description: "Max tool-using turns per optimization task (1..100)"
+        description: "Max tool-using turns per optimization task (1..100; default 65 from measured max win 56t)"
         type: string
-        default: "100"
+        default: "65"
       max_tasks:
         description: "Max tasks attempted per run (1..3)"
         type: string
@@ -160,7 +160,7 @@ jobs:
             --instructions="${{ inputs.instructions || 'instructions/arcade-optimizer/v2.md' }}" \
             --models="${{ inputs.models || 'gemini-helium,gemini-3.8-flash,gemini-3.5-flash-lite' }}" \
             --meta-models="${{ inputs.meta_models || 'muse-ember-1.1' }}" \
-            --max-turns="${{ inputs.max_turns || '100' }}" \
+            --max-turns="${{ inputs.max_turns || '65' }}" \
             --max-tasks="${{ inputs.max_tasks || '2' }}" \
             --rulite=auto \
             --rulite-mcp-bin="${OSM_RULITE_MCP_BIN}" \

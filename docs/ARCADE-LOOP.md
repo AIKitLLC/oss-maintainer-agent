@@ -131,6 +131,20 @@ The optimizer already ingests a JVM codegraph with the `rulite-mcp` sidecar (17k
   rebuilds, installs atomically, verifies the built revision and runs the stdio smoke test.
   All 5 workflows call it after cache restore (cache keys bumped to the new pin).
 
+### 2026-12-20 — Measured speed, throughput & collision fixes (with proof)
+
+Live telemetry (`harness/metrics.jsonl`, `n=226`, `v2=21/163 = 12.9%` pass rate; `embabel-agent` reduced `high=57 -> 48`, `cycles=2`) exposed three concrete throughput bottlenecks:
+
+| Bottleneck (Measured Before) | Evidence | Fix | Expected / Verified Effect |
+|---|---|---|---|
+| **Speed Loop dropped approved merges on rate cap** | Run `50625578854` (`12:44Z`): both `#53` and `#54` passed 4/4 CI + Redteam + ArcadeAttest and hit `APPROVED -> ERROR (GITHUB call blocked: rate cap reached, retry in 53876 ms)` under default `20 rpm` / `0s` wait | Pass `--max-rpm=30 --rate-wait-seconds=60` in `arcade-speed-loop.yml` (within `OssMaintainerSettings` hard caps) | Approved PRs wait for the sliding-window slot instead of silently failing to merge |
+| **Intra-batch same-module collision** | Run `50623835295` (`12:15Z`): `max_tasks=2` picked `rag-core/ingestion` (`#53`) **and** `rag-core/model` (`#54`) in the same run | `selectDistinctModuleTasks` (`discovered.distinctBy { it.module }.take(maxTasks)`) in `ArcadeOptimizerMain.kt` | Every PR in a batch modifies a distinct Maven module (`0` intra-batch rebase churn) |
+| **Unbounded `100`-turn tail waste** | All `21` `PR_OPENED` wins: **`p50=19 turns / 251s`**, min `9t / 86s`, **max `56t / 891s`** (`0/21` wins needed `>56` turns). `cycle-embabel-agent-ai` burned `100` turns × `4` runs = **`13,678s` (`3.8h`)** | Lower `arcade-optimizer.yml` default `max_turns` `100 -> 65` (`+16%` headroom above historic max win `56t`) | Cuts worst-case stuck run time by `~35%` (`~24 min` saved per failed run) |
+
+Prior wins confirmed in the same window:
+- `#72` (root-cause Maven diagnostics + `Companion.PREFIX` import rewrite + `429` 90s cooldown + 2–3 sub-package split rule): unlocked `embabel-agent#46` (`oci-genai-autoconfigure`) in **`20` turns** (vs `54` turns / `36` compile errors before).
+- `#75` (expanded discovery to `221..800`-entity high `Concern Overload` + compact `medium` + Colab T4 `max_length=6144` / `empty_cache()`): broke a 6-run idle spin (`06:28Z–11:18Z`, `Discovered 0` with `106–186s` wasted pre-install each) into `Discovered 30` and **`2/2` PRs (`#53` in `15t/174s`, `#54` in `49t/687s`)** on the very first run (`50623835295`).
+
 ## Verify
 
 ```bash
