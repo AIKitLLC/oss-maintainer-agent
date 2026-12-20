@@ -6,12 +6,47 @@
     "ahead" : 72,
     "behind" : 5,
     "inSync" : false,
-    "checkedAt" : "2026-12-20T18:41:06.413844574Z"
+    "checkedAt" : "2026-12-20T19:01:11.279658988Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-20T18:41:07.217899948Z",
+    "checkedAt" : "2026-12-20T19:01:12.118151165Z",
     "recentCiRuns" : [ {
+      "id" : 50665517124,
+      "workflowName" : "Build",
+      "status" : "completed",
+      "conclusion" : "skipped",
+      "createdAt" : "2026-12-20T18:49:37Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50665517124"
+    }, {
+      "id" : 50665516612,
+      "workflowName" : "CI (full)",
+      "status" : "in_progress",
+      "conclusion" : null,
+      "createdAt" : "2026-12-20T18:49:36Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50665516612"
+    }, {
+      "id" : 50665516574,
+      "workflowName" : "Arcade Architecture Analysis",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-20T18:49:36Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50665516574"
+    }, {
+      "id" : 50665516573,
+      "workflowName" : "Redteam Doctrine Gate",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-20T18:49:36Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50665516573"
+    }, {
+      "id" : 50665514898,
+      "workflowName" : "Build",
+      "status" : "completed",
+      "conclusion" : "skipped",
+      "createdAt" : "2026-12-20T18:49:35Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50665514898"
+    }, {
       "id" : 50663511416,
       "workflowName" : "Deploy Snapshots",
       "status" : "completed",
@@ -28,8 +63,8 @@
     }, {
       "id" : 50663504575,
       "workflowName" : "CI (full)",
-      "status" : "in_progress",
-      "conclusion" : null,
+      "status" : "completed",
+      "conclusion" : "success",
       "createdAt" : "2026-12-20T18:30:40Z",
       "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50663504575"
     }, {
@@ -46,43 +81,16 @@
       "conclusion" : "success",
       "createdAt" : "2026-12-20T18:30:40Z",
       "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50663504525"
-    }, {
-      "id" : 50661984706,
-      "workflowName" : "Build",
-      "status" : "completed",
-      "conclusion" : "skipped",
-      "createdAt" : "2026-12-20T18:16:38Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50661984706"
-    }, {
-      "id" : 50661983634,
-      "workflowName" : "CI (full)",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-20T18:16:37Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50661983634"
-    }, {
-      "id" : 50661983627,
-      "workflowName" : "Redteam Doctrine Gate",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-20T18:16:37Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50661983627"
-    }, {
-      "id" : 50661983619,
-      "workflowName" : "Arcade Architecture Analysis",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-20T18:16:37Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50661983619"
-    }, {
-      "id" : 50661981640,
-      "workflowName" : "Build",
-      "status" : "completed",
-      "conclusion" : "skipped",
-      "createdAt" : "2026-12-20T18:16:36Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50661981640"
     } ],
     "pullRequests" : [ {
+      "number" : 61,
+      "state" : "open",
+      "merged" : false,
+      "headBranch" : "auto/arcade-smell-embabel-agent-rag-core-concern-overload-store",
+      "updatedAt" : "2026-12-20T18:50:20Z",
+      "titleExcerpt" : "refactor(embabel-agent-rag-core): reduce ARCADE Concern Overload smell (store)",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/pull/61"
+    }, {
       "number" : 60,
       "state" : "closed",
       "merged" : true,
@@ -908,17 +916,6 @@
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Automating deployment via a new GitHub Action is an infrastructure and tooling tas", "updated 13 day(s) ago" ]
   }, {
     "rank" : 32,
-    "number" : 1920,
-    "url" : "https://github.com/embabel/embabel-agent/issues/1920",
-    "kind" : "OTHER",
-    "score" : 0.2995348837209303,
-    "commentCount" : 4,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Fuse vector and full-text results by rank instead of asking the model to choose",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes a major architectural change replacing tool routing with rank fusion.)", "updated 13 day(s) ago" ]
-  }, {
-    "rank" : 33,
     "number" : 2029,
     "url" : "https://github.com/embabel/embabel-agent/issues/2029",
     "kind" : "OTHER",
@@ -929,29 +926,7 @@
     "titleExcerpt" : "OpenAiCompatibleModelFactory dependencies review and refactoring",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is an architectural refactoring proposal for vendor-neutrality.)", "updated 13 day(s) ago" ]
   }, {
-    "rank" : 34,
-    "number" : 2091,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2091",
-    "kind" : "OTHER",
-    "score" : 0.2995348837209303,
-    "commentCount" : 1,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Resilient ingestion: pending embeddings are completed automatically, the same way in every store",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a feature proposal for unified resilient embedding ingestion across multip", "updated 13 day(s) ago" ]
-  }, {
-    "rank" : 35,
-    "number" : 2192,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2192",
-    "kind" : "OTHER",
-    "score" : 0.2995348837209303,
-    "commentCount" : 0,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Credentials that carry an account id or base URL",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This is a feature request proposing architectural changes for credentials supporti", "updated 13 day(s) ago" ]
-  }, {
-    "rank" : 36,
+    "rank" : 33,
     "number" : 47,
     "url" : "https://github.com/embabel/embabel-agent/issues/47",
     "kind" : "OTHER",
@@ -961,6 +936,39 @@
     "coveredByForkPr" : null,
     "titleExcerpt" : "Support more than one unknown condition",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This is a feature request and architectural discussion to support multiple unknown", "updated 14 day(s) ago" ]
+  }, {
+    "rank" : 34,
+    "number" : 1920,
+    "url" : "https://github.com/embabel/embabel-agent/issues/1920",
+    "kind" : "OTHER",
+    "score" : 0.2963636363636364,
+    "commentCount" : 4,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "Fuse vector and full-text results by rank instead of asking the model to choose",
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes a major architectural change replacing tool routing with rank fusion.)", "updated 14 day(s) ago" ]
+  }, {
+    "rank" : 35,
+    "number" : 2091,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2091",
+    "kind" : "OTHER",
+    "score" : 0.2963636363636364,
+    "commentCount" : 1,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "Resilient ingestion: pending embeddings are completed automatically, the same way in every store",
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a feature proposal for unified resilient embedding ingestion across multip", "updated 14 day(s) ago" ]
+  }, {
+    "rank" : 36,
+    "number" : 2192,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2192",
+    "kind" : "OTHER",
+    "score" : 0.2963636363636364,
+    "commentCount" : 0,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "Credentials that carry an account id or base URL",
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This is a feature request proposing architectural changes for credentials supporti", "updated 14 day(s) ago" ]
   }, {
     "rank" : 37,
     "number" : 2144,
@@ -1239,8 +1247,8 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-20T18:42:04.777689261Z",
-    "durationMs" : 63454,
+    "completedAt" : "2026-12-20T19:02:11.693548840Z",
+    "durationMs" : 66390,
     "cacheHits" : 45,
     "cacheMisses" : 10,
     "cacheHitRate" : 0.8181818181818182,
@@ -1255,33 +1263,33 @@
     "rolling30d" : {
       "windowDays" : 30,
       "runCount" : 501,
-      "p50DurationMs" : 8623,
-      "p95DurationMs" : 64917,
-      "avgCacheHitRate" : 0.9568828841249052,
-      "totalLlmCallsUsed" : 1399,
-      "totalLlmCallsSaved" : 28122,
+      "p50DurationMs" : 8664,
+      "p95DurationMs" : 64985,
+      "avgCacheHitRate" : 0.9565352268027023,
+      "totalLlmCallsUsed" : 1409,
+      "totalLlmCallsSaved" : 28110,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 38065.67999999999,
-      "projectedMonthlyGibSeconds" : 19032.839999999997,
-      "freeTierVcpuPercent" : 21.147599999999997,
-      "freeTierGibPercent" : 5.286899999999999,
+      "projectedMonthlyVcpuSeconds" : 38154.240000000005,
+      "projectedMonthlyGibSeconds" : 19077.120000000003,
+      "freeTierVcpuPercent" : 21.196800000000003,
+      "freeTierGibPercent" : 5.299200000000001,
       "budgetWarning" : false
     }
   },
   "arcadeHealth" : {
     "repo" : "AIKitLLC/embabel-agent",
-    "commitSha" : "018a6e4929daf0a17f9947316b0efc009508cc9a",
-    "workflowRunId" : 50663504525,
-    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50663504525",
-    "analyzedAt" : "2026-12-20T18:31:10.273733Z",
+    "commitSha" : "ec6a01daafd70af19be5122b1e9e5bb5b911746a",
+    "workflowRunId" : 50665516574,
+    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50665516574",
+    "analyzedAt" : "2026-12-20T18:50:15.456556Z",
     "components" : 52,
     "entities" : 7232,
-    "edges" : 44177,
+    "edges" : 44210,
     "balancedArchitectureScore" : 0.4339,
     "principleAlignmentScore" : 0.6508,
     "dependencyHealth" : 0.9936,
-    "rci" : 0.7239,
-    "turboMq" : 12.7029,
+    "rci" : 0.7241,
+    "turboMq" : 12.7083,
     "twoWayPairRatio" : 0.0,
     "totalSmells" : 25,
     "cyclicDependencies" : 0,
@@ -1292,12 +1300,12 @@
     },
     "level1HighSmells" : 8,
     "level2TotalSmells" : 101,
-    "level2HighSmells" : 43,
+    "level2HighSmells" : 42,
     "level2CyclicDependencies" : 2,
     "level2CleanModules" : 35,
     "delta" : {
       "baselineCommitSha" : "7ec616a16272d5930683bafa90fe9faf3a425b90",
-      "snapshotCount" : 63,
+      "snapshotCount" : 64,
       "balancedScoreDelta" : 0.021699999999999997,
       "principleAlignmentDelta" : 1.0000000000010001E-4,
       "totalSmellsDelta" : -5,
@@ -1317,10 +1325,19 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-20T18:41:05.626809815Z",
+    "checkedAt" : "2026-12-20T19:02:10.732244514Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-,auto/fix-",
-    "scannedOpenPrs" : 1,
-    "outcomes" : [ ]
+    "scannedOpenPrs" : 2,
+    "outcomes" : [ {
+      "prNumber" : 61,
+      "url" : "https://github.com/AIKitLLC/embabel-agent/pull/61",
+      "headBranch" : "auto/arcade-smell-embabel-agent-rag-core-concern-overload-store",
+      "headSha" : "420025a4f30052687962e7e4ee264b4c5eef4db5",
+      "auditStatus" : "WAITING_FOR_CI",
+      "actionTaken" : "WAITING_FOR_CI",
+      "branchDeleted" : false,
+      "summary" : "Required CI job 'Maven verify (JDK 21)' is still running"
+    } ]
   }
 }
