@@ -550,4 +550,59 @@ class ArcadeOptimizerHarnessTest {
             tmpDir.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun `gitDiffStats counts every file and line inside newly created untracked sub-package directories`() {
+        val tmpDir = Files.createTempDirectory("osm-diffstats-untracked-")
+        try {
+            fun git(vararg args: String) {
+                val proc = ProcessBuilder(listOf("git") + args)
+                    .directory(tmpDir.toFile())
+                    .redirectErrorStream(true)
+                    .start()
+                val out = proc.inputStream.bufferedReader().readText()
+                assertEquals(0, proc.waitFor(), "git ${args.joinToString(" ")} failed: $out")
+            }
+
+            git("init")
+            git("config", "user.email", "test@example.invalid")
+            git("config", "user.name", "Test User")
+            val trackedFile = tmpDir.resolve("src/main/kotlin/com/example/Existing.kt")
+            Files.createDirectories(trackedFile.parent)
+            Files.writeString(trackedFile, "package com.example\nclass Existing\n")
+            git("add", ".")
+            git("commit", "-m", "initial")
+
+            // Modify tracked file (+2 lines) and stage one change to ensure HEAD numstat counts staged+unstaged
+            Files.writeString(trackedFile, "package com.example\nclass Existing {\n    val id = 1\n}\n")
+            git("add", "src/main/kotlin/com/example/Existing.kt")
+
+            // Create a brand-new untracked sub-package directory with 2 new Kotlin files (4 lines + 5 lines = 9 lines)
+            val subPkg = tmpDir.resolve("src/main/kotlin/com/example/internal")
+            Files.createDirectories(subPkg)
+            val fileA = subPkg.resolve("HelperA.kt")
+            val fileB = subPkg.resolve("HelperB.kt")
+            Files.writeString(fileA, "package com.example.internal\n\nclass HelperA\n// line 4\n")
+            Files.writeString(fileB, "package com.example.internal\n\nclass HelperB {\n    fun ok() = true\n}\n")
+
+            val tools = CodingWorkspaceTools(tmpDir, allowedModulePrefix = "src/")
+            val stats = tools.gitDiffStats()
+
+            val expectedA = "src/main/kotlin/com/example/internal/HelperA.kt"
+            val expectedB = "src/main/kotlin/com/example/internal/HelperB.kt"
+            assertTrue(expectedA in stats.changedFiles, "missing $expectedA in ${stats.changedFiles}")
+            assertTrue(expectedB in stats.changedFiles, "missing $expectedB in ${stats.changedFiles}")
+            assertFalse(
+                stats.changedFiles.any { it.endsWith("internal/") || it.endsWith("internal") },
+                "directory entry should be expanded into files: ${stats.changedFiles}",
+            )
+            assertEquals(3, stats.changedFiles.size, "expected 3 files: ${stats.changedFiles}")
+            // Tracked edit: +3/-1; HelperA.kt: +4; HelperB.kt: +5 => +12/-1 (total 13)
+            assertEquals(12, stats.addedLines, "unexpected addedLines: $stats")
+            assertEquals(1, stats.deletedLines, "unexpected deletedLines: $stats")
+            assertEquals(13, stats.totalChangedLines, "unexpected totalChangedLines: $stats")
+        } finally {
+            tmpDir.toFile().deleteRecursively()
+        }
+    }
 }

@@ -510,13 +510,43 @@ class CodingWorkspaceTools(
     }
 
     fun gitDiffStats(): DiffStats {
-        val statusRes = runProcess(listOf("git", "status", "--porcelain"), timeoutSec = 15)
-        val files = statusRes.second.lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .map { line -> line.substring(2).trim().substringAfter(" -> ") }
-            .toList()
-        val numstat = runProcess(listOf("git", "diff", "--numstat"), timeoutSec = 15).second
+        val statusRes = runProcess(listOf("git", "status", "--porcelain", "-uall"), timeoutSec = 15)
+        val files = linkedSetOf<String>()
+        val untrackedFiles = mutableListOf<String>()
+        for (rawLine in statusRes.second.lineSequence()) {
+            val line = rawLine.trimEnd('\r')
+            if (line.length <= 3) continue
+            val status = line.substring(0, 2)
+            val relPath = unquoteGitPath(line.substring(3).substringAfter(" -> "))
+            if (status == "??") {
+                val p = normalizedRoot.resolve(relPath)
+                if (Files.isDirectory(p)) {
+                    Files.walk(p).use { stream ->
+                        stream.filter { Files.isRegularFile(it) && !isIgnoredPath(it) }
+                            .forEach { child ->
+                                val childRel = normalizedRoot.relativize(child).toString().replace('\\', '/')
+                                if (files.add(childRel)) {
+                                    untrackedFiles += childRel
+                                }
+                            }
+                    }
+                } else if (Files.isRegularFile(p)) {
+                    if (files.add(relPath)) {
+                        untrackedFiles += relPath
+                    }
+                } else {
+                    files.add(relPath)
+                }
+            } else {
+                files.add(relPath)
+            }
+        }
+        val headDiffRes = runProcess(listOf("git", "diff", "HEAD", "--numstat"), timeoutSec = 15)
+        val numstat = if (headDiffRes.first == 0) {
+            headDiffRes.second
+        } else {
+            runProcess(listOf("git", "diff", "--numstat"), timeoutSec = 15).second
+        }
         var added = 0
         var deleted = 0
         for (line in numstat.lineSequence()) {
@@ -526,17 +556,24 @@ class CodingWorkspaceTools(
                 deleted += parts[1].toIntOrNull() ?: 0
             }
         }
-        // Also count untracked created files
-        for (line in statusRes.second.lineSequence()) {
-            if (line.startsWith("?? ")) {
-                val rel = line.removePrefix("?? ").trim()
-                val p = normalizedRoot.resolve(rel)
-                if (Files.isRegularFile(p)) {
-                    added += Files.readAllLines(p).size
-                }
+        // Also count lines in every untracked file (including files inside newly created sub-packages)
+        for (rel in untrackedFiles) {
+            val p = normalizedRoot.resolve(rel)
+            if (Files.isRegularFile(p)) {
+                added += Files.readAllLines(p).size
             }
         }
-        return DiffStats(files, added, deleted)
+        return DiffStats(files.toList(), added, deleted)
+    }
+
+    private fun unquoteGitPath(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+            return trimmed.substring(1, trimmed.length - 1)
+                .replace("\\\"", "\"")
+                .replace("\\\\", "\\")
+        }
+        return trimmed
     }
 
     fun gitDiffSummary(): ToolResult {
