@@ -314,15 +314,17 @@ class SelfRebuildDogfoodOrchestratorTest {
         assertFalse(env.containsKey("DB_PASSWORD"))
         assertEquals("/safe/path", env["EMBABEL_FORK_DIR"])
 
+        val syntheticPrefix = "ghp_"
+        val syntheticToken = syntheticPrefix + "1234567890".repeat(3)
         val res = ProcessDogfoodCommandRunner().run(
-            command = "echo ghp_123456789012345678901234567890",
+            command = "echo $syntheticToken",
             workingDir = tempDir,
             env = mapOf("EMBABEL_FORK_DIR" to "/safe/path"),
             timeout = Duration.ofSeconds(5),
         )
         assertTrue(res.succeeded)
         assertTrue(res.stdout.contains("[REDACTED]"))
-        assertFalse(res.stdout.contains("ghp_1234567890"))
+        assertFalse(res.stdout.contains("${syntheticPrefix}1234567890"))
     }
 
     @Test
