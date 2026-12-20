@@ -9,7 +9,8 @@
     ".": "./src/index.ts",
     "./rul-codegraph-client": "./src/rul-codegraph-client.ts",
     "./ts-graph-extractor": "./src/ts-graph-extractor.ts",
-    "./self-rebuild-loop": "./src/self-rebuild-loop.ts"
+    "./self-rebuild-loop": "./src/self-rebuild-loop.ts",
+    "./meta-muse-client": "./src/meta-muse-client.ts"
   },
   "engines": {
     "node": ">=22.0.0"

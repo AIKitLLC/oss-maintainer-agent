@@ -51,9 +51,9 @@ def build_maintainer_agent_spec(generation: int = 0) -> dict[str, Any]:
         "llm_config": {
             "component_type": "VllmConfig",
             "id": "oss-maintainer-llm-config",
-            "name": "maintainer-default-model",
-            "model_id": "configured-via-ops",
-            "url": "http://localhost:8000/v1",
+            "name": "meta-muse-ember-1.1",
+            "model_id": "muse-ember-1.1",
+            "url": "https://api.meta.ai/v1",
         },
         "tools": [
             {

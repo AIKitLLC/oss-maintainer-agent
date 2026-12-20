@@ -64,3 +64,24 @@ export type {
   SelfRebuildOptions,
   SelfRebuildReport,
 } from "./self-rebuild-loop.ts";
+
+export {
+  META_API_KEY_ENVS,
+  META_DEFAULT_BASE_URL,
+  META_DEFAULT_MODEL,
+  META_DEFAULT_MODEL_CHAIN,
+  META_MAX_OUTPUT_TOKENS,
+  META_MODELS_ENV,
+  META_PROVIDER_NAME,
+  MetaMuseClient,
+  MetaMuseError,
+  isAllowedMetaBaseUrl,
+  resolveMetaMuseConfig,
+  summarizeMetaMuseReadiness,
+} from "./meta-muse-client.ts";
+export type {
+  MetaCompletionRequest,
+  MetaCompletionResponse,
+  MetaMuseConfig,
+  MetaMuseReadiness,
+} from "./meta-muse-client.ts";

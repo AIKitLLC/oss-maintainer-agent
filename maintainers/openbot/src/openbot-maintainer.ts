@@ -22,11 +22,13 @@ import {
   extractTsCodeGraph,
   resolveRuliteBinaryPath,
   runSelfRebuildLoop,
+  summarizeMetaMuseReadiness,
   writeCodegraphReceipt,
 } from "../../shared-ts-codegraph-mcp/src/index.ts";
 import type {
   CodegraphReceipt,
   CommandRunner,
+  MetaMuseReadiness,
   SelfRebuildReport,
 } from "../../shared-ts-codegraph-mcp/src/index.ts";
 
@@ -60,6 +62,7 @@ export interface OpenBotForkBinding {
 export interface OpenBotSelfCheckReport {
   project: "openbot";
   mode: string;
+  llmProvider: MetaMuseReadiness;
   forkBinding: OpenBotForkBinding;
   gates: OpenBotGateResult[];
   receipt: CodegraphReceipt | null;
@@ -354,6 +357,7 @@ export async function runOpenBotSelfCheck(options?: {
   return {
     project: "openbot",
     mode,
+    llmProvider: summarizeMetaMuseReadiness(),
     forkBinding,
     gates,
     receipt,

@@ -176,6 +176,17 @@ data class StudioMcpConfig(
     val exposedTools: List<String>,
 )
 
+data class LlmProviderConfig(
+    val provider: String,
+    val baseUrl: String,
+    val defaultModel: String,
+    val modelChain: List<String>,
+    val apiKeyEnvs: List<String>,
+    val modelsEnv: String,
+    val maxOutputTokens: Int,
+    val omitJsonObjectResponseFormat: Boolean,
+)
+
 data class ForkAutoMergePolicy(
     val enabled: Boolean,
     val targetScope: String,
@@ -237,7 +248,8 @@ data class RepoPair(
  * Loader and strict validator for `registry.yaml`, the single Source of Truth for the
  * 7 multi-repo upstream/fork pairs, language adapters, 12 Vital Gates, Extended & Custom
  * Gates, `rul-codegraph` MCP config, self-dogfooding policy, AI Kit Studio MCP v2 config,
- * Guild channels, state paths, branch patterns, and merge/upstream governance policy.
+ * default Meta Model API LLM provider config, Guild channels, state paths, branch patterns,
+ * and merge/upstream governance policy.
  *
  * Uses SnakeYAML's [SafeConstructor] (transitive compile dependency via `spring-boot-starter`)
  * so no custom classes can ever be instantiated during YAML parsing.
@@ -253,6 +265,7 @@ data class PairRegistry(
     val rulCodegraphMcp: RulCodegraphMcpConfig,
     val selfDogfoodPolicy: SelfDogfoodPolicy,
     val studioMcp: StudioMcpConfig,
+    val llmProvider: LlmProviderConfig,
     val mergePolicy: MergePolicy,
     val pairs: List<RepoPair>,
 ) {
@@ -356,6 +369,7 @@ data class PairRegistry(
         validateVitalGates(errors)
         validateExtendedAndDogfoodPolicies(errors)
         validateStudioMcp(errors)
+        validateLlmProvider(errors)
         validateMergePolicy(errors)
         validatePairs(definedGuilds, errors)
 
@@ -508,6 +522,33 @@ data class PairRegistry(
             studioMcp.exposedTools.size != EXPECTED_STUDIO_MCP_TOOLS.size
         ) {
             errors += "studio_mcp.exposed_tools must be $EXPECTED_STUDIO_MCP_TOOLS, got ${studioMcp.exposedTools}"
+        }
+    }
+
+    private fun validateLlmProvider(errors: MutableList<String>) {
+        if (llmProvider.provider != "meta-model-api") {
+            errors += "llm_provider.provider must be 'meta-model-api', got '${llmProvider.provider}'"
+        }
+        if (!llmProvider.baseUrl.startsWith("https://")) {
+            errors += "llm_provider.base_url must use https://, got '${llmProvider.baseUrl}'"
+        }
+        if (llmProvider.defaultModel != "muse-ember-1.1") {
+            errors += "llm_provider.default_model must be 'muse-ember-1.1', got '${llmProvider.defaultModel}'"
+        }
+        if (llmProvider.modelChain.isEmpty() || llmProvider.modelChain.first() != llmProvider.defaultModel) {
+            errors += "llm_provider.model_chain must be non-empty and start with default_model '${llmProvider.defaultModel}'"
+        }
+        if (!llmProvider.apiKeyEnvs.containsAll(listOf("META_API_KEY", "MODEL_API_KEY"))) {
+            errors += "llm_provider.api_key_envs must include META_API_KEY and MODEL_API_KEY, got ${llmProvider.apiKeyEnvs}"
+        }
+        if (llmProvider.modelsEnv != "OSM_META_MODELS") {
+            errors += "llm_provider.models_env must be 'OSM_META_MODELS', got '${llmProvider.modelsEnv}'"
+        }
+        if (llmProvider.maxOutputTokens <= 0) {
+            errors += "llm_provider.max_output_tokens must be > 0, got ${llmProvider.maxOutputTokens}"
+        }
+        if (!llmProvider.omitJsonObjectResponseFormat) {
+            errors += "llm_provider.omit_json_object_response_format must be true"
         }
     }
 
@@ -725,6 +766,7 @@ data class PairRegistry(
             val rulCodegraphMcp = parseRulCodegraphMcp(requireMap(root, "rul_codegraph_mcp", "root"))
             val selfDogfoodPolicy = parseSelfDogfoodPolicy(requireMap(root, "self_dogfood_policy", "root"))
             val studioMcp = parseStudioMcp(requireMap(root, "studio_mcp", "root"))
+            val llmProvider = parseLlmProvider(requireMap(root, "llm_provider", "root"))
             val mergePolicy = parseMergePolicy(requireMap(root, "merge_policy", "root"))
 
             val pairs = requireListOfMaps(root, "pairs", "root").mapIndexed { idx, m ->
@@ -783,6 +825,7 @@ data class PairRegistry(
                 rulCodegraphMcp = rulCodegraphMcp,
                 selfDogfoodPolicy = selfDogfoodPolicy,
                 studioMcp = studioMcp,
+                llmProvider = llmProvider,
                 mergePolicy = mergePolicy,
                 pairs = pairs,
             )
@@ -916,6 +959,22 @@ data class PairRegistry(
                 inboundServerName = requireString(m, "inbound_server_name", "studio_mcp"),
                 registrationReceipt = requireString(m, "registration_receipt", "studio_mcp"),
                 exposedTools = requireStringList(m, "exposed_tools", "studio_mcp"),
+            )
+
+        private fun parseLlmProvider(m: Map<String, Any?>): LlmProviderConfig =
+            LlmProviderConfig(
+                provider = requireString(m, "provider", "llm_provider"),
+                baseUrl = requireString(m, "base_url", "llm_provider"),
+                defaultModel = requireString(m, "default_model", "llm_provider"),
+                modelChain = requireStringList(m, "model_chain", "llm_provider"),
+                apiKeyEnvs = requireStringList(m, "api_key_envs", "llm_provider"),
+                modelsEnv = requireString(m, "models_env", "llm_provider"),
+                maxOutputTokens = requireInt(m, "max_output_tokens", "llm_provider"),
+                omitJsonObjectResponseFormat = requireBoolean(
+                    m,
+                    "omit_json_object_response_format",
+                    "llm_provider",
+                ),
             )
 
         private fun parseMergePolicy(m: Map<String, Any?>): MergePolicy {

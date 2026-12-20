@@ -207,6 +207,16 @@ class PairRegistryTest {
             ),
             studioMcp.exposedTools,
         )
+
+        val llm = registry.llmProvider
+        assertEquals("meta-model-api", llm.provider)
+        assertEquals("https://api.meta.ai/v1", llm.baseUrl)
+        assertEquals("muse-ember-1.1", llm.defaultModel)
+        assertEquals(listOf("muse-ember-1.1", "muse-ember-1.0"), llm.modelChain)
+        assertTrue(llm.apiKeyEnvs.containsAll(listOf("META_API_KEY", "MODEL_API_KEY")))
+        assertEquals("OSM_META_MODELS", llm.modelsEnv)
+        assertEquals(262_144, llm.maxOutputTokens)
+        assertTrue(llm.omitJsonObjectResponseFormat)
     }
 
     @Test
@@ -245,7 +255,7 @@ class PairRegistryTest {
     }
 
     @Test
-    fun `rejects weakened merge policy, dogfood policy, studio mcp policy, custom gate prefixes, and closed issue target`() {
+    fun `rejects weakened merge policy, dogfood policy, studio mcp policy, llm provider, custom gate prefixes, and closed issue target`() {
         val base = loadRepoRegistry()
 
         assertTrue(
@@ -286,6 +296,14 @@ class PairRegistryTest {
         assertTrue(
             base.copy(studioMcp = base.studioMcp.copy(exposedTools = listOf("osm.list_pairs")))
                 .validate().any { it.contains("exposed_tools") },
+        )
+        assertTrue(
+            base.copy(llmProvider = base.llmProvider.copy(omitJsonObjectResponseFormat = false))
+                .validate().any { it.contains("omit_json_object_response_format") },
+        )
+        assertTrue(
+            base.copy(llmProvider = base.llmProvider.copy(apiKeyEnvs = listOf("META_API_KEY")))
+                .validate().any { it.contains("api_key_envs") },
         )
         assertTrue(
             base.copy(

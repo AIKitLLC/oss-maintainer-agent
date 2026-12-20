@@ -38,6 +38,8 @@ AUTO_REBUILD_RERUN="true"
 CODEGRAPH_MAX_BLAST_RADIUS=""
 STUDIO_ORG="AIKitLLC"
 STUDIO_PROJECT=""
+META_MODELS="${OSM_META_MODELS:-muse-ember-1.1}"
+LLM_PROVIDERS="${OSM_LLM_PROVIDERS:-meta,openrouter,gemini}"
 OUTPUT_DIR=""
 TARGET_DIR=""
 REGISTRY_JSON_CACHE=""
@@ -59,6 +61,7 @@ Options:
   --codegraph-max-blast-radius <n>   Optional override for rul-codegraph MCP max_blast_radius_nodes threshold
   --studio-org <slug|id>             Optional AI Kit Studio org slug or ID for register-studio-mcp (default: AIKitLLC)
   --studio-project <id|name>         Optional AI Kit Studio project ID or name for register-studio-mcp
+  --meta-models <chain>              Meta Model API Muse fallback chain (default: muse-ember-1.1 on https://api.meta.ai/v1)
   --allow-closed-issue               Override closed-issue refusal guard in bug-fix-scaffold (default: false)
   --target-dir <dir>                 Local checkout directory of target fork (optional)
   --output-dir <dir>                 Directory for JSON/Markdown report artifacts (default: <repo-root>/out/multi-repo-maintainer)
@@ -169,6 +172,14 @@ parse_args() {
         STUDIO_PROJECT="${1#*=}"
         shift
         ;;
+      --meta-models)
+        META_MODELS="$2"
+        shift 2
+        ;;
+      --meta-models=*)
+        META_MODELS="${1#*=}"
+        shift
+        ;;
       --allow-closed-issue)
         ALLOW_CLOSED_ISSUE="true"
         shift
@@ -224,6 +235,8 @@ parse_args() {
   export OSM_CODEGRAPH_MAX_BLAST_RADIUS="${CODEGRAPH_MAX_BLAST_RADIUS}"
   export OSM_STUDIO_ORG="${STUDIO_ORG}"
   export OSM_STUDIO_PROJECT="${STUDIO_PROJECT}"
+  export OSM_META_MODELS="${META_MODELS}"
+  export OSM_LLM_PROVIDERS="${LLM_PROVIDERS}"
   export OSM_RULITE_MCP_BIN="${OSM_RULITE_MCP_BIN:-${HOME}/.local/bin/rulite-mcp}"
 }
 

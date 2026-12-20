@@ -16,18 +16,25 @@
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import {
+  META_DEFAULT_BASE_URL,
+  META_DEFAULT_MODEL,
+  META_MAX_OUTPUT_TOKENS,
+  MetaMuseClient,
   RulCodegraphClient,
   detectRuntimeDrift,
   extractTsCodeGraph,
   loadRuntimeManifest,
+  resolveMetaMuseConfig,
   resolveRuliteBinaryPath,
   runSelfRebuildLoop,
   scrubEnvironment,
   stripCommentsPreservingLines,
+  summarizeMetaMuseReadiness,
 } from "../src/index.ts";
 
 function makeTempDir(prefix: string): string {
@@ -247,5 +254,74 @@ test("live rulite-mcp client ingests TS via native lang='ts', runs blast radius 
     }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("resolveMetaMuseConfig defaults to muse-ember-1.1 on api.meta.ai and honors MODEL_API_KEY alias", () => {
+  const aliasVal = ["meta", "alias", "unit"].join("-");
+  const cfg = resolveMetaMuseConfig({ MODEL_API_KEY: aliasVal });
+  assert.equal(cfg.provider, "meta-model-api");
+  assert.equal(cfg.baseUrl, META_DEFAULT_BASE_URL);
+  assert.equal(cfg.defaultModel, META_DEFAULT_MODEL);
+  assert.deepEqual(cfg.modelChain, ["muse-ember-1.1", "muse-ember-1.0"]);
+  assert.equal(cfg.keyEnvSource, "MODEL_API_KEY");
+  assert.equal(cfg.maxOutputTokens, META_MAX_OUTPUT_TOKENS);
+  assert.equal(cfg.omitJsonObjectResponseFormat, true);
+
+  const summary = summarizeMetaMuseReadiness({ MODEL_API_KEY: aliasVal });
+  assert.equal(summary.key_configured, true);
+  assert.equal(summary.key_env_source, "MODEL_API_KEY");
+  assert.equal(JSON.stringify(summary).includes(aliasVal), false);
+});
+
+test("MetaMuseClient sends max_tokens 262144, omits response_format, and falls back across OSM_META_MODELS", async () => {
+  const received: Array<{ auth: string; body: Record<string, unknown> }> = [];
+  const server = http.createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    req.on("end", () => {
+      const raw = Buffer.concat(chunks).toString("utf8");
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      received.push({
+        auth: String(req.headers.authorization ?? ""),
+        body: parsed,
+      });
+      if (parsed.model === "muse-ember-1.1") {
+        res.writeHead(503, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "transient" }));
+        return;
+      }
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({ ok: true }) } }],
+        }),
+      );
+    });
+  });
+
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const addr = server.address();
+    assert.ok(addr && typeof addr === "object");
+    const mockKey = ["meta", "unit", "placeholder"].join("-");
+    const client = MetaMuseClient.fromEnv({
+      META_API_KEY: mockKey,
+      OSM_META_BASE_URL: `http://127.0.0.1:${addr.port}/v1`,
+      OSM_META_MODELS: "muse-ember-1.1,muse-ember-1.0",
+    });
+    const out = await client.complete({ system: "sys", user: "usr" });
+    assert.equal(out.model, "muse-ember-1.0");
+    assert.equal(out.attempts, 2);
+    assert.equal(out.text, JSON.stringify({ ok: true }));
+    assert.equal(received.length, 2);
+    assert.equal(received[0].auth, `Bearer ${mockKey}`);
+    assert.equal(received[0].body.model, "muse-ember-1.1");
+    assert.equal(received[0].body.max_tokens, 262_144);
+    assert.equal("response_format" in received[0].body, false);
+    assert.equal(received[1].body.model, "muse-ember-1.0");
+    assert.equal("response_format" in received[1].body, false);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });

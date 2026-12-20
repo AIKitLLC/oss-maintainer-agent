@@ -120,15 +120,34 @@ class MultiRepoWorkflowContractTest {
         assertTrue(content.contains("codegraph_max_blast_radius:"), "Missing codegraph_max_blast_radius input")
         assertTrue(content.contains("studio_org:"), "Missing studio_org input")
         assertTrue(content.contains("studio_project:"), "Missing studio_project input")
+        assertTrue(content.contains("meta_models:"), "Missing meta_models input")
+        assertTrue(content.contains("default: \"muse-ember-1.1\""), "meta_models must default to muse-ember-1.1")
+        assertTrue(content.contains("META_API_KEY: \${{ secrets.META_API_KEY }}"), "Must pass META_API_KEY secret via env:")
+        assertTrue(content.contains("MODEL_API_KEY: \${{ secrets.MODEL_API_KEY }}"), "Must pass MODEL_API_KEY secret via env:")
+        assertTrue(
+            content.contains("OSM_META_MODELS: \${{ inputs.meta_models || 'muse-ember-1.1' }}"),
+            "Must pass OSM_META_MODELS via env:",
+        )
+        assertTrue(
+            content.contains("OSM_LLM_PROVIDERS: \"meta,openrouter,gemini\""),
+            "Must set OSM_LLM_PROVIDERS with meta first",
+        )
 
         // rulite-mcp cache and bootstrap wiring.
         assertTrue(content.contains("~/.local/bin/rulite-mcp"), "Workflow must cache ~/.local/bin/rulite-mcp")
         assertTrue(content.contains("scripts/build-rulite-mcp.sh"), "Workflow must invoke scripts/build-rulite-mcp.sh")
 
-        // Safe least-privilege permissions: issues must stay read-only.
-        assertTrue(content.contains("contents: write"), "Expected contents: write permission")
-        assertTrue(content.contains("pull-requests: write"), "Expected pull-requests: write permission")
-        assertTrue(content.contains("issues: read"), "Expected issues: read permission")
+        // Safe least-privilege permissions: top-level contents: read, job-level write perms, issues read-only.
+        val topLevelSection = content.substringBefore("\njobs:")
+        assertTrue(
+            Regex("""(?m)^permissions:\s*\n\s+contents:\s*read\s*$""").containsMatchIn(topLevelSection),
+            "Top-level permissions must be least-privilege contents: read",
+        )
+        assertFalse(topLevelSection.contains("contents: write"), "Top-level permissions must not grant contents: write")
+        assertTrue(content.contains("timeout-minutes: 30"), "Job must declare timeout-minutes: 30")
+        assertTrue(content.contains("contents: write"), "Expected job-level contents: write permission")
+        assertTrue(content.contains("pull-requests: write"), "Expected job-level pull-requests: write permission")
+        assertTrue(content.contains("issues: read"), "Expected job-level issues: read permission")
         assertFalse(content.contains("issues: write"), "issues: write is forbidden in multi-repo-maintainer.yml")
 
         // Ensure inputs are never interpolated directly inside run: blocks (passed via env:).
@@ -182,6 +201,8 @@ class MultiRepoWorkflowContractTest {
         assertTrue(content.contains("--codegraph-max-blast-radius"), "Missing --codegraph-max-blast-radius flag")
         assertTrue(content.contains("--studio-org"), "Missing --studio-org flag")
         assertTrue(content.contains("--studio-project"), "Missing --studio-project flag")
+        assertTrue(content.contains("--meta-models"), "Missing --meta-models flag")
+        assertTrue(content.contains("OSM_META_MODELS"), "Missing OSM_META_MODELS export")
         assertTrue(content.contains("registry.yaml"), "Runner script must reference registry.yaml")
         assertTrue(content.contains("schemas/"), "Runner script must validate against schemas/")
         assertTrue(content.contains("triage-state/"), "Runner script must reference triage-state/")

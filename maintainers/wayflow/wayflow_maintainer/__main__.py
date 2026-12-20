@@ -106,6 +106,7 @@ def main(argv: list[str] | None = None) -> int:
             "adapter_backend": adapter.backend,
             "adapter_version": adapter.version,
             "conversation_id": state.conversation_id,
+            "llm_provider": rt.llm_config.to_summary(),
             "mcp_live": mcp_bin is not None,
             "codegraph_passed": codegraph_ok,
             "codegraph_receipt": receipt,

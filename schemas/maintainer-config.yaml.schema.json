@@ -14,6 +14,7 @@
     "fork_repo",
     "dogfood",
     "rul_codegraph_mcp",
+    "llm_provider",
     "gates"
   ],
   "properties": {
@@ -51,6 +52,9 @@
     },
     "rul_codegraph_mcp": {
       "$ref": "#/$defs/rulCodegraphMcpConfig"
+    },
+    "llm_provider": {
+      "$ref": "#/$defs/llmProviderConfig"
     },
     "gates": {
       "$ref": "#/$defs/gatesConfig"
@@ -394,6 +398,76 @@
           "items": {
             "$ref": "#/$defs/customGateDef"
           }
+        }
+      }
+    },
+    "llmProviderConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "base_url",
+        "default_model",
+        "model_chain",
+        "api_key_envs",
+        "models_env",
+        "max_output_tokens",
+        "omit_json_object_response_format"
+      ],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "base_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^(https://|http://(127\\.0\\.0\\.1|localhost|\\[::1\\])(:[0-9]+)?(/.*)?)"
+        },
+        "default_model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model_chain": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "api_key_envs": {
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$"
+          },
+          "allOf": [
+            {
+              "contains": {
+                "const": "META_API_KEY"
+              }
+            },
+            {
+              "contains": {
+                "const": "MODEL_API_KEY"
+              }
+            }
+          ]
+        },
+        "models_env": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        "max_output_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "omit_json_object_response_format": {
+          "type": "boolean"
         }
       }
     }

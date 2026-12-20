@@ -16,9 +16,11 @@
 package net.aikit.ossmaintainer.dogfood
 
 import net.aikit.ossmaintainer.domain.RepoRef
+import net.aikit.ossmaintainer.llm.LlmProviderEndpoint
 import org.yaml.snakeyaml.LoaderOptions
 import org.yaml.snakeyaml.Yaml
 import org.yaml.snakeyaml.constructor.SafeConstructor
+import java.net.URI
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
@@ -119,6 +121,27 @@ data class MaintainerConfigOverrides(
             forkDirOverride == null && env.isEmpty()
 }
 
+data class LlmProviderConfig(
+    val provider: String = DEFAULT_PROVIDER,
+    val baseUrl: String = DEFAULT_BASE_URL,
+    val defaultModel: String = DEFAULT_MODEL,
+    val modelChain: List<String> = DEFAULT_MODEL_CHAIN,
+    val apiKeyEnvs: List<String> = DEFAULT_API_KEY_ENVS,
+    val modelsEnv: String = DEFAULT_MODELS_ENV,
+    val maxOutputTokens: Int = DEFAULT_MAX_OUTPUT_TOKENS,
+    val omitJsonObjectResponseFormat: Boolean = true,
+) {
+    companion object {
+        const val DEFAULT_PROVIDER = "meta-model-api"
+        const val DEFAULT_BASE_URL = LlmProviderEndpoint.MetaModelApi.DEFAULT_BASE_URL
+        const val DEFAULT_MODEL = LlmProviderEndpoint.MetaModelApi.DEFAULT_MODEL
+        val DEFAULT_MODEL_CHAIN: List<String> = listOf("muse-ember-1.1", "muse-ember-1.0")
+        val DEFAULT_API_KEY_ENVS: List<String> = listOf("META_API_KEY", "MODEL_API_KEY")
+        const val DEFAULT_MODELS_ENV = "OSM_META_MODELS"
+        const val DEFAULT_MAX_OUTPUT_TOKENS = LlmProviderEndpoint.MetaModelApi.MAX_OUTPUT_TOKENS
+    }
+}
+
 /**
  * Per-pair customizable configuration loaded from `maintainers/<project>/maintainer.yaml`.
  *
@@ -132,6 +155,7 @@ data class MaintainerConfig(
     val langTag: String,
     val upstreamRepo: String,
     val forkRepo: String,
+    val llmProvider: LlmProviderConfig = LlmProviderConfig(),
     val dogfood: DogfoodConfig,
     val rulCodegraphMcp: RulCodegraphMcpConfig,
     val gates: GatesConfig,
@@ -153,6 +177,7 @@ data class MaintainerConfig(
         if (overrides.isEmpty()) return this
 
         val thresholds = linkedMapOf<String, Double>().apply { putAll(gates.thresholds) }
+        var llm = llmProvider
         var policy = dogfood.selfRebuildPolicy
         var codegraph = rulCodegraphMcp
         var dogfoodCfg = dogfood
@@ -162,6 +187,16 @@ data class MaintainerConfig(
         overrides.env.forEach { (key, value) ->
             if (value.isBlank()) return@forEach
             when {
+                key == llm.modelsEnv || key == LlmProviderConfig.DEFAULT_MODELS_ENV -> {
+                    val models = value.split(',')
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .distinct()
+                    if (models.isNotEmpty()) {
+                        llm = llm.copy(defaultModel = models.first(), modelChain = models)
+                    }
+                }
+
                 key.startsWith("OSM_THRESHOLD_") -> {
                     val thresholdKey = key.removePrefix("OSM_THRESHOLD_").lowercase()
                     thresholds[thresholdKey] = parseDoubleOverride(value, "env $key")
@@ -207,6 +242,19 @@ data class MaintainerConfig(
         overrides.setValues.forEach { (key, value) ->
             when {
                 key == "fork_dir" -> Unit // Handled by resolveForkDir()
+                key == "llm.default_model" -> {
+                    val model = value.trim()
+                    val chain = if (model.isBlank()) {
+                        llm.modelChain
+                    } else {
+                        listOf(model) + llm.modelChain.filterNot { it == model }
+                    }
+                    llm = llm.copy(defaultModel = model, modelChain = chain)
+                }
+
+                key == "llm.base_url" ->
+                    llm = llm.copy(baseUrl = value.trim())
+
                 key.startsWith("threshold.") -> {
                     val name = key.removePrefix("threshold.")
                     require(name.isNotBlank()) { "Override key '$key' must specify a threshold name" }
@@ -271,6 +319,7 @@ data class MaintainerConfig(
         }
 
         return copy(
+            llmProvider = llm,
             dogfood = dogfoodCfg.copy(selfRebuildPolicy = policy),
             rulCodegraphMcp = codegraph,
             gates = gates.copy(
@@ -305,6 +354,39 @@ data class MaintainerConfig(
         if (fork == null) errors += "fork_repo '$forkRepo' must be valid owner/repo"
         if (upstreamRepo.equals(forkRepo, ignoreCase = true)) {
             errors += "upstream_repo and fork_repo must differ for project '$project'"
+        }
+
+        if (llmProvider.provider.isBlank()) {
+            errors += "llm_provider.provider must not be blank"
+        }
+        if (!isValidLlmBaseUrl(llmProvider.baseUrl)) {
+            errors += "llm_provider.base_url '${llmProvider.baseUrl}' must use https:// or loopback http://"
+        }
+        if (llmProvider.defaultModel.isBlank()) {
+            errors += "llm_provider.default_model must not be blank"
+        }
+        if (llmProvider.modelChain.isEmpty() || llmProvider.modelChain.any { it.isBlank() }) {
+            errors += "llm_provider.model_chain must be a non-empty list of non-blank model IDs"
+        } else if (llmProvider.modelChain.first() != llmProvider.defaultModel) {
+            errors += "llm_provider.model_chain must start with default_model '${llmProvider.defaultModel}' (got '${llmProvider.modelChain.first()}')"
+        }
+        val missingKeyEnvs = LlmProviderConfig.DEFAULT_API_KEY_ENVS - llmProvider.apiKeyEnvs.toSet()
+        if (missingKeyEnvs.isNotEmpty()) {
+            errors += "llm_provider.api_key_envs must include ${missingKeyEnvs.sorted()}"
+        }
+        llmProvider.apiKeyEnvs.forEach { envName ->
+            if (!ENV_VAR_REGEX.matches(envName)) {
+                errors += "llm_provider.api_key_envs entry '$envName' must be a valid uppercase env var name"
+            }
+        }
+        if (!ENV_VAR_REGEX.matches(llmProvider.modelsEnv)) {
+            errors += "llm_provider.models_env '${llmProvider.modelsEnv}' must be a valid uppercase env var name"
+        }
+        if (llmProvider.maxOutputTokens <= 0) {
+            errors += "llm_provider.max_output_tokens must be > 0"
+        }
+        if (llmProvider.provider == LlmProviderConfig.DEFAULT_PROVIDER && !llmProvider.omitJsonObjectResponseFormat) {
+            errors += "llm_provider.omit_json_object_response_format must be true for '${LlmProviderConfig.DEFAULT_PROVIDER}'"
         }
 
         if (dogfood.runtimeName.isBlank()) errors += "dogfood.runtime_name must not be blank"
@@ -512,6 +594,7 @@ data class MaintainerConfig(
             val loaded = yaml.load<Any>(yamlContent)
             val root = asMap(loaded, "root")
 
+            val llmProviderMap = requireMap(root, "llm_provider", "root")
             val dogfoodMap = requireMap(root, "dogfood", "root")
             val driftMap = requireMap(dogfoodMap, "drift_detection", "dogfood")
             val lifecycleMap = requireMap(dogfoodMap, "lifecycle_commands", "dogfood")
@@ -545,6 +628,20 @@ data class MaintainerConfig(
                 langTag = requireString(root, "lang_tag", "root"),
                 upstreamRepo = requireString(root, "upstream_repo", "root"),
                 forkRepo = requireString(root, "fork_repo", "root"),
+                llmProvider = LlmProviderConfig(
+                    provider = requireString(llmProviderMap, "provider", "llm_provider"),
+                    baseUrl = requireString(llmProviderMap, "base_url", "llm_provider"),
+                    defaultModel = requireString(llmProviderMap, "default_model", "llm_provider"),
+                    modelChain = requireStringList(llmProviderMap, "model_chain", "llm_provider"),
+                    apiKeyEnvs = requireStringList(llmProviderMap, "api_key_envs", "llm_provider"),
+                    modelsEnv = requireString(llmProviderMap, "models_env", "llm_provider"),
+                    maxOutputTokens = requireInt(llmProviderMap, "max_output_tokens", "llm_provider"),
+                    omitJsonObjectResponseFormat = requireBoolean(
+                        llmProviderMap,
+                        "omit_json_object_response_format",
+                        "llm_provider",
+                    ),
+                ),
                 dogfood = DogfoodConfig(
                     runtimeName = requireString(dogfoodMap, "runtime_name", "dogfood"),
                     runtimeArtifact = requireString(dogfoodMap, "runtime_artifact", "dogfood"),
@@ -611,6 +708,16 @@ data class MaintainerConfig(
                 "false", "0", "no" -> false
                 else -> throw IllegalArgumentException("Expected boolean for $source, got '$value'")
             }
+
+        private fun isValidLlmBaseUrl(rawUrl: String): Boolean {
+            val uri = runCatching { URI.create(rawUrl.trim()) }.getOrNull() ?: return false
+            val host = uri.host?.lowercase() ?: return false
+            return when (uri.scheme?.lowercase()) {
+                "https" -> host.isNotBlank()
+                "http" -> host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]"
+                else -> false
+            }
+        }
 
         private fun asMap(value: Any?, ctx: String): Map<String, Any?> {
             require(value is Map<*, *>) { "Expected YAML mapping at $ctx" }

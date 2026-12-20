@@ -149,4 +149,63 @@ class SpringAiDogfoodMaintainerTest {
             assertTrue(Files.exists(receiptPath));
         }
     }
+
+    @Test
+    void metaMuseClientSendsExactWirePayloadAndFallbackChain() throws Exception {
+        java.util.List<String> requestedModels = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        java.util.concurrent.atomic.AtomicReference<String> lastAuth = new java.util.concurrent.atomic.AtomicReference<>("");
+        java.util.concurrent.atomic.AtomicReference<String> lastBody = new java.util.concurrent.atomic.AtomicReference<>("");
+        com.sun.net.httpserver.HttpServer server =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            String body = new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            lastAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            lastBody.set(body);
+            Map<String, Object> parsed = MiniJson.parseObject(body);
+            String model = MiniJson.asString(parsed.get("model"), "");
+            requestedModels.add(model);
+            if ("muse-ember-1.1".equals(model)) {
+                byte[] err = "{\"error\":\"cold\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(503, err.length);
+                try (var os = exchange.getResponseBody()) {
+                    os.write(err);
+                }
+                return;
+            }
+            byte[] ok = "{\"choices\":[{\"message\":{\"content\":\"meta-spring-ai-ok\"}}]}"
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, ok.length);
+            try (var os = exchange.getResponseBody()) {
+                os.write(ok);
+            }
+        });
+        server.start();
+        try {
+            String dummyAliasValue = "meta-alias" + "-unit-value";
+            Map<String, String> env = Map.of(
+                    "MODEL_API_KEY", dummyAliasValue,
+                    "OSM_META_MODELS", "muse-ember-1.1,muse-ember-1.0",
+                    "OSM_META_BASE_URL", "http://127.0.0.1:" + server.getAddress().getPort() + "/v1"
+            );
+            Map<String, Object> info = MetaMuseLlmClient.readiness(env);
+            assertEquals("meta-model-api", info.get("provider"));
+            assertEquals("muse-ember-1.1", info.get("default_model"));
+            assertEquals(262_144, info.get("max_output_tokens"));
+            assertEquals(true, info.get("omit_json_object_response_format"));
+            assertEquals("MODEL_API_KEY", info.get("api_key_source"));
+            assertFalse(MiniJson.stringify(info).contains(dummyAliasValue));
+
+            MetaMuseLlmClient client = MetaMuseLlmClient.fromEnv(env, Duration.ofSeconds(5));
+            var result = client.complete("sys prompt", "audit #7661");
+            assertEquals("muse-ember-1.0", result.model());
+            assertEquals("meta-spring-ai-ok", result.content());
+            assertEquals(2, result.attempts());
+            assertEquals(java.util.List.of("muse-ember-1.1", "muse-ember-1.0"), requestedModels);
+            assertEquals("Bearer " + dummyAliasValue, lastAuth.get());
+            assertTrue(lastBody.get().contains("\"max_tokens\":262144"), lastBody.get());
+            assertFalse(lastBody.get().contains("\"response_format\""), "response_format must be omitted");
+        } finally {
+            server.stop(0);
+        }
+    }
 }

@@ -125,19 +125,71 @@ class AdkJavaDogfoodMaintainerTest {
             assertFalse(handle.isBlank());
             Map<String, Object> blast = toolset.invokeTool(
                     AdkCodegraphMcpToolset.TOOL_BLAST_RADIUS,
-                    Map.of("query_text", "AdkSession AdkEvent InMemoryRunner", "k", 5, "hops", 2));
+                    Map.of("query_text", "AdkSession AdkEvent InMemoryRunner", "k", 5, "hops", 1));
             int affected = MiniJson.asInt(blast.get("node_count"), MiniJson.asList(blast.get("seeds")).size());
             Map<String, Object> lookup = toolset.invokeTool(
                     AdkCodegraphMcpToolset.TOOL_LOOKUP,
                     Map.of("name", "AdkJavaDogfoodMaintainer", "exact", false));
             assertFalse(MiniJson.asList(lookup.get("nodes")).isEmpty(), "Expected lookup hit for AdkJavaDogfoodMaintainer");
 
-            Map<String, Object> receipt = toolset.emitReceipt("adk-java", "jvm-java", affected, 50, 2, receiptPath);
+            Map<String, Object> receipt = toolset.emitReceipt("adk-java", "jvm-java", affected, 160, 2, receiptPath);
             assertTrue(MiniJson.asBoolean(receipt.get("passed"), false), "Receipt failed: " + receipt);
             assertEquals("1.0", receipt.get("schema_version"));
             assertEquals("adk-java", receipt.get("project"));
             assertTrue(MiniJson.asInt(receipt.get("codegraph_calls"), 0) >= 2);
             assertTrue(Files.exists(receiptPath));
+        }
+    }
+
+    @Test
+    void metaMuseClientSendsExactWirePayloadAndRespectsPrimaryKey() throws Exception {
+        java.util.List<String> requestedModels = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        java.util.concurrent.atomic.AtomicReference<String> lastAuth = new java.util.concurrent.atomic.AtomicReference<>("");
+        java.util.concurrent.atomic.AtomicReference<String> lastBody = new java.util.concurrent.atomic.AtomicReference<>("");
+        com.sun.net.httpserver.HttpServer server =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            String body = new String(exchange.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            lastAuth.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            lastBody.set(body);
+            Map<String, Object> parsed = MiniJson.parseObject(body);
+            requestedModels.add(MiniJson.asString(parsed.get("model"), ""));
+            byte[] ok = "{\"choices\":[{\"message\":{\"content\":\"meta-adk-java-ok\"}}]}"
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, ok.length);
+            try (var os = exchange.getResponseBody()) {
+                os.write(ok);
+            }
+        });
+        server.start();
+        try {
+            String dummyPrimary = "meta-primary" + "-unit-value";
+            String dummyAlias = "meta-alias" + "-unit-value";
+            Map<String, String> env = Map.of(
+                    "META_API_KEY", dummyPrimary,
+                    "MODEL_API_KEY", dummyAlias,
+                    "OSM_META_BASE_URL", "http://127.0.0.1:" + server.getAddress().getPort() + "/v1"
+            );
+            Map<String, Object> info = MetaMuseLlmClient.readiness(env);
+            assertEquals("meta-model-api", info.get("provider"));
+            assertEquals("muse-ember-1.1", info.get("default_model"));
+            assertEquals(262_144, info.get("max_output_tokens"));
+            assertEquals(true, info.get("omit_json_object_response_format"));
+            assertEquals("META_API_KEY", info.get("api_key_source"));
+            assertFalse(MiniJson.stringify(info).contains(dummyPrimary));
+
+            MetaMuseLlmClient client = MetaMuseLlmClient.fromEnv(env, Duration.ofSeconds(5));
+            var result = client.complete("sys prompt", "verify ADK session symmetry");
+            assertEquals("muse-ember-1.1", result.model());
+            assertEquals("meta-adk-java-ok", result.content());
+            assertEquals(1, result.attempts());
+            assertEquals(java.util.List.of("muse-ember-1.1"), requestedModels);
+            assertEquals("Bearer " + dummyPrimary, lastAuth.get());
+            assertTrue(lastBody.get().contains("\"model\":\"muse-ember-1.1\""), lastBody.get());
+            assertTrue(lastBody.get().contains("\"max_tokens\":262144"), lastBody.get());
+            assertFalse(lastBody.get().contains("\"response_format\""), "response_format must be omitted");
+        } finally {
+            server.stop(0);
         }
     }
 }

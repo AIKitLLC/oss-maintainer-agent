@@ -637,7 +637,7 @@ class GcpMetadataIdTokenSupplier(
 /** Builds a guarded, ordered free-tier / self-hosted provider chain solely from runtime environment variables. */
 object FreeLlmProviders {
 
-    val DEFAULT_ORDER = listOf("colab", "custom", "gemini", "vertex", "openrouter", "nvidia", "groq")
+    val DEFAULT_ORDER = listOf("colab", "custom", "meta", "gemini", "vertex", "openrouter", "nvidia", "groq")
 
     private val COLAB_CONNECT_TIMEOUT: Duration = Duration.ofSeconds(3)
     private val COLAB_REQUEST_TIMEOUT: Duration = Duration.ofSeconds(15)
@@ -705,6 +705,27 @@ object FreeLlmProviders {
                                 ),
                                 apiKeySupplier = supplier,
                                 requestTimeout = Duration.ofSeconds(timeoutSec),
+                            )
+                            ports += GuardedLlmPort(raw, gate, dailyBudget)
+                        }
+                    }
+                }
+                "meta", "meta-model-api" -> {
+                    val key = nonBlank(env, "META_API_KEY") ?: nonBlank(env, "MODEL_API_KEY")
+                    if (key != null) {
+                        val baseUrl = nonBlank(env, "OSM_META_BASE_URL") ?: LlmProviderEndpoint.MetaModelApi.DEFAULT_BASE_URL
+                        val rawModels = nonBlank(env, "OSM_META_MODELS")
+                            ?: nonBlank(env, "OSM_META_MODEL")
+                            ?: LlmProviderEndpoint.MetaModelApi.DEFAULT_MODEL
+                        val models = rawModels.split(",")
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinct()
+                            .ifEmpty { listOf(LlmProviderEndpoint.MetaModelApi.DEFAULT_MODEL) }
+                        for (model in models) {
+                            val raw = OpenAiCompatibleFreeLlmPort(
+                                endpoint = LlmProviderEndpoint.MetaModelApi(model = model, baseUrl = baseUrl),
+                                apiKeySupplier = { nonBlank(env, "META_API_KEY") ?: nonBlank(env, "MODEL_API_KEY") },
                             )
                             ports += GuardedLlmPort(raw, gate, dailyBudget)
                         }

@@ -341,6 +341,7 @@ public final class AdkJavaDogfoodMaintainer {
                     "tools", AdkCodegraphMcpToolset.declaredToolNames(),
                     "fork_llm_agent_linked", bridge.llmAgentLinked(),
                     "fork_runner_linked", bridge.runnerLinked(),
+                    "llm_provider", MetaMuseLlmClient.readiness(System.getenv()),
                     "gates", List.of(
                             Map.of("id", g1.gateId(), "passed", g1.passed(), "detail", g1.detail()),
                             Map.of("id", g2.gateId(), "passed", g2.passed(), "detail", g2.detail())

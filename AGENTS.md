@@ -4,12 +4,12 @@ This repository is a multi-repo maintainer agent and cross-framework learning ha
 
 ## Source of Truth (SSOT)
 
-1. **`registry.yaml`** — single source of truth for all 7 registered upstream/fork pairs (`embabel-agent`, `spring-ai`, `adk-java`, `cloudflare-agents`, `wayflow`, `agent-spec`, `openbot`), language adapters, Guild channels, branch patterns, 12 Vital Gates, extended/custom gates, `rul_codegraph_mcp`, `self_dogfood_policy`, `studio_mcp`, and merge policy.
-2. **`maintainers/<project>/maintainer.yaml`** — customizable per-fork dogfood lifecycle config, `rul-codegraph` MCP settings, thresholds, and `GATE-CUSTOM-*` checks.
+1. **`registry.yaml`** — single source of truth for all 7 registered upstream/fork pairs (`embabel-agent`, `spring-ai`, `adk-java`, `cloudflare-agents`, `wayflow`, `agent-spec`, `openbot`), language adapters, Guild channels, branch patterns, 12 Vital Gates, extended/custom gates, `rul_codegraph_mcp`, `self_dogfood_policy`, `studio_mcp`, unified default `llm_provider` (`meta-model-api` / `muse-ember-1.1` on `https://api.meta.ai/v1`), and merge policy.
+2. **`maintainers/<project>/maintainer.yaml`** — customizable per-fork dogfood lifecycle config, `rul-codegraph` MCP settings, `llm_provider` (`muse-ember-1.1`, `META_API_KEY`/`MODEL_API_KEY`, `OSM_META_MODELS`, `max_output_tokens: 262144`, `omit_json_object_response_format: true`), thresholds, and `GATE-CUSTOM-*` checks.
 3. **`triage-state/<project>/`** and **`triage-state/studio-mcp-registration.json`** — per-pair state (`metrics.jsonl`, `lessons.json`, `xref-index.json`, `runtime-manifest.json`, `benchmarks/` including `codegraph-receipt.json`) plus redacted Studio MCP registration receipt. Never commit fabricated PR numbers, SHAs, benchmark scores (`unmappedClaims == 0`), or tokens.
 4. **`schemas/`** — **8** Draft 2020-12 JSON Schemas validating state, configs, registration, and registry (`registry.yaml.schema.json`, `maintainer-config.yaml.schema.json`, `runtime-manifest.json.schema.json`, `codegraph-receipt.json.schema.json`, `metrics.jsonl.schema.json`, `lessons.json.schema.json`, `xref-index.json.schema.json`, `studio-mcp-registration.json.schema.json`).
 5. **Per-fork `AGENTS.md`** — target repository-specific rules win on local implementation details inside that fork.
-6. **Governance & taxonomy docs** — [`docs/SEVEN-AXES-AND-VITAL-GATES.md`](docs/SEVEN-AXES-AND-VITAL-GATES.md), [`docs/CROSS-LEARNING-TAXONOMY.md`](docs/CROSS-LEARNING-TAXONOMY.md), [`docs/POLYGLOT-DOGFOOD-AND-CODEGRAPH.md`](docs/POLYGLOT-DOGFOOD-AND-CODEGRAPH.md), [`docs/ECOSYSTEM.md`](docs/ECOSYSTEM.md), and [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md).
+6. **Governance & taxonomy docs** — [`docs/SEVEN-AXES-AND-VITAL-GATES.md`](docs/SEVEN-AXES-AND-VITAL-GATES.md), [`docs/CROSS-LEARNING-TAXONOMY.md`](docs/CROSS-LEARNING-TAXONOMY.md), [`docs/POLYGLOT-DOGFOOD-AND-CODEGRAPH.md`](docs/POLYGLOT-DOGFOOD-AND-CODEGRAPH.md), [`docs/ECOSYSTEM.md`](docs/ECOSYSTEM.md), [`docs/FREE_LLM.md`](docs/FREE_LLM.md), and [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md).
 
 ## Merge, Upstream & Trigger Governance
 
