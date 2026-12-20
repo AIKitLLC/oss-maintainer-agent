@@ -6,11 +6,11 @@
     "ahead" : 62,
     "behind" : 3,
     "inSync" : false,
-    "checkedAt" : "2026-12-20T03:01:15.315435734Z"
+    "checkedAt" : "2026-12-20T03:21:13.125848311Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-20T03:01:16.046490367Z",
+    "checkedAt" : "2026-12-20T03:21:13.837197301Z",
     "recentCiRuns" : [ {
       "id" : 50571940279,
       "workflowName" : "Deploy Snapshots",
@@ -498,17 +498,6 @@
     "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 0 day(s) ago" ]
   }, {
     "rank" : 2,
-    "number" : 2349,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2349",
-    "kind" : "BUG",
-    "score" : 0.9935483870967743,
-    "commentCount" : 5,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Lucene: chunks read back from the index get their own id as parentId",
-    "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=1.00: Issue describes incorrect parentId assignment and data leaks during deletion in Luce", "updated 1 day(s) ago" ]
-  }, {
-    "rank" : 3,
     "number" : 1813,
     "url" : "https://github.com/embabel/embabel-agent/issues/1813",
     "kind" : "BUG",
@@ -519,7 +508,7 @@
     "titleExcerpt" : "createObject with Google GenAI thinking fails: answer JSON never selected from multi-part response",
     "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 2 day(s) ago" ]
   }, {
-    "rank" : 4,
+    "rank" : 3,
     "number" : 2346,
     "url" : "https://github.com/embabel/embabel-agent/issues/2346",
     "kind" : "BUG",
@@ -529,6 +518,17 @@
     "coveredByForkPr" : null,
     "titleExcerpt" : "Async Tool as a vehicle to control slow tools (a.k.a LLM call timeout covers the whole tool loop, so slow tools trigger ",
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Timeout covers the entire tool loop instead of per-request, causing unintended retri", "updated 2 day(s) ago" ]
+  }, {
+    "rank" : 4,
+    "number" : 2349,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2349",
+    "kind" : "BUG",
+    "score" : 0.9875,
+    "commentCount" : 5,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "Lucene: chunks read back from the index get their own id as parentId",
+    "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=1.00: Issue describes incorrect parentId assignment and data leaks during deletion in Luce", "updated 2 day(s) ago" ]
   }, {
     "rank" : 5,
     "number" : 2315,
@@ -1181,8 +1181,8 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-20T03:02:13.605411939Z",
-    "durationMs" : 64985,
+    "completedAt" : "2026-12-20T03:22:11.313238230Z",
+    "durationMs" : 64242,
     "cacheHits" : 47,
     "cacheMisses" : 9,
     "cacheHitRate" : 0.8392857142857143,
@@ -1197,16 +1197,16 @@
     "rolling30d" : {
       "windowDays" : 30,
       "runCount" : 501,
-      "p50DurationMs" : 8240,
+      "p50DurationMs" : 8242,
       "p95DurationMs" : 64423,
-      "avgCacheHitRate" : 0.9727166517765102,
-      "totalLlmCallsUsed" : 906,
-      "totalLlmCallsSaved" : 28703,
+      "avgCacheHitRate" : 0.9724064465138655,
+      "totalLlmCallsUsed" : 916,
+      "totalLlmCallsSaved" : 28692,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 37238.4,
-      "projectedMonthlyGibSeconds" : 18619.2,
-      "freeTierVcpuPercent" : 20.688000000000002,
-      "freeTierGibPercent" : 5.172000000000001,
+      "projectedMonthlyVcpuSeconds" : 37242.72,
+      "projectedMonthlyGibSeconds" : 18621.36,
+      "freeTierVcpuPercent" : 20.6904,
+      "freeTierGibPercent" : 5.1726,
       "budgetWarning" : false
     }
   },
@@ -1259,7 +1259,7 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-20T03:01:14.395084947Z",
+    "checkedAt" : "2026-12-20T03:21:12.557038093Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-,auto/fix-",
     "scannedOpenPrs" : 0,
