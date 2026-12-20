@@ -3,86 +3,94 @@
   "repo" : "embabel/embabel-agent",
   "dryRun" : false,
   "syncLag" : {
-    "ahead" : 68,
+    "ahead" : 69,
     "behind" : 5,
     "inSync" : false,
-    "checkedAt" : "2026-12-20T16:01:05.720549664Z"
+    "checkedAt" : "2026-12-20T16:41:07.531263411Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-20T16:01:06.487864045Z",
+    "checkedAt" : "2026-12-20T16:41:08.423489090Z",
     "recentCiRuns" : [ {
-      "id" : 50644277572,
+      "id" : 50651541383,
       "workflowName" : "Deploy Snapshots",
       "status" : "completed",
       "conclusion" : "skipped",
-      "createdAt" : "2026-12-20T15:31:33Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50644277572"
+      "createdAt" : "2026-12-20T16:39:07Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50651541383"
     }, {
-      "id" : 50644260625,
+      "id" : 50651523352,
       "workflowName" : "Build",
       "status" : "completed",
       "conclusion" : "skipped",
-      "createdAt" : "2026-12-20T15:31:24Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50644260625"
+      "createdAt" : "2026-12-20T16:38:56Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50651523352"
     }, {
-      "id" : 50644260058,
+      "id" : 50651522829,
+      "workflowName" : "CI (full)",
+      "status" : "in_progress",
+      "conclusion" : null,
+      "createdAt" : "2026-12-20T16:38:56Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50651522829"
+    }, {
+      "id" : 50651522733,
       "workflowName" : "Redteam Doctrine Gate",
       "status" : "completed",
       "conclusion" : "success",
-      "createdAt" : "2026-12-20T15:31:24Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50644260058"
+      "createdAt" : "2026-12-20T16:38:56Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50651522733"
     }, {
-      "id" : 50644259994,
-      "workflowName" : "CI (full)",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-20T15:31:24Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50644259994"
-    }, {
-      "id" : 50644259975,
+      "id" : 50651522720,
       "workflowName" : "Arcade Architecture Analysis",
       "status" : "completed",
       "conclusion" : "success",
-      "createdAt" : "2026-12-20T15:31:24Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50644259975"
+      "createdAt" : "2026-12-20T16:38:56Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50651522720"
     }, {
-      "id" : 50642844364,
+      "id" : 50650322879,
       "workflowName" : "Build",
       "status" : "completed",
       "conclusion" : "skipped",
-      "createdAt" : "2026-12-20T15:18:25Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50642844364"
+      "createdAt" : "2026-12-20T16:27:49Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50650322879"
     }, {
-      "id" : 50642843733,
+      "id" : 50650322430,
       "workflowName" : "Arcade Architecture Analysis",
       "status" : "completed",
       "conclusion" : "success",
-      "createdAt" : "2026-12-20T15:18:25Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50642843733"
+      "createdAt" : "2026-12-20T16:27:49Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50650322430"
     }, {
-      "id" : 50642843677,
-      "workflowName" : "CI (full)",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-20T15:18:25Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50642843677"
-    }, {
-      "id" : 50642843642,
+      "id" : 50650322401,
       "workflowName" : "Redteam Doctrine Gate",
       "status" : "completed",
       "conclusion" : "success",
-      "createdAt" : "2026-12-20T15:18:25Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50642843642"
+      "createdAt" : "2026-12-20T16:27:49Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50650322401"
     }, {
-      "id" : 50642841874,
+      "id" : 50650322389,
+      "workflowName" : "CI (full)",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-20T16:27:49Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50650322389"
+    }, {
+      "id" : 50650320675,
       "workflowName" : "Build",
       "status" : "completed",
       "conclusion" : "skipped",
-      "createdAt" : "2026-12-20T15:18:23Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50642841874"
+      "createdAt" : "2026-12-20T16:27:48Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50650320675"
     } ],
     "pullRequests" : [ {
+      "number" : 57,
+      "state" : "closed",
+      "merged" : true,
+      "headBranch" : "auto/arcade-smell-embabel-agent-rag-core-concern-overload-service",
+      "updatedAt" : "2026-12-20T16:38:55Z",
+      "titleExcerpt" : "refactor(embabel-agent-rag-core): reduce ARCADE Concern Overload smell (service)",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/pull/57"
+    }, {
       "number" : 56,
       "state" : "closed",
       "merged" : true,
@@ -648,23 +656,23 @@
     "number" : 29,
     "url" : "https://github.com/embabel/embabel-agent/issues/29",
     "kind" : "GOOD_FIRST_ISSUE",
-    "score" : 0.6779746835443039,
+    "score" : 0.6777358490566039,
     "commentCount" : 5,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Maintain proper test coverage",
-    "reasons" : [ "kind=GOOD_FIRST_ISSUE (labels in allowlist: [GOOD_FIRST_ISSUE, HELP_WANTED])", "updated 128 day(s) ago" ]
+    "reasons" : [ "kind=GOOD_FIRST_ISSUE (labels in allowlist: [GOOD_FIRST_ISSUE, HELP_WANTED])", "updated 129 day(s) ago" ]
   }, {
     "rank" : 12,
     "number" : 818,
     "url" : "https://github.com/embabel/embabel-agent/issues/818",
     "kind" : "DOCS_TEST_GAP",
-    "score" : 0.5179746835443038,
+    "score" : 0.5177358490566037,
     "commentCount" : 2,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Spring Security integration",
-    "reasons" : [ "kind=DOCS_TEST_GAP (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.85: The issue requests documenting Spring Security integration patterns and pr", "updated 128 day(s) ago" ]
+    "reasons" : [ "kind=DOCS_TEST_GAP (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.85: The issue requests documenting Spring Security integration patterns and pr", "updated 129 day(s) ago" ]
   }, {
     "rank" : 13,
     "number" : 1739,
@@ -678,17 +686,6 @@
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
     "rank" : 14,
-    "number" : 2039,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2039",
-    "kind" : "OTHER",
-    "score" : 0.36000000000000004,
-    "commentCount" : 10,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Agent \"veto\" Plan checker interface",
-    "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
-  }, {
-    "rank" : 15,
     "number" : 2347,
     "url" : "https://github.com/embabel/embabel-agent/issues/2347",
     "kind" : "OTHER",
@@ -699,7 +696,7 @@
     "titleExcerpt" : "Killing an agent process doesn't stop the work in progress",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 16,
+    "rank" : 15,
     "number" : 2374,
     "url" : "https://github.com/embabel/embabel-agent/issues/2374",
     "kind" : "OTHER",
@@ -709,6 +706,17 @@
     "coveredByForkPr" : 19,
     "titleExcerpt" : "LLM data-binding retry: a NonRetryable failure is logged at WARN as a retry attempt",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
+  }, {
+    "rank" : 16,
+    "number" : 2039,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2039",
+    "kind" : "OTHER",
+    "score" : 0.3535483870967742,
+    "commentCount" : 10,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "Agent \"veto\" Plan checker interface",
+    "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
   }, {
     "rank" : 17,
     "number" : 2130,
@@ -1099,12 +1107,12 @@
     "number" : 1756,
     "url" : "https://github.com/embabel/embabel-agent/issues/1756",
     "kind" : "OTHER",
-    "score" : 0.2130973451327434,
+    "score" : 0.21263157894736845,
     "commentCount" : 37,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Auditing Capabilities (prerequisite for Evolving Mode)",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=1.00: Proposes a major new architectural feature and API for Evolving Mode.)", "updated 83 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=1.00: Proposes a major new architectural feature and API for Evolving Mode.)", "updated 84 day(s) ago" ]
   }, {
     "rank" : 53,
     "number" : 64,
@@ -1121,56 +1129,56 @@
     "number" : 301,
     "url" : "https://github.com/embabel/embabel-agent/issues/301",
     "kind" : "OTHER",
-    "score" : 0.19797468354430384,
+    "score" : 0.1977358490566038,
     "commentCount" : 0,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Web form binding",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.80: The issue requests a new feature for web form binding and UI integration.)", "updated 128 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.80: The issue requests a new feature for web form binding and UI integration.)", "updated 129 day(s) ago" ]
   }, {
     "rank" : 55,
     "number" : 309,
     "url" : "https://github.com/embabel/embabel-agent/issues/309",
     "kind" : "OTHER",
-    "score" : 0.19797468354430384,
+    "score" : 0.1977358490566038,
     "commentCount" : 0,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Support for metadata at individual tool level",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This is a feature request for adding tool-level metadata and interception capabili", "updated 128 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This is a feature request for adding tool-level metadata and interception capabili", "updated 129 day(s) ago" ]
   }, {
     "rank" : 56,
     "number" : 312,
     "url" : "https://github.com/embabel/embabel-agent/issues/312",
     "kind" : "OTHER",
-    "score" : 0.19797468354430384,
+    "score" : 0.1977358490566038,
     "commentCount" : 2,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Web endpoint taking payload to kick off agentic flow",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This is a feature request to add a new web endpoint for starting an agentic flow.)", "updated 128 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This is a feature request to add a new web endpoint for starting an agentic flow.)", "updated 129 day(s) ago" ]
   }, {
     "rank" : 57,
     "number" : 660,
     "url" : "https://github.com/embabel/embabel-agent/issues/660",
     "kind" : "OTHER",
-    "score" : 0.19797468354430384,
+    "score" : 0.1977358490566038,
     "commentCount" : 0,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Equivalent of `FormBindingRequest` for dynamic (schema) types",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Request for a new feature to support dynamic schema types in form binding.)", "updated 128 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Request for a new feature to support dynamic schema types in form binding.)", "updated 129 day(s) ago" ]
   }, {
     "rank" : 58,
     "number" : 706,
     "url" : "https://github.com/embabel/embabel-agent/issues/706",
     "kind" : "OTHER",
-    "score" : 0.19797468354430384,
+    "score" : 0.1977358490566038,
     "commentCount" : 1,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Support defaults for form binding",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.80: Request for a new feature to support defaults for form binding.)", "updated 128 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.80: Request for a new feature to support defaults for form binding.)", "updated 129 day(s) ago" ]
   }, {
     "rank" : 59,
     "number" : 1868,
@@ -1207,8 +1215,8 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-20T16:02:03.697298226Z",
-    "durationMs" : 63194,
+    "completedAt" : "2026-12-20T16:42:05.920929923Z",
+    "durationMs" : 64283,
     "cacheHits" : 45,
     "cacheMisses" : 10,
     "cacheHitRate" : 0.8181818181818182,
@@ -1223,33 +1231,33 @@
     "rolling30d" : {
       "windowDays" : 30,
       "runCount" : 501,
-      "p50DurationMs" : 8510,
+      "p50DurationMs" : 8525,
       "p95DurationMs" : 64850,
-      "avgCacheHitRate" : 0.9596624181880813,
-      "totalLlmCallsUsed" : 1318,
-      "totalLlmCallsSaved" : 28218,
+      "avgCacheHitRate" : 0.958967821952732,
+      "totalLlmCallsUsed" : 1338,
+      "totalLlmCallsSaved" : 28194,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 37821.6,
-      "projectedMonthlyGibSeconds" : 18910.8,
-      "freeTierVcpuPercent" : 21.012,
-      "freeTierGibPercent" : 5.253,
+      "projectedMonthlyVcpuSeconds" : 37854.0,
+      "projectedMonthlyGibSeconds" : 18927.0,
+      "freeTierVcpuPercent" : 21.029999999999998,
+      "freeTierGibPercent" : 5.257499999999999,
       "budgetWarning" : false
     }
   },
   "arcadeHealth" : {
     "repo" : "AIKitLLC/embabel-agent",
-    "commitSha" : "f949781e8ea37eb22c168faf4efba7e570b62cda",
-    "workflowRunId" : 50644259975,
-    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50644259975",
-    "analyzedAt" : "2026-12-20T15:31:50.621472Z",
+    "commitSha" : "f43eeb1735d8b8d24fad168a8d88de212767a7c6",
+    "workflowRunId" : 50651522720,
+    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50651522720",
+    "analyzedAt" : "2026-12-20T16:39:15.830089Z",
     "components" : 52,
     "entities" : 7232,
-    "edges" : 44098,
-    "balancedArchitectureScore" : 0.4294,
+    "edges" : 44208,
+    "balancedArchitectureScore" : 0.4298,
     "principleAlignmentScore" : 0.6508,
     "dependencyHealth" : 0.9935,
-    "rci" : 0.7195,
-    "turboMq" : 12.1133,
+    "rci" : 0.7206,
+    "turboMq" : 12.1533,
     "twoWayPairRatio" : 0.0,
     "totalSmells" : 27,
     "cyclicDependencies" : 0,
@@ -1259,14 +1267,14 @@
       "Link/Upstream Overload" : 2
     },
     "level1HighSmells" : 8,
-    "level2TotalSmells" : 104,
-    "level2HighSmells" : 45,
+    "level2TotalSmells" : 103,
+    "level2HighSmells" : 44,
     "level2CyclicDependencies" : 2,
     "level2CleanModules" : 33,
     "delta" : {
       "baselineCommitSha" : "7ec616a16272d5930683bafa90fe9faf3a425b90",
-      "snapshotCount" : 57,
-      "balancedScoreDelta" : 0.017199999999999993,
+      "snapshotCount" : 58,
+      "balancedScoreDelta" : 0.017600000000000005,
       "principleAlignmentDelta" : 1.0000000000010001E-4,
       "totalSmellsDelta" : -3,
       "cyclicDependenciesDelta" : 0
@@ -1285,7 +1293,7 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-20T16:01:05.219603707Z",
+    "checkedAt" : "2026-12-20T16:41:06.851994572Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-,auto/fix-",
     "scannedOpenPrs" : 1,
