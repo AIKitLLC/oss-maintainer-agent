@@ -97,6 +97,16 @@ jobs:
             PENDING="$(printf '%s' "${RUNS_JSON}" | jq '[(.check_runs // [])[] | select(.status == "queued" or .status == "in_progress")] | length')"
             echo "PR #${pr_num} (${head_sha:0:9}): total_check_runs=${TOTAL} pending_check_runs=${PENDING}"
             if [ "${TOTAL}" -gt 0 ] && [ "${PENDING}" -eq 0 ]; then
+              short_sha="${head_sha:0:12}"
+              REVIEWS_JSON="$(gh_curl "https://api.github.com/repos/AIKitLLC/embabel-agent/pulls/${pr_num}/reviews?per_page=100")"
+              BLOCKED="$(printf '%s' "${REVIEWS_JSON}" | jq \
+                --arg blocked "<!-- osm-pr-audit:${short_sha}:BLOCKED -->" \
+                --arg legacy "<!-- osm-pr-audit:${short_sha} -->" \
+                '[.[] | select(.user.login == "aikit-oss-maintainer[bot]" and (((.body // "") | contains($blocked)) or ((.body // "") | contains($legacy))))] | length')"
+              if [ "${BLOCKED}" -gt 0 ]; then
+                echo "PR #${pr_num} (${short_sha}): already audited BLOCKED — skipping"
+                continue
+              fi
               ready_count=$((ready_count + 1))
             fi
           done <<< "${MATCHING}"
