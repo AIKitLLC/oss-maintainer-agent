@@ -1,106 +1,106 @@
 [ {
-  "id" : "L-90595",
-  "rule" : "After moving types to subpackages, grep all usages (incl. tests/Java) and update imports everywhere before Maven; one missed test import fails compilation.",
-  "category" : "strategy",
-  "createdAt" : "2026-12-20T18:16:35.568347124Z",
+  "id" : "L-92574",
+  "rule" : "Before moving a leaf cluster to a subpackage, search repo-wide incl. Java/downstream; add one-way typealias shims in old package for Kotlin callers to avoid cycles.",
+  "category" : "kotlin",
+  "createdAt" : "2026-12-20T18:49:34.905807437Z",
   "appliedCount" : 0,
   "successCount" : 0
+}, {
+  "id" : "L-92462",
+  "rule" : "Grep Java FQCN usage before moving Kotlin types: keep Java-used types (e.g. ClassificationResult) in original package; typealias breaks Java/tests.",
+  "category" : "kotlin",
+  "createdAt" : "2026-12-20T18:47:42.183046841Z",
+  "appliedCount" : 1,
+  "successCount" : 1
 }, {
   "id" : "L-90466",
   "rule" : "Check git_diff_summary early; keep moves minimal (<15 files) to break cycle. Avoid typealias shims for nested/Java/supertype types - they crash kapt and bloat diff.",
   "category" : "strategy",
   "createdAt" : "2026-12-20T18:14:26.191449623Z",
-  "appliedCount" : 1,
-  "successCount" : 1
+  "appliedCount" : 3,
+  "successCount" : 2
 }, {
   "id" : "L-87187",
   "rule" : "When moving Kotlin types/DSL functions, pre-add test shims: typealias (internal if needed) + wrapper functions; fix Java imports directly - Java can't see typealiases.",
   "category" : "kotlin",
   "createdAt" : "2026-12-20T17:19:47.905423321Z",
-  "appliedCount" : 3,
-  "successCount" : 2
+  "appliedCount" : 5,
+  "successCount" : 3
 }, {
   "id" : "L-84066",
   "rule" : "Before deleting/moving a Kotlin typealias, search_code all usages incl. Java/same-package tests; keep a typealias shim in old package if needed.",
   "category" : "kotlin",
   "createdAt" : "2026-12-20T16:27:46.957303002Z",
-  "appliedCount" : 6,
-  "successCount" : 3
+  "appliedCount" : 8,
+  "successCount" : 4
 }, {
   "id" : "L-82880",
   "rule" : "Check git diff --stat early: keep <25 files and <650 lines; avoid moving large files (counts all lines), prefer small in-place edits or revert large moves.",
   "category" : "strategy",
   "createdAt" : "2026-12-20T16:08:00.647250513Z",
-  "appliedCount" : 8,
-  "successCount" : 4
+  "appliedCount" : 10,
+  "successCount" : 5
 }, {
   "id" : "L-77175",
   "rule" : "Keep public spi types in original package for Java/downstream compat; break cycle via ServiceLoader provider, not moving types/typealias. Grep old FQCN strings.",
   "category" : "arcade",
   "createdAt" : "2026-12-20T14:32:55.771855069Z",
-  "appliedCount" : 13,
-  "successCount" : 6
+  "appliedCount" : 15,
+  "successCount" : 7
 }, {
   "id" : "L-79764",
   "rule" : "If downstream gate fails on missing SNAPSHOT artifact, mvn install the exact upstream module providing it, not rebuild target module repeatedly.",
   "category" : "maven",
   "createdAt" : "2026-12-20T15:16:04.250468363Z",
-  "appliedCount" : 11,
-  "successCount" : 5
+  "appliedCount" : 13,
+  "successCount" : 6
 }, {
   "id" : "L-16463",
   "rule" : "Check git_diff_summary early and keep diff <25 files; prefer minimal cycle-break edits over bulk package moves even if Maven/ARCADE pass.",
   "category" : "strategy",
   "createdAt" : "2026-12-19T21:41:03.054442319Z",
-  "appliedCount" : 32,
-  "successCount" : 14
+  "appliedCount" : 34,
+  "successCount" : 15
 }, {
   "id" : "L-19379",
   "rule" : "Downstream missing SNAPSHOT artifact: local PASS won't clear gate. Don't retry finish; build/install upstream from root (-am -U, purge .lastUpdated) or stop as infra-blocked.",
   "category" : "maven",
   "createdAt" : "2026-12-19T22:29:39.181683177Z",
-  "appliedCount" : 30,
-  "successCount" : 13
+  "appliedCount" : 32,
+  "successCount" : 14
 }, {
   "id" : "L-23090",
   "rule" : "Monitor git diff --stat from start; mass package moves (38 files) fail hard gate—break cycle with minimal 1-2 file move/typealias shim and run Maven/kapt immediately after.",
   "category" : "strategy",
   "createdAt" : "2026-12-19T23:31:30.852633837Z",
-  "appliedCount" : 28,
-  "successCount" : 12
-}, {
-  "id" : "L-28109",
-  "rule" : "Downstream SNAPSHOT missing: run_maven only builds assigned module, so rebuilding it won't populate netty etc. - stop looping, verify locally and finish.",
-  "category" : "maven",
-  "createdAt" : "2026-12-20T00:55:09.647970555Z",
-  "appliedCount" : 26,
-  "successCount" : 11
+  "appliedCount" : 30,
+  "successCount" : 13
 }, {
   "id" : "L-44297",
   "rule" : "Downstream gate missing SNAPSHOT (e.g. netty): mvn install that dependency module (-pl <dep> -am) first; don't repeatedly rebuild target module.",
   "category" : "maven",
   "createdAt" : "2026-12-20T05:24:57.652565446Z",
-  "appliedCount" : 19,
-  "successCount" : 8
+  "appliedCount" : 21,
+  "successCount" : 9
+}, {
+  "id" : "L-28109",
+  "rule" : "Downstream SNAPSHOT missing: run_maven only builds assigned module, so rebuilding it won't populate netty etc. - stop looping, verify locally and finish.",
+  "category" : "maven",
+  "createdAt" : "2026-12-20T00:55:09.647970555Z",
+  "appliedCount" : 28,
+  "successCount" : 12
 }, {
   "id" : "L-33462",
   "rule" : "On downstream_module_compile_failed from missing SNAPSHOT, don't loop finish; run_maven/install the upstream artifact module first, then re-verify downstream.",
   "category" : "maven",
   "createdAt" : "2026-12-20T02:24:22.200416162Z",
-  "appliedCount" : 24,
-  "successCount" : 10
+  "appliedCount" : 26,
+  "successCount" : 11
 }, {
   "id" : "L-69245",
   "rule" : "When moving Kotlin types to a subpackage, add root-package typealias shims so external same-package callers (e.g. tika) keep compiling without mass edits.",
   "category" : "kotlin",
   "createdAt" : "2026-12-20T12:20:45.813055451Z",
-  "appliedCount" : 17,
-  "successCount" : 7
-}, {
-  "id" : "L-36858",
-  "rule" : "Kotlin typealias shims don't fix Java callers: when moving types, search_code all Java imports/tests and update them in same batch before running Maven.",
-  "category" : "kotlin",
-  "createdAt" : "2026-12-20T03:20:58.257461742Z",
-  "appliedCount" : 22,
-  "successCount" : 9
+  "appliedCount" : 19,
+  "successCount" : 8
 } ]
