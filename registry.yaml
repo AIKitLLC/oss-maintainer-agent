@@ -115,6 +115,47 @@ vital_gates:
       id: "GATE-DEFECT-OBSERVABILITY-TRAJECTORY"
       description: "Require structured checkpoint/restore/failure events and opt-in PII-redacted trajectory capture fields."
       pass_required: true
+  rul_codegraph:
+    id: "GATE-RUL-CODEGRAPH"
+    description: "Mandatory rul-codegraph (rulite-mcp) Turn-1 blast-radius lookup and receipt validation before editing."
+    receipt_file: "codegraph-receipt.json"
+    min_codegraph_calls: 2
+    mandatory_turn1_blast_radius: true
+    pass_required: true
+  dogfood_selfhost:
+    id: "GATE-DOGFOOD-SELFHOST"
+    description: "Native per-language maintainer self-hosts against its own fork runtime artifacts and passes selfcheck."
+    pass_required: true
+  self_rebuild_rerun:
+    id: "GATE-SELF-REBUILD-RERUN"
+    description: "Autonomous drift detect -> build new runtime (gen N -> N+1) -> re-run checks loop with fail-closed rollback."
+    rerun_after_patch: true
+    rollback_on_gate_failure: true
+    pass_required: true
+
+extended_gates:
+  public_api_compat:
+    id: "GATE-PUBLIC-API-COMPAT"
+    description: "Preserve public API/ABI compatibility across touched modules unless explicitly version-bumped."
+    blocking: true
+  supplychain_hygiene:
+    id: "GATE-SUPPLYCHAIN-HYGIENE"
+    description: "No unpinned actions, new unapproved dependencies, or leaked secrets in build/runtime artifacts."
+    blocking: true
+  custom_gate_prefix: "GATE-CUSTOM-"
+
+rul_codegraph_mcp:
+  binary_path: "~/.local/bin/rulite-mcp"
+  bootstrap_script: "scripts/build-rulite-mcp.sh"
+  mandatory_turn1_blast_radius: true
+  min_codegraph_calls: 2
+
+self_dogfood_policy:
+  auto_detect_drift: true
+  auto_build_new_runtime: true
+  auto_rerun_on_new_build: true
+  max_generations: 3
+  rollback_on_gate_failure: true
 
 merge_policy:
   fork_internal_auto_merge:
@@ -143,6 +184,12 @@ pairs:
       - "OSS/Agent-Harness Guild (JVM+Cross)"
     target_issues: []
     excluded_closed_issues: []
+    maintainer_config: "maintainers/embabel-agent/maintainer.yaml"
+    runtime_manifest: "triage-state/embabel-agent/runtime-manifest.json"
+    codegraph_receipt: "triage-state/embabel-agent/benchmarks/codegraph-receipt.json"
+    custom_gates:
+      - "GATE-CUSTOM-EMBABEL-JAVA-TYPEALIAS"
+      - "GATE-CUSTOM-EMBABEL-AGENT-BOOT"
     state_paths:
       metrics: "triage-state/embabel-agent/metrics.jsonl"
       lessons: "triage-state/embabel-agent/lessons.json"
@@ -172,6 +219,12 @@ pairs:
         closed_at: "2026-12-02T12:12:08Z"
         title: "Missing session ID during streaming completion: possible empty-stream context loss in SessionMemoryAdvisor"
         reason: "Already closed upstream on 2026-12-02; retained as historical reference only and excluded from active targets."
+    maintainer_config: "maintainers/spring-ai/maintainer.yaml"
+    runtime_manifest: "triage-state/spring-ai/runtime-manifest.json"
+    codegraph_receipt: "triage-state/spring-ai/benchmarks/codegraph-receipt.json"
+    custom_gates:
+      - "GATE-CUSTOM-SPRINGAI-ADVISOR-SYSTEM-MESSAGES"
+      - "GATE-CUSTOM-SPRINGAI-STREAM-CONTEXT"
     state_paths:
       metrics: "triage-state/spring-ai/metrics.jsonl"
       lessons: "triage-state/spring-ai/lessons.json"
@@ -198,6 +251,12 @@ pairs:
       - "OSS/Agent-Harness Guild (JVM+Cross)"
     target_issues: []
     excluded_closed_issues: []
+    maintainer_config: "maintainers/adk-java/maintainer.yaml"
+    runtime_manifest: "triage-state/adk-java/runtime-manifest.json"
+    codegraph_receipt: "triage-state/adk-java/benchmarks/codegraph-receipt.json"
+    custom_gates:
+      - "GATE-CUSTOM-ADK-SESSION-EVENT-SYMMETRY"
+      - "GATE-CUSTOM-ADK-LICENSE-HEADER"
     state_paths:
       metrics: "triage-state/adk-java/metrics.jsonl"
       lessons: "triage-state/adk-java/lessons.json"
@@ -224,6 +283,13 @@ pairs:
       - "OSS/Agent-Harness Guild (TS+Py+Cross)"
     target_issues: []
     excluded_closed_issues: []
+    maintainer_config: "maintainers/cloudflare-agents/maintainer.yaml"
+    runtime_manifest: "triage-state/cloudflare-agents/runtime-manifest.json"
+    codegraph_receipt: "triage-state/cloudflare-agents/benchmarks/codegraph-receipt.json"
+    custom_gates:
+      - "GATE-CUSTOM-CF-HIBERNATION-SYMMETRY"
+      - "GATE-CUSTOM-CF-EMPTY-STREAM-RECOVERY"
+      - "GATE-CUSTOM-CF-BARREL-CYCLE-ZERO"
     state_paths:
       metrics: "triage-state/cloudflare-agents/metrics.jsonl"
       lessons: "triage-state/cloudflare-agents/lessons.json"
@@ -252,6 +318,13 @@ pairs:
       - "OSS/Agent-Harness Guild (TS+Py+Cross)"
     target_issues: []
     excluded_closed_issues: []
+    maintainer_config: "maintainers/wayflow/maintainer.yaml"
+    runtime_manifest: "triage-state/wayflow/runtime-manifest.json"
+    codegraph_receipt: "triage-state/wayflow/benchmarks/codegraph-receipt.json"
+    custom_gates:
+      - "GATE-CUSTOM-WAYFLOW-CONVERSATION-SERDE"
+      - "GATE-CUSTOM-WAYFLOW-MCP-STDIO-CLEANUP"
+      - "GATE-CUSTOM-WAYFLOW-RUNTIME-IMPORT-ACYCLIC"
     state_paths:
       metrics: "triage-state/wayflow/metrics.jsonl"
       lessons: "triage-state/wayflow/lessons.json"
@@ -275,6 +348,13 @@ pairs:
       - "OSS/Agent-Harness Guild (TS+Py+Cross)"
     target_issues: []
     excluded_closed_issues: []
+    maintainer_config: "maintainers/agent-spec/maintainer.yaml"
+    runtime_manifest: "triage-state/agent-spec/runtime-manifest.json"
+    codegraph_receipt: "triage-state/agent-spec/benchmarks/codegraph-receipt.json"
+    custom_gates:
+      - "GATE-CUSTOM-AGENTSPEC-SERDE-ROUNDTRIP"
+      - "GATE-CUSTOM-AGENTSPEC-PY-TS-SCHEMA-PARITY"
+      - "GATE-CUSTOM-AGENTSPEC-SECURITY-BANDIT"
     state_paths:
       metrics: "triage-state/agent-spec/metrics.jsonl"
       lessons: "triage-state/agent-spec/lessons.json"
@@ -299,6 +379,12 @@ pairs:
       - "OSS/Agent-Harness Guild (TS+Py+Cross)"
     target_issues: []
     excluded_closed_issues: []
+    maintainer_config: "maintainers/openbot/maintainer.yaml"
+    runtime_manifest: "triage-state/openbot/runtime-manifest.json"
+    codegraph_receipt: "triage-state/openbot/benchmarks/codegraph-receipt.json"
+    custom_gates:
+      - "GATE-CUSTOM-OPENBOT-BIOME-KNIP"
+      - "GATE-CUSTOM-OPENBOT-MULTIPASS-TOOL-LOOP"
     state_paths:
       metrics: "triage-state/openbot/metrics.jsonl"
       lessons: "triage-state/openbot/lessons.json"

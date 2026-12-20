@@ -30,10 +30,11 @@ class VitalGateEvaluatorTest {
         val arcadeSummary = VitalGateEvaluator.evaluateRecord(arcadeRecord)
 
         assertTrue(arcadeSummary.allVitalGatesPassed)
-        assertEquals(9, arcadeSummary.passedGateCount)
-        assertEquals(9, arcadeSummary.totalGateCount)
+        assertTrue(arcadeSummary.blockingExtendedAndCustomPassed)
+        assertEquals(12, arcadeSummary.passedGateCount)
+        assertEquals(12, arcadeSummary.totalGateCount)
         assertEquals(1.0, arcadeSummary.vitalGatesPassRate)
-        assertEquals(6, arcadeSummary.vitalGateCategoriesPassed)
+        assertEquals(9, arcadeSummary.vitalGateCategoriesPassed)
         assertTrue(arcadeSummary.forkAutoMergeEligible)
         assertFalse(arcadeSummary.requiresOwnerApproval)
         assertTrue(arcadeSummary.policyDiscrepancies.isEmpty())
@@ -45,7 +46,7 @@ class VitalGateEvaluatorTest {
     }
 
     @Test
-    fun `single gate failure blocks fork auto merge and requires tuannx approval`() {
+    fun `single vital gate failure blocks fork auto merge and requires tuannx approval`() {
         val base = samplePassingRecord(branch = "auto/arcade-embabel-20261220")
 
         val buildFail = base.copy(
@@ -61,7 +62,7 @@ class VitalGateEvaluatorTest {
             vitalGates = base.vitalGates.copy(
                 arcadeL1L2 = base.vitalGates.arcadeL1L2.copy(
                     after = ArcadeL1L2Metrics(l1SpecViolations = 0, l2Cycles = 1, highSmells = 0, balancedArchitectureScore = 0.42),
-                    passed = true, // Fail-closed even if caller mistakenly claims passed=true
+                    passed = true,
                 ),
             ),
             allVitalGatesPassed = false,
@@ -97,7 +98,7 @@ class VitalGateEvaluatorTest {
             vitalGates = base.vitalGates.copy(
                 redteamDoctrine = base.vitalGates.redteamDoctrine.copy(
                     after = RedteamDoctrineMetrics(unresolvedSymbols = 0, secretsFound = 1, unmappedClaims = 0, newSmells = 0),
-                    passed = true, // Fail-closed
+                    passed = true,
                 ),
             ),
             allVitalGatesPassed = false,
@@ -115,6 +116,119 @@ class VitalGateEvaluatorTest {
             forkAutoMergeEligible = false,
         )
         assertBlockedOnFork(VitalGateEvaluator.evaluateRecord(defectFail), LearningConstants.GATE_DEFECT_MULTIPASS_GUARD)
+
+        val codegraphFail = base.copy(
+            vitalGates = base.vitalGates.copy(
+                rulCodegraph = SimpleVitalGate("true", "false", "calls=0", passed = false),
+            ),
+            allVitalGatesPassed = false,
+            forkAutoMergeEligible = false,
+        )
+        assertBlockedOnFork(VitalGateEvaluator.evaluateRecord(codegraphFail), LearningConstants.GATE_RUL_CODEGRAPH)
+
+        val dogfoodFail = base.copy(
+            vitalGates = base.vitalGates.copy(
+                dogfoodSelfhost = SimpleVitalGate("true", "false", "failed", passed = false),
+            ),
+            allVitalGatesPassed = false,
+            forkAutoMergeEligible = false,
+        )
+        assertBlockedOnFork(VitalGateEvaluator.evaluateRecord(dogfoodFail), LearningConstants.GATE_DOGFOOD_SELFHOST)
+
+        val rerunFail = base.copy(
+            vitalGates = base.vitalGates.copy(
+                selfRebuildRerun = SelfRebuildRerunGate(
+                    generationBefore = 1,
+                    generationAfter = 2,
+                    rebuilt = true,
+                    rerunPassed = false,
+                    passed = true, // Fail-closed when rerun_passed=false
+                ),
+            ),
+            allVitalGatesPassed = false,
+            forkAutoMergeEligible = false,
+        )
+        assertBlockedOnFork(VitalGateEvaluator.evaluateRecord(rerunFail), LearningConstants.GATE_SELF_REBUILD_RERUN)
+
+        val nonAdvancingGen = base.copy(
+            vitalGates = base.vitalGates.copy(
+                selfRebuildRerun = SelfRebuildRerunGate(
+                    generationBefore = 2,
+                    generationAfter = 2,
+                    rebuilt = true,
+                    rerunPassed = true,
+                    passed = true, // Fail-closed when rebuilt=true but generation didn't advance
+                ),
+            ),
+            allVitalGatesPassed = false,
+            forkAutoMergeEligible = false,
+        )
+        assertBlockedOnFork(VitalGateEvaluator.evaluateRecord(nonAdvancingGen), LearningConstants.GATE_SELF_REBUILD_RERUN)
+    }
+
+    @Test
+    fun `blocking extended and custom gates gate fork auto merge while advisory custom gates do not`() {
+        val base = samplePassingRecord(branch = "auto/arcade-cf-agents")
+
+        val extFail = base.copy(
+            extendedGates = ExtendedGatesSnapshot(
+                publicApiCompat = SimpleVitalGate("true", "false", "breaking", passed = false),
+                supplychainHygiene = SimpleVitalGate("true", "true", "0", passed = true),
+            ),
+            forkAutoMergeEligible = false,
+        )
+        val extSummary = VitalGateEvaluator.evaluateRecord(extFail)
+        assertTrue(extSummary.allVitalGatesPassed)
+        assertFalse(extSummary.blockingExtendedAndCustomPassed)
+        assertFalse(extSummary.forkAutoMergeEligible)
+        assertTrue(extSummary.requiresOwnerApproval)
+
+        val customBlockingFail = base.copy(
+            customGates = listOf(
+                CustomGateResult(
+                    id = "GATE-CUSTOM-CF-HIBERNATION-SYMMETRY",
+                    name = "Hibernation symmetry",
+                    blocking = true,
+                    before = "true",
+                    after = "false",
+                    delta = "regressed",
+                    passed = false,
+                ),
+            ),
+            forkAutoMergeEligible = false,
+        )
+        val customSummary = VitalGateEvaluator.evaluateRecord(customBlockingFail)
+        assertTrue(customSummary.allVitalGatesPassed)
+        assertFalse(customSummary.blockingExtendedAndCustomPassed)
+        assertFalse(customSummary.forkAutoMergeEligible)
+
+        val advisoryCustomFail = base.copy(
+            customGates = listOf(
+                CustomGateResult(
+                    id = "GATE-CUSTOM-CF-INFO-HINT",
+                    name = "Advisory hint",
+                    blocking = false,
+                    before = "0",
+                    after = "1",
+                    delta = "+1",
+                    passed = false,
+                ),
+            ),
+            forkAutoMergeEligible = true,
+        )
+        val advisorySummary = VitalGateEvaluator.evaluateRecord(advisoryCustomFail)
+        assertTrue(advisorySummary.allVitalGatesPassed)
+        assertTrue(advisorySummary.blockingExtendedAndCustomPassed)
+        assertTrue(advisorySummary.forkAutoMergeEligible)
+        assertFalse(advisorySummary.requiresOwnerApproval)
+
+        val invalidCustomId = base.copy(
+            customGates = listOf(
+                CustomGateResult(id = "BAD_CUSTOM_ID", blocking = true, passed = true),
+            ),
+            forkAutoMergeEligible = false,
+        )
+        assertFalse(VitalGateEvaluator.evaluateRecord(invalidCustomId).forkAutoMergeEligible)
     }
 
     @Test
@@ -235,7 +349,7 @@ class VitalGateEvaluatorTest {
         timestamp = timestamp,
         project = "embabel-agent",
         language = "jvm-kotlin",
-        mode = "arcade-improve",
+        mode = "self-rebuild-rerun",
         branch = branch,
         upstreamRepo = "embabel/embabel-agent",
         forkRepo = forkRepo,
@@ -269,8 +383,18 @@ class VitalGateEvaluatorTest {
                 exceptionContractConsistency = SimpleVitalGate("true", "true", "0", passed = true),
                 observabilityTrajectoryCapture = SimpleVitalGate("true", "true", "0", passed = true),
             ),
+            rulCodegraph = SimpleVitalGate("true", "true", "calls=4", passed = true),
+            dogfoodSelfhost = SimpleVitalGate("true", "true", "ok", passed = true),
+            selfRebuildRerun = SelfRebuildRerunGate(
+                generationBefore = 1,
+                generationAfter = 2,
+                rebuilt = true,
+                rerunPassed = true,
+                passed = true,
+            ),
         ),
         allVitalGatesPassed = true,
         forkAutoMergeEligible = true,
+        codegraphCalls = 4,
     )
 }

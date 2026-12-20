@@ -16,9 +16,9 @@ Every pull request (fork internal or upstream draft) and every PR review must co
 | **Arch** | What is the architectural impact at Level 1 (inter-module) and Level 2 (per-module FQN)? | ARCADE 2-level delta (`l1_spec_violations`, `l2_cycles`, `high_smells`, `balanced_architecture_score`), dependency direction (`api`/`spi` → `support`/`internal`), and `rulite-mcp` blast-radius notes when available. |
 | **Sec** | Are secrets, supply chain, prompt-injection boundaries, and upstream write locks intact? | `secretsFound == 0`, no static PATs or credentials in diffs/logs, untrusted GitHub text treated as passive data, `WriteGuard` / upstream write block intact, and `tuannx` explicit approval recorded for any upstream action. |
 
-## 2. The 6 Vital Gates & Delta Rules
+## 2. The 12 Vital Gates, Extended Gates & Delta Rules
 
-All 6 Vital Gates are required for a run record to set `all_vital_gates_passed: true`. Gate IDs match [`schemas/metrics.jsonl.schema.json`](../schemas/metrics.jsonl.schema.json) verbatim.
+All **12 canonical Vital Gate IDs** (original 6 gate groups — including 4 Defect Invariants — plus 3 Wave 2 dogfood/`rul-codegraph` gates) **and** every configured blocking Custom/Extended gate must pass for a run record to set `all_vital_gates_passed: true`. Gate IDs match [`schemas/metrics.jsonl.schema.json`](../schemas/metrics.jsonl.schema.json) and [`registry.yaml`](../registry.yaml) verbatim.
 
 | # | Canonical Gate ID | `metrics.jsonl` Key | What It Verifies | Pass / Delta Rule (Before → After) |
 | --- | --- | --- | --- | --- |
@@ -28,8 +28,11 @@ All 6 Vital Gates are required for a run record to set `all_vital_gates_passed: 
 | 4 | `GATE-ARCADE-ATTEST` | `vital_gates.arcade_attest` | [ArcadeAttest](https://github.com/arcade-red-team/arcade-attest) deterministic decision record (`decision-record.json`) and score report | `after.verdict == "pass"` (`warn` and `block` fail auto-merge eligibility), `score_delta >= 0` when a baseline exists, and non-empty `decision_record_path`. No on-chain/EAS features. |
 | 5 | `GATE-REDTEAM-DOCTRINE` | `vital_gates.redteam_doctrine` | [Redteam Doctrine](https://github.com/AIKitLLC/redteam-doctrine) deterministic PR gate (`.github/workflows/redteam-doctrine.yml` pattern) | All four counters **must be zero** after the change: `unresolvedSymbols == 0`, `secretsFound == 0`, `unmappedClaims == 0`, `newSmells == 0`. |
 | 6 | *Defect Invariants (4/4)* | `vital_gates.defect_invariants` | All 4 concrete runtime/audit defect invariants (§2.1) | `after == 4` and `passed == true`. Every individual invariant below must pass (`delta >= 0` when baseline exists). |
+| 7 | `GATE-RUL-CODEGRAPH` | `vital_gates.rul_codegraph` | `rul-codegraph` MCP (`~/.local/bin/rulite-mcp`) Turn-1 blast-radius, lookup, and hub fan-out receipt (`codegraph-receipt.json`) | `passed == true`: `codegraph_calls >= min_codegraph_calls`, `max_affected_nodes <= max_blast_radius_nodes`, and hub fan-out delta non-regressing. See [`POLYGLOT-DOGFOOD-AND-CODEGRAPH.md`](POLYGLOT-DOGFOOD-AND-CODEGRAPH.md). |
+| 8 | `GATE-DOGFOOD-SELFHOST` | `vital_gates.dogfood_selfhost` | Native polyglot maintainer self-host smoke/selfcheck (`run_maintainer_selfcheck`) against the pair's fork runtime | `after == true` and `passed == true`. |
+| 9 | `GATE-SELF-REBUILD-RERUN` | `vital_gates.self_rebuild_rerun` | Autonomous Detect → Build New Runtime (`gen N → N+1`) → Self-Re-Run loop (`generation_before`, `generation_after`, `rebuilt`, `rerun_passed`) | `rerun_passed == true` and `passed == true`; any build or gate failure triggers fail-closed rollback to `last_known_good_sha` / `last_known_good_generation` and blocks auto-merge. |
 
-### 2.1 The 4 Defect Invariants (Vital Gate #6)
+### 2.1 The 4 Defect Invariants (Vital Gate Group #6)
 
 Derived from real production audits (such as `AIKitLLC/embabel-agent#20`) and required on every fix plan, PR review, and replay evaluation:
 
@@ -40,11 +43,22 @@ Derived from real production audits (such as `AIKitLLC/embabel-agent#20`) and re
 | `GATE-DEFECT-EXCEPTION-CONTRACT` | `exception_contract_consistency` | **Exception Contract Consistency** | Domain persistence and validation failures throw typed domain exceptions (e.g., `AgentProcessPersistenceException`), never raw `IllegalArgumentException` or swallowed errors, so persistence error handlers catch corrupted state consistently. |
 | `GATE-DEFECT-OBSERVABILITY-TRAJECTORY` | `observability_trajectory_capture` | **Observability & Trajectory Capture** | Checkpoint, restore, and failure paths emit structured logs/events plus opt-in, PII-redacted trajectory fields (`trace_id`, `process_id`, `checkpoint_version`, `turn_index`, `prompt_hash`, `parse_status`, `retry_of`, `reward`) compatible with replay evaluation (`deploy/colab/eval_maintainer_replay.py`). |
 
-### 2.2 Delta Semantics
+### 2.2 Extended Blocking Gates & Custom Runtime Gates
+
+Declared in [`registry.yaml`](../registry.yaml) and per-pair `maintainers/<project>/maintainer.yaml` (full catalog in [`POLYGLOT-DOGFOOD-AND-CODEGRAPH.md`](POLYGLOT-DOGFOOD-AND-CODEGRAPH.md)):
+
+| Category | Canonical ID / Pattern | `metrics.jsonl` Key | Purpose |
+| --- | --- | --- | --- |
+| **Extended Blocking** | `GATE-PUBLIC-API-COMPAT` | `extended_gates.public_api_compat` | Public/binary API compatibility across exported symbols, Kotlin `typealias` Java callers, TS barrel exports, and Python `__all__`. |
+| **Extended Blocking** | `GATE-SUPPLYCHAIN-HYGIENE` | `extended_gates.supplychain_hygiene` | No unapproved deps, SHA-pinned Actions, license headers, and credential-scrubbed MCP/subprocess environments. |
+| **Custom Runtime** | `GATE-CUSTOM-<PROJECT>-<CHECK>` | `custom_gates[]` | Framework-specific blocking/advisory checks (`^GATE-CUSTOM-[A-Z0-9-]+$`) configured per fork in `maintainer.yaml` (`embabel-agent`, `spring-ai`, `adk-java`, `cloudflare-agents`, `openbot`, `wayflow`, `agent-spec`). |
+
+### 2.3 Delta Semantics
 
 - **First run (`before == null`)**: Valid only for initial `baseline` registration records; `delta` is `null`. Baseline records verify current state and do not establish auto-merge eligibility (`fork_auto_merge_eligible: false`).
-- **Boolean gates** (`GATE-BUILD-TEST`, `GATE-LINT-FORMAT`, Defect Invariants): Record `before`, `after`, `delta` (e.g. `false->true`, `true->true`, or integer delta for `defect_invariants.after - defect_invariants.before`), and `passed`.
-- **Numeric gates** (`GATE-ARCADE-L1-L2`, `GATE-ARCADE-ATTEST`, `GATE-REDTEAM-DOCTRINE`): Compute `delta = after - before` strictly on each field. Any regression on L1 spec violations, L2 cycles, high smells, `balanced_architecture_score`, or Redteam counters marks `passed: false` and sets `all_vital_gates_passed: false`.
+- **Boolean gates** (`GATE-BUILD-TEST`, `GATE-LINT-FORMAT`, Defect Invariants, `GATE-DOGFOOD-SELFHOST`, extended/custom gates): Record `before`, `after`, `delta` (e.g. `false->true`, `true->true`, or integer delta for `defect_invariants.after - defect_invariants.before`), and `passed`.
+- **Numeric gates** (`GATE-ARCADE-L1-L2`, `GATE-ARCADE-ATTEST`, `GATE-REDTEAM-DOCTRINE`, `GATE-RUL-CODEGRAPH`): Compute `delta = after - before` strictly on each field. Any regression on L1 spec violations, L2 cycles, high smells, `balanced_architecture_score`, Redteam counters, or MCP thresholds marks `passed: false` and sets `all_vital_gates_passed: false`.
+- **Self-Rebuild Generation Gate** (`GATE-SELF-REBUILD-RERUN`): Records `generation_before`, `generation_after`, `rebuilt`, and `rerun_passed`.
 - **Atomic Head-SHA Binding**: All gate results for a PR must be measured against the exact same PR head SHA. A new push invalidates prior gate results.
 
 ## 3. Language Adapters (Gates #1–#3)
@@ -79,8 +93,8 @@ All records are appended as one JSON object per line to `triage-state/<project>/
 
 | Scope | Branch Pattern | Automation Policy | Required Conditions |
 | --- | --- | --- | --- |
-| **Fork internal auto-PRs** | `auto/arcade-*`, `auto/fix-*` | Auto-merge on the **fork only** is allowed | `all_vital_gates_passed == true` (**100% of all 6 Vital Gates + 4/4 Defect Invariants**) AND `fork_auto_merge_eligible == true` AND target repo is a registered fork (never upstream). Existing `ForkPrReviewMergeAgent` / `.github/workflows/arcade-speed-loop.yml` additionally enforce same-repo PR, allowed author, diff bounds, Apache-2.0 header on new Kotlin files, and exact-SHA CI completion. |
-| **Fork sync & issue-fix PRs** | `sync/upstream-*`, `fix/issue-<n>-<slug>` | No auto-merge; human review & merge on fork | All 6 Vital Gates recorded with before → after deltas and `M-SYNC-LAG` (for sync branches). |
+| **Fork internal auto-PRs** | `auto/arcade-*`, `auto/fix-*` | Auto-merge on the **fork only** is allowed | `all_vital_gates_passed == true` (**100% of all 12 Vital Gates** + all blocking Extended/Custom gates) AND `fork_auto_merge_eligible == true` AND target repo is a registered fork (never upstream). Existing `ForkPrReviewMergeAgent` / `.github/workflows/arcade-speed-loop.yml` additionally enforce same-repo PR, allowed author, diff bounds, Apache-2.0 header on new Kotlin files, and exact-SHA CI completion. |
+| **Fork sync & issue-fix PRs** | `sync/upstream-*`, `fix/issue-<n>-<slug>` | No auto-merge; human review & merge on fork | All 12 Vital Gates recorded with before → after deltas and `M-SYNC-LAG` (for sync branches). |
 | **Upstream PRs, issues, comments** | Any | **NEVER automated** | Always require explicit owner (`tuannx`) approval (and named human DCO sign-off where required by upstream). Hard-blocked in `WriteGuard` and `scripts/maintainer-pair-runner.sh`. |
 
 ### Workflow Trigger Policy

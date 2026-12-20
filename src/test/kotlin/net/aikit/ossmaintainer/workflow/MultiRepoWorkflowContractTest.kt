@@ -29,6 +29,7 @@ class MultiRepoWorkflowContractTest {
     private val workflowsDir: Path = repoRoot.resolve(".github/workflows")
     private val multiRepoWorkflow: Path = workflowsDir.resolve("multi-repo-maintainer.yml")
     private val runnerScript: Path = repoRoot.resolve("scripts/maintainer-pair-runner.sh")
+    private val gitignoreFile: Path = repoRoot.resolve(".gitignore")
 
     private val expectedProjects = listOf(
         "all",
@@ -46,6 +47,14 @@ class MultiRepoWorkflowContractTest {
         "arcade-improve",
         "bug-fix-scaffold",
         "cross-compare",
+        "dogfood-selfcheck",
+        "self-rebuild-rerun",
+    )
+
+    private val expectedGateProfiles = listOf(
+        "standard",
+        "strict",
+        "all-custom",
     )
 
     private val existingEmbabelWorkflows = listOf(
@@ -58,9 +67,19 @@ class MultiRepoWorkflowContractTest {
         "visibility-dashboard.yml",
     )
 
+    private val requiredGitignorePatterns = listOf(
+        "out/",
+        ".dogfood-venv/",
+        "maintainers/*/target/",
+        "maintainers/**/node_modules/",
+        "maintainers/**/__pycache__/",
+        "maintainers/**/.pytest_cache/",
+        ".runtime-cache/",
+    )
+
     @Test
     fun `multi-repo-maintainer workflow uses workflow_dispatch only with zero schedule or cron`() {
-        assertTrue(Files.isRegularFile(multiRepoWorkflow), "Missing ${multiRepoWorkflow}")
+        assertTrue(Files.isRegularFile(multiRepoWorkflow), "Missing $multiRepoWorkflow")
         val content = Files.readString(multiRepoWorkflow)
         val lower = content.lowercase()
 
@@ -70,7 +89,7 @@ class MultiRepoWorkflowContractTest {
     }
 
     @Test
-    fun `multi-repo-maintainer workflow declares all 7 pair IDs plus all, all 4 modes, and safe inputs`() {
+    fun `multi-repo-maintainer workflow declares all 7 pair IDs, all 6 modes, Wave 2 inputs, and rulite-mcp`() {
         val content = Files.readString(multiRepoWorkflow)
 
         for (project in expectedProjects) {
@@ -85,10 +104,23 @@ class MultiRepoWorkflowContractTest {
                 "Expected mode option '$mode' in multi-repo-maintainer.yml",
             )
         }
+        for (profile in expectedGateProfiles) {
+            assertTrue(
+                Regex("""(?m)^\s*-\s*${Regex.escape(profile)}\s*$""").containsMatchIn(content),
+                "Expected gate_profile option '$profile' in multi-repo-maintainer.yml",
+            )
+        }
 
         assertTrue(content.contains("issue_number:"), "Missing issue_number input")
         assertTrue(content.contains("dry_run:"), "Missing dry_run input")
         assertTrue(content.contains("enable_fork_auto_merge:"), "Missing enable_fork_auto_merge input")
+        assertTrue(content.contains("gate_profile:"), "Missing gate_profile input")
+        assertTrue(content.contains("auto_rebuild_rerun:"), "Missing auto_rebuild_rerun input")
+        assertTrue(content.contains("codegraph_max_blast_radius:"), "Missing codegraph_max_blast_radius input")
+
+        // rulite-mcp cache and bootstrap wiring.
+        assertTrue(content.contains("~/.local/bin/rulite-mcp"), "Workflow must cache ~/.local/bin/rulite-mcp")
+        assertTrue(content.contains("scripts/build-rulite-mcp.sh"), "Workflow must invoke scripts/build-rulite-mcp.sh")
 
         // Safe least-privilege permissions: issues must stay read-only.
         assertTrue(content.contains("contents: write"), "Expected contents: write permission")
@@ -98,17 +130,18 @@ class MultiRepoWorkflowContractTest {
 
         // Ensure inputs are never interpolated directly inside run: blocks (passed via env:).
         val lines = content.lines()
-        val runStart = lines.indexOfFirst { it.trimStart().startsWith("run: |") }
-        assertTrue(runStart >= 0, "Expected shell execution step calling maintainer-pair-runner.sh")
-        val runIndent = lines[runStart].indexOf("run:")
-        val runBlock = lines.drop(runStart + 1)
-            .takeWhile { it.isBlank() || it.indexOfFirst { ch -> !ch.isWhitespace() } > runIndent }
-            .joinToString("\n")
-        assertTrue(runBlock.isNotBlank(), "Expected non-empty run: | block")
-        assertFalse(
-            runBlock.contains("\${{ inputs."),
-            "Workflow inputs must be passed via env:, not interpolated inside run: blocks",
-        )
+        val runIndices = lines.indices.filter { lines[it].trimStart().startsWith("run: |") }
+        assertTrue(runIndices.isNotEmpty(), "Expected shell execution steps using run: |")
+        for (runStart in runIndices) {
+            val runIndent = lines[runStart].indexOf("run:")
+            val runBlock = lines.drop(runStart + 1)
+                .takeWhile { it.isBlank() || it.indexOfFirst { ch -> !ch.isWhitespace() } > runIndent }
+                .joinToString("\n")
+            assertFalse(
+                runBlock.contains("\${{ inputs."),
+                "Workflow inputs must be passed via env:, not interpolated inside run: blocks:\n$runBlock",
+            )
+        }
         assertTrue(
             content.contains("bash scripts/maintainer-pair-runner.sh"),
             "Workflow must invoke scripts/maintainer-pair-runner.sh",
@@ -116,8 +149,8 @@ class MultiRepoWorkflowContractTest {
     }
 
     @Test
-    fun `maintainer-pair-runner script is executable and enforces upstream write prohibition`() {
-        assertTrue(Files.isRegularFile(runnerScript), "Missing ${runnerScript}")
+    fun `maintainer-pair-runner script is executable, dispatches polyglot dogfood runners, and enforces guards`() {
+        assertTrue(Files.isRegularFile(runnerScript), "Missing $runnerScript")
         assertTrue(Files.isExecutable(runnerScript), "scripts/maintainer-pair-runner.sh must be executable (+x)")
 
         val content = Files.readString(runnerScript)
@@ -129,6 +162,16 @@ class MultiRepoWorkflowContractTest {
             content.contains("net.aikit.ossmaintainer.learning.CrossLearningMainKt"),
             "Runner script must invoke CrossLearningMainKt",
         )
+        assertTrue(
+            content.contains("net.aikit.ossmaintainer.dogfood.DogfoodMainKt"),
+            "Runner script must invoke DogfoodMainKt",
+        )
+        assertTrue(content.contains("scripts/dogfood-jvm-runtime.sh"), "Missing JVM dogfood runner dispatch")
+        assertTrue(content.contains("scripts/dogfood-ts-runtime.sh"), "Missing TS dogfood runner dispatch")
+        assertTrue(content.contains("scripts/dogfood-py-runtime.sh"), "Missing Python dogfood runner dispatch")
+        assertTrue(content.contains("--gate-profile"), "Missing --gate-profile flag")
+        assertTrue(content.contains("--auto-rebuild-rerun"), "Missing --auto-rebuild-rerun flag")
+        assertTrue(content.contains("--codegraph-max-blast-radius"), "Missing --codegraph-max-blast-radius flag")
         assertTrue(content.contains("registry.yaml"), "Runner script must reference registry.yaml")
         assertTrue(content.contains("schemas/"), "Runner script must validate against schemas/")
         assertTrue(content.contains("triage-state/"), "Runner script must reference triage-state/")
@@ -142,7 +185,7 @@ class MultiRepoWorkflowContractTest {
     }
 
     @Test
-    fun `runner script help succeeds and refuses excluded closed spring-ai issue 7510`() {
+    fun `runner script help succeeds, rejects bad gate profile, and refuses excluded closed spring-ai issue 7510`() {
         val helpProcess = ProcessBuilder("bash", runnerScript.toString(), "--help")
             .directory(repoRoot.toFile())
             .redirectErrorStream(true)
@@ -151,6 +194,23 @@ class MultiRepoWorkflowContractTest {
         val helpExit = helpProcess.waitFor()
         assertEquals(0, helpExit, "Expected --help to exit 0, got output:\n$helpOutput")
         assertTrue(helpOutput.contains("cross-compare"), "Help output must document cross-compare mode")
+        assertTrue(helpOutput.contains("dogfood-selfcheck"), "Help output must document dogfood-selfcheck mode")
+        assertTrue(helpOutput.contains("self-rebuild-rerun"), "Help output must document self-rebuild-rerun mode")
+
+        val badProfileProcess = ProcessBuilder(
+            "bash",
+            runnerScript.toString(),
+            "--repo-root",
+            repoRoot.toString(),
+            "--gate-profile",
+            "bogus-profile",
+        )
+            .directory(repoRoot.toFile())
+            .redirectErrorStream(true)
+            .start()
+        val badProfileOutput = badProfileProcess.inputStream.bufferedReader().readText()
+        val badProfileExit = badProfileProcess.waitFor()
+        assertNotEquals(0, badProfileExit, "Invalid --gate-profile must fail:\n$badProfileOutput")
 
         val tempOut = Files.createTempDirectory("osm-wf-test-")
         try {
@@ -181,6 +241,15 @@ class MultiRepoWorkflowContractTest {
             )
         } finally {
             tempOut.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `gitignore ignores Wave 2 dogfood and polyglot cache artifacts`() {
+        assertTrue(Files.isRegularFile(gitignoreFile), "Missing .gitignore")
+        val lines = Files.readAllLines(gitignoreFile).map { it.trim() }.toSet()
+        for (pattern in requiredGitignorePatterns) {
+            assertTrue(lines.contains(pattern), "Expected .gitignore to contain '$pattern'")
         }
     }
 

@@ -1,0 +1,152 @@
+/*
+ * Copyright 2026 AI Kit LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package net.aikit.ossmaintainer.springai;
+
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class SpringAiDogfoodMaintainerTest {
+
+    @Test
+    void multiSystemMessagesSurviveWhenInternalHistoryDisabled() {
+        SpringAiAdvisorDogfoodHarness harness = new SpringAiAdvisorDogfoodHarness();
+        var pass = harness.verifyMultiSystemMessageGate(
+                new SpringAiAdvisorDogfoodHarness.ToolCallingAdvisorModel(true));
+        assertEquals("GATE-CUSTOM-SPRINGAI-ADVISOR-SYSTEM-MESSAGES", pass.gateId());
+        assertTrue(pass.passed(), pass.detail());
+
+        var regression = harness.verifyMultiSystemMessageGate(
+                new SpringAiAdvisorDogfoodHarness.ToolCallingAdvisorModel(false));
+        assertFalse(regression.passed(), "Expected buggy head-only forwarding to fail #7661 gate");
+    }
+
+    @Test
+    void emptyStreamRetainsSessionContext() {
+        SpringAiAdvisorDogfoodHarness harness = new SpringAiAdvisorDogfoodHarness();
+        var pass = harness.verifyEmptyStreamContextGate(
+                new SpringAiAdvisorDogfoodHarness.SessionMemoryStreamAdvisorModel(true));
+        assertEquals("GATE-CUSTOM-SPRINGAI-STREAM-CONTEXT", pass.gateId());
+        assertTrue(pass.passed(), pass.detail());
+
+        var regression = harness.verifyEmptyStreamContextGate(
+                new SpringAiAdvisorDogfoodHarness.SessionMemoryStreamAdvisorModel(false));
+        assertFalse(regression.passed(), "Expected unbound stream session to fail #7510 gate");
+    }
+
+    @Test
+    void forkBridgeReportsClassMetadataCleanly() {
+        SpringAiAdvisorDogfoodHarness harness = new SpringAiAdvisorDogfoodHarness();
+        var status = harness.inspectLinkedForkClass();
+        assertEquals(SpringAiAdvisorDogfoodHarness.FORK_ADVISOR_CLASS, status.advisorClassName());
+        assertNotNull(status.advisorMethods());
+        if (status.linked()) {
+            assertFalse(status.advisorMethods().isEmpty());
+        }
+    }
+
+    @Test
+    void scrubEnvironmentRemovesSecretsAndTokens() {
+        Map<String, String> env = new HashMap<>();
+        env.put("PATH", "/usr/bin");
+        env.put("GITHUB_TOKEN", "ghp_redacted");
+        env.put("OPENAI_API_KEY", "sk-redacted");
+        env.put("DB_PASSWORD", "pw");
+        RulCodegraphStdioClient.scrubEnvironment(env);
+        assertEquals(Map.of("PATH", "/usr/bin"), env);
+    }
+
+    @Test
+    void driftRebuildRerunAndRollbackCycleWorks(@TempDir Path tempDir) throws Exception {
+        Path watched = tempDir.resolve("src");
+        Files.createDirectories(watched);
+        Path advisorFile = watched.resolve("ToolCallingAdvisor.java");
+        Files.writeString(advisorFile, "class ToolCallingAdvisor { int v = 1; }\n");
+        Path manifest = tempDir.resolve("runtime-manifest.json");
+
+        // Gen 0 -> Gen 1 (unbuilt)
+        var r1 = SpringAiSelfRebuildRunner.runDriftRebuildAndRerun(
+                manifest, "sha-111", watched, true, gen -> true, gen -> true);
+        assertEquals(0, r1.generationBefore());
+        assertEquals(1, r1.generationAfter());
+        assertTrue(r1.rebuilt());
+        assertTrue(r1.rerunPassed());
+        assertEquals("UNBUILT_GENERATION_0", r1.driftReason());
+
+        // Same SHA + same tree -> UP_TO_DATE
+        var r2 = SpringAiSelfRebuildRunner.runDriftRebuildAndRerun(
+                manifest, "sha-111", watched, true, gen -> false, gen -> true);
+        assertFalse(r2.rebuilt());
+        assertTrue(r2.rerunPassed());
+        assertEquals("UP_TO_DATE", r2.driftReason());
+
+        // Working tree patched -> Gen 1 -> Gen 2
+        Files.writeString(advisorFile, "class ToolCallingAdvisor { int v = 2; }\n");
+        var r3 = SpringAiSelfRebuildRunner.runDriftRebuildAndRerun(
+                manifest, "sha-111", watched, true, gen -> true, gen -> true);
+        assertEquals(1, r3.generationBefore());
+        assertEquals(2, r3.generationAfter());
+        assertTrue(r3.rebuilt());
+        assertEquals("WORKING_TREE_PATCHED", r3.driftReason());
+
+        // Broken fork head -> fails selfcheck and rolls back to gen 2 / sha-111
+        var r4 = SpringAiSelfRebuildRunner.runDriftRebuildAndRerun(
+                manifest, "sha-bad", watched, true, gen -> true, gen -> false);
+        assertFalse(r4.rerunPassed());
+        assertTrue(r4.rolledBack());
+        assertEquals("rolled-back", r4.status());
+        assertEquals(2, r4.generationAfter());
+        assertEquals("sha-111", r4.activeSha());
+    }
+
+    @Test
+    void liveRuliteMcpCodegraphBlastRadiusAndReceipt(@TempDir Path tempDir) throws Exception {
+        Path binary = RulCodegraphStdioClient.defaultBinaryPath();
+        Assumptions.assumeTrue(Files.isExecutable(binary), "rulite-mcp not installed at " + binary);
+
+        Path srcDir = Path.of("src/main/java").toAbsolutePath().normalize();
+        Path receiptPath = tempDir.resolve("codegraph-receipt.json");
+        try (RulCodegraphStdioClient client = RulCodegraphStdioClient.start(binary, Duration.ofSeconds(20))) {
+            Map<String, Object> receipt = client.scanAndWriteReceipt(
+                    "spring-ai",
+                    "jvm-java",
+                    srcDir,
+                    "ToolCallingAdvisor SystemMessage StreamAdvisor",
+                    "ToolCallingAdvisor",
+                    50,
+                    2,
+                    receiptPath
+            );
+            assertTrue(MiniJson.asBoolean(receipt.get("passed"), false), "Receipt failed: " + receipt);
+            assertEquals("1.0", receipt.get("schema_version"));
+            assertEquals("spring-ai", receipt.get("project"));
+            assertTrue(MiniJson.asInt(receipt.get("ingested_nodes"), 0) > 0);
+            assertTrue(MiniJson.asInt(receipt.get("codegraph_calls"), 0) >= 2);
+            assertTrue(Files.exists(receiptPath));
+        }
+    }
+}

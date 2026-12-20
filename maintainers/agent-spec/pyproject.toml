@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentspec-maintainer"
+version = "0.1.0"
+description = "Self-dogfooding OSS Maintainer for oracle/agent-spec (tuannx/agent-spec) using Oracle Agent Spec and rul-codegraph MCP."
+requires-python = ">=3.12"
+license = {text = "Apache-2.0"}
+dependencies = []
+
+[project.optional-dependencies]
+agentspec = ["pyagentspec"]
+
+[tool.setuptools.packages.find]
+include = ["agentspec_maintainer*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*.py" = ["E402"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

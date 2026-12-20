@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.nio.file.Files
 import java.nio.file.Path
 
 class PairRegistryTest {
@@ -53,10 +54,21 @@ class PairRegistryTest {
             assertEquals(fork, pair.forkRepo)
             assertEquals("main", pair.upstreamDefaultBranch)
             assertEquals("main", pair.forkDefaultBranch)
+            assertEquals("maintainers/$id/maintainer.yaml", pair.maintainerConfig)
+            assertEquals("triage-state/$id/runtime-manifest.json", pair.runtimeManifest)
+            assertEquals("triage-state/$id/benchmarks/codegraph-receipt.json", pair.codegraphReceipt)
             assertEquals("triage-state/$id/metrics.jsonl", pair.statePaths.metrics)
             assertEquals("triage-state/$id/lessons.json", pair.statePaths.lessons)
             assertEquals("triage-state/$id/xref-index.json", pair.statePaths.xrefIndex)
             assertEquals("triage-state/$id/benchmarks", pair.statePaths.benchmarksDir)
+            assertTrue(
+                Files.isRegularFile(Path.of(pair.maintainerConfig)),
+                "Expected maintainer config to exist on disk: ${pair.maintainerConfig}",
+            )
+            assertTrue(
+                pair.customGates.isNotEmpty() && pair.customGates.all { PairRegistry.CUSTOM_GATE_REGEX.matches(it) },
+                "Expected valid GATE-CUSTOM-* IDs for $id, got ${pair.customGates}",
+            )
         }
 
         assertTrue(registry.pairById("embabel-agent").referencePair)
@@ -109,7 +121,7 @@ class PairRegistryTest {
     }
 
     @Test
-    fun `enforces all 6 vital gates and 4 defect invariants`() {
+    fun `enforces all 12 vital gates, extended gates, rul-codegraph mcp, and self-dogfood policy`() {
         val registry = loadRepoRegistry()
         val gates = registry.vitalGates
 
@@ -139,7 +151,40 @@ class PairRegistryTest {
             ),
             gates.defectInvariants.values.map { it.id }.toSet(),
         )
-        assertEquals(9, gates.allGateIds().size)
+
+        assertEquals("GATE-RUL-CODEGRAPH", gates.rulCodegraph.id)
+        assertEquals("codegraph-receipt.json", gates.rulCodegraph.receiptFile)
+        assertEquals(2, gates.rulCodegraph.minCodegraphCalls)
+        assertTrue(gates.rulCodegraph.mandatoryTurn1BlastRadius)
+        assertTrue(gates.rulCodegraph.passRequired)
+
+        assertEquals("GATE-DOGFOOD-SELFHOST", gates.dogfoodSelfhost.id)
+        assertTrue(gates.dogfoodSelfhost.passRequired)
+
+        assertEquals("GATE-SELF-REBUILD-RERUN", gates.selfRebuildRerun.id)
+        assertTrue(gates.selfRebuildRerun.rerunAfterPatch)
+        assertTrue(gates.selfRebuildRerun.rollbackOnGateFailure)
+        assertTrue(gates.selfRebuildRerun.passRequired)
+
+        assertEquals(12, gates.allGateIds().size)
+        assertEquals(PairRegistry.EXPECTED_ALL_VITAL_GATE_IDS, gates.allGateIds().toSet())
+
+        assertEquals("GATE-PUBLIC-API-COMPAT", registry.extendedGates.publicApiCompat.id)
+        assertTrue(registry.extendedGates.publicApiCompat.blocking)
+        assertEquals("GATE-SUPPLYCHAIN-HYGIENE", registry.extendedGates.supplychainHygiene.id)
+        assertTrue(registry.extendedGates.supplychainHygiene.blocking)
+        assertEquals("GATE-CUSTOM-", registry.extendedGates.customGatePrefix)
+
+        assertEquals("~/.local/bin/rulite-mcp", registry.rulCodegraphMcp.binaryPath)
+        assertEquals("scripts/build-rulite-mcp.sh", registry.rulCodegraphMcp.bootstrapScript)
+        assertTrue(registry.rulCodegraphMcp.mandatoryTurn1BlastRadius)
+        assertEquals(2, registry.rulCodegraphMcp.minCodegraphCalls)
+
+        assertTrue(registry.selfDogfoodPolicy.autoDetectDrift)
+        assertTrue(registry.selfDogfoodPolicy.autoBuildNewRuntime)
+        assertTrue(registry.selfDogfoodPolicy.autoRerunOnNewBuild)
+        assertEquals(3, registry.selfDogfoodPolicy.maxGenerations)
+        assertTrue(registry.selfDogfoodPolicy.rollbackOnGateFailure)
     }
 
     @Test
@@ -178,25 +223,39 @@ class PairRegistryTest {
     }
 
     @Test
-    fun `rejects weakened merge policy, cron schedules, and closed issue listed as target`() {
+    fun `rejects weakened merge policy, dogfood policy, custom gate prefixes, and closed issue target`() {
         val base = loadRepoRegistry()
 
-        val cronEnabled = base.copy(
-            mergePolicy = base.mergePolicy.copy(allowCronSchedule = true),
+        assertTrue(
+            base.copy(mergePolicy = base.mergePolicy.copy(allowCronSchedule = true))
+                .validate().any { it.contains("allow_cron_schedule") },
         )
-        assertTrue(cronEnabled.validate().any { it.contains("allow_cron_schedule") })
-
-        val upstreamAuto = base.copy(
-            mergePolicy = base.mergePolicy.copy(upstreamAutomation = true),
+        assertTrue(
+            base.copy(mergePolicy = base.mergePolicy.copy(upstreamAutomation = true))
+                .validate().any { it.contains("upstream_automation") },
         )
-        assertTrue(upstreamAuto.validate().any { it.contains("upstream_automation") })
-
-        val partialPassRate = base.copy(
-            mergePolicy = base.mergePolicy.copy(
-                forkInternalAutoMerge = base.mergePolicy.forkInternalAutoMerge.copy(requiredVitalGatesPassRate = 0.8),
-            ),
+        assertTrue(
+            base.copy(
+                mergePolicy = base.mergePolicy.copy(
+                    forkInternalAutoMerge = base.mergePolicy.forkInternalAutoMerge.copy(requiredVitalGatesPassRate = 0.8),
+                ),
+            ).validate().any { it.contains("required_vital_gates_pass_rate") },
         )
-        assertTrue(partialPassRate.validate().any { it.contains("required_vital_gates_pass_rate") })
+        assertTrue(
+            base.copy(selfDogfoodPolicy = base.selfDogfoodPolicy.copy(rollbackOnGateFailure = false))
+                .validate().any { it.contains("rollback_on_gate_failure") },
+        )
+        assertTrue(
+            base.copy(rulCodegraphMcp = base.rulCodegraphMcp.copy(mandatoryTurn1BlastRadius = false))
+                .validate().any { it.contains("mandatory_turn1_blast_radius") },
+        )
+        assertTrue(
+            base.copy(
+                pairs = base.pairs.map { pair ->
+                    if (pair.id == "openbot") pair.copy(customGates = listOf("BAD-GATE-ID")) else pair
+                },
+            ).validate().any { it.contains("custom_gates") },
+        )
 
         val overlapSpringAi = base.copy(
             pairs = base.pairs.map { pair ->

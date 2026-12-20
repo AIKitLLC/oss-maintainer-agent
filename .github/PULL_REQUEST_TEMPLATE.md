@@ -16,9 +16,9 @@
 | **Arch** | |
 | **Sec** | |
 
-## 2. Vital Gates & `M-SYNC-LAG` (Before → After → Delta)
+## 2. Vital Gates, Extended Gates & `M-SYNC-LAG` (Before → After → Delta)
 
-All 6 Vital Gates (including all 4 Defect Invariants) must pass (`all_vital_gates_passed == true`) for `auto/arcade-*` or `auto/fix-*` fork auto-merge eligibility.
+All **12 canonical Vital Gates** (including 4 Defect Invariants and 3 Dogfood/`rul-codegraph` gates) **and** every configured blocking Extended/Custom gate must pass (`all_vital_gates_passed == true`) for `auto/arcade-*` or `auto/fix-*` fork auto-merge eligibility.
 
 | Gate / Metric | Canonical ID | Before | After | Delta | Passed? | Evidence / Artifact Path |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -32,10 +32,16 @@ All 6 Vital Gates (including all 4 Defect Invariants) must pass (`all_vital_gate
 | 6b. Defect: Multi-Pass / N+1 Query Guard | `GATE-DEFECT-MULTIPASS-GUARD` | | | | [ ] | |
 | 6c. Defect: Exception Contract Consistency | `GATE-DEFECT-EXCEPTION-CONTRACT` | | | | [ ] | |
 | 6d. Defect: Observability & Trajectory Capture | `GATE-DEFECT-OBSERVABILITY-TRAJECTORY` | | | | [ ] | |
+| 7. `rul-codegraph` MCP (`calls` / `max_affected_nodes` / `hub_fanout_delta`) | `GATE-RUL-CODEGRAPH` | | | | [ ] | `triage-state/<project>/benchmarks/codegraph-receipt.json` |
+| 8. Dogfood Self-Host (`run_maintainer_selfcheck`) | `GATE-DOGFOOD-SELFHOST` | | | | [ ] | `maintainers/<project>/maintainer.yaml` |
+| 9. Self-Rebuild & Re-Run (`gen N -> N+1`, `rebuilt`, `rerun_passed`) | `GATE-SELF-REBUILD-RERUN` | | | | [ ] | `triage-state/<project>/runtime-manifest.json` |
+| Ext. Public API Compat | `GATE-PUBLIC-API-COMPAT` | | | | [ ] | |
+| Ext. Supply-Chain Hygiene | `GATE-SUPPLYCHAIN-HYGIENE` | | | | [ ] | |
+| Custom Runtime Gate(s) | `GATE-CUSTOM-*` | | | | [ ] | `maintainers/<project>/maintainer.yaml` |
 
 ## 3. Cross-Reference & Learning
 
-See [`docs/CROSS-LEARNING-TAXONOMY.md`](../docs/CROSS-LEARNING-TAXONOMY.md) and [`registry.yaml`](../registry.yaml).
+See [`docs/CROSS-LEARNING-TAXONOMY.md`](../docs/CROSS-LEARNING-TAXONOMY.md), [`docs/POLYGLOT-DOGFOOD-AND-CODEGRAPH.md`](../docs/POLYGLOT-DOGFOOD-AND-CODEGRAPH.md), and [`registry.yaml`](../registry.yaml).
 
 - **Project Pair ID** (`registry.yaml`): ``
 - **Upstream Issue** (`owner/repo#<n>` or `n/a`): ``
@@ -49,8 +55,8 @@ See [`docs/CROSS-LEARNING-TAXONOMY.md`](../docs/CROSS-LEARNING-TAXONOMY.md) and 
 
 ## 4. Merge & Upstream Governance Checklist
 
-- [ ] **Scope & SSOT**: Target repo matches a registered pair in `registry.yaml`; `triage-state/<project>/` updates validate against `schemas/*.schema.json`.
-- [ ] **Fork Internal Auto-Merge Policy** (`auto/arcade-*`, `auto/fix-*` only): Eligible **only** when target is a **fork** (never upstream) **AND** 100% of Vital Gates pass (`all_vital_gates_passed == true`, `fork_auto_merge_eligible == true`) on the exact head SHA.
+- [ ] **Scope & SSOT**: Target repo matches a registered pair in `registry.yaml`; `triage-state/<project>/` and `maintainers/<project>/maintainer.yaml` validate against `schemas/*.schema.json`.
+- [ ] **Fork Internal Auto-Merge Policy** (`auto/arcade-*`, `auto/fix-*` only): Eligible **only** when target is a **fork** (never upstream) **AND** 100% of all 12 Vital Gates plus all blocking Extended/Custom gates pass (`all_vital_gates_passed == true`, `fork_auto_merge_eligible == true`) on the exact head SHA.
 - [ ] **Upstream Protection**: Zero automated writes, PRs, issues, or comments sent to any upstream repository. Any upstream action requires explicit owner (`tuannx`) approval (and human DCO sign-off where required).
 - [ ] **Workflow Triggers**: New/multi-repo workflows use manual `workflow_dispatch` only (no unapproved `schedule` / `cron` triggers).
 - [ ] **No Fabricated Evidence**: Zero placeholder PR numbers, guessed SHAs, or fake benchmark scores (`unmappedClaims == 0`); AI-assisted work is disclosed honestly.

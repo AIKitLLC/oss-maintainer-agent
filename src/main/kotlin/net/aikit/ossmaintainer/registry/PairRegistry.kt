@@ -88,6 +88,29 @@ data class DefectInvariantGate(
     val passRequired: Boolean,
 )
 
+data class VitalGateRulCodegraph(
+    val id: String,
+    val description: String,
+    val receiptFile: String,
+    val minCodegraphCalls: Int,
+    val mandatoryTurn1BlastRadius: Boolean,
+    val passRequired: Boolean,
+)
+
+data class VitalGateDogfoodSelfhost(
+    val id: String,
+    val description: String,
+    val passRequired: Boolean,
+)
+
+data class VitalGateSelfRebuildRerun(
+    val id: String,
+    val description: String,
+    val rerunAfterPatch: Boolean,
+    val rollbackOnGateFailure: Boolean,
+    val passRequired: Boolean,
+)
+
 data class VitalGatesConfig(
     val buildTest: VitalGateBuildTest,
     val lintFormat: VitalGateLintFormat,
@@ -95,8 +118,11 @@ data class VitalGatesConfig(
     val arcadeAttest: VitalGateArcadeAttest,
     val redteamDoctrine: VitalGateRedteamDoctrine,
     val defectInvariants: Map<String, DefectInvariantGate>,
+    val rulCodegraph: VitalGateRulCodegraph,
+    val dogfoodSelfhost: VitalGateDogfoodSelfhost,
+    val selfRebuildRerun: VitalGateSelfRebuildRerun,
 ) {
-    /** Canonical ordered list of all 5 top-level Vital Gate IDs plus the 4 Defect Invariant IDs (6th Vital Gate group). */
+    /** Canonical ordered list of all 12 Vital Gate IDs (5 core + 4 Defect Invariants + 3 Dogfood/Codegraph). */
     fun allGateIds(): List<String> = buildList {
         add(buildTest.id)
         add(lintFormat.id)
@@ -104,8 +130,38 @@ data class VitalGatesConfig(
         add(arcadeAttest.id)
         add(redteamDoctrine.id)
         defectInvariants.values.forEach { add(it.id) }
+        add(rulCodegraph.id)
+        add(dogfoodSelfhost.id)
+        add(selfRebuildRerun.id)
     }
 }
+
+data class ExtendedGateSpec(
+    val id: String,
+    val description: String,
+    val blocking: Boolean,
+)
+
+data class ExtendedGatesConfig(
+    val publicApiCompat: ExtendedGateSpec,
+    val supplychainHygiene: ExtendedGateSpec,
+    val customGatePrefix: String,
+)
+
+data class RulCodegraphMcpConfig(
+    val binaryPath: String,
+    val bootstrapScript: String,
+    val mandatoryTurn1BlastRadius: Boolean,
+    val minCodegraphCalls: Int,
+)
+
+data class SelfDogfoodPolicy(
+    val autoDetectDrift: Boolean,
+    val autoBuildNewRuntime: Boolean,
+    val autoRerunOnNewBuild: Boolean,
+    val maxGenerations: Int,
+    val rollbackOnGateFailure: Boolean,
+)
 
 data class ForkAutoMergePolicy(
     val enabled: Boolean,
@@ -154,6 +210,10 @@ data class RepoPair(
     val guild: List<String>,
     val targetIssues: List<Int>,
     val excludedClosedIssues: List<ExcludedIssue>,
+    val maintainerConfig: String,
+    val runtimeManifest: String,
+    val codegraphReceipt: String,
+    val customGates: List<String>,
     val statePaths: PairStatePaths,
     val buildFiles: List<String>,
     val adapterOverrides: AdapterOverrides = AdapterOverrides(),
@@ -162,8 +222,9 @@ data class RepoPair(
 
 /**
  * Loader and strict validator for `registry.yaml`, the single Source of Truth for the
- * 7 multi-repo upstream/fork pairs, language adapters, Vital Gates, Guild channels,
- * state paths, branch patterns, and merge/upstream governance policy.
+ * 7 multi-repo upstream/fork pairs, language adapters, 12 Vital Gates, Extended & Custom
+ * Gates, `rul-codegraph` MCP config, self-dogfooding policy, Guild channels, state paths,
+ * branch patterns, and merge/upstream governance policy.
  *
  * Uses SnakeYAML's [SafeConstructor] (transitive compile dependency via `spring-boot-starter`)
  * so no custom classes can ever be instantiated during YAML parsing.
@@ -175,6 +236,9 @@ data class PairRegistry(
     val branchPatterns: BranchPatterns,
     val languageAdapters: Map<String, LanguageAdapter>,
     val vitalGates: VitalGatesConfig,
+    val extendedGates: ExtendedGatesConfig,
+    val rulCodegraphMcp: RulCodegraphMcpConfig,
+    val selfDogfoodPolicy: SelfDogfoodPolicy,
     val mergePolicy: MergePolicy,
     val pairs: List<RepoPair>,
 ) {
@@ -276,6 +340,7 @@ data class PairRegistry(
         }
 
         validateVitalGates(errors)
+        validateExtendedAndDogfoodPolicies(errors)
         validateMergePolicy(errors)
         validatePairs(definedGuilds, errors)
 
@@ -330,6 +395,70 @@ data class PairRegistry(
                 errors += "vital_gates.defect_invariants.$key must have pass_required=true"
             }
         }
+        val cg = vitalGates.rulCodegraph
+        if (cg.id != "GATE-RUL-CODEGRAPH" ||
+            cg.receiptFile != "codegraph-receipt.json" ||
+            cg.minCodegraphCalls < 1 ||
+            !cg.mandatoryTurn1BlastRadius ||
+            !cg.passRequired
+        ) {
+            errors += "vital_gates.rul_codegraph must enforce GATE-RUL-CODEGRAPH with codegraph-receipt.json, min_codegraph_calls>=1, mandatory_turn1_blast_radius=true, pass_required=true"
+        }
+        if (vitalGates.dogfoodSelfhost.id != "GATE-DOGFOOD-SELFHOST" || !vitalGates.dogfoodSelfhost.passRequired) {
+            errors += "vital_gates.dogfood_selfhost must be GATE-DOGFOOD-SELFHOST with pass_required=true"
+        }
+        val rebuild = vitalGates.selfRebuildRerun
+        if (rebuild.id != "GATE-SELF-REBUILD-RERUN" ||
+            !rebuild.rerunAfterPatch ||
+            !rebuild.rollbackOnGateFailure ||
+            !rebuild.passRequired
+        ) {
+            errors += "vital_gates.self_rebuild_rerun must enforce GATE-SELF-REBUILD-RERUN with rerun_after_patch=true, rollback_on_gate_failure=true, pass_required=true"
+        }
+        if (vitalGates.allGateIds().toSet() != EXPECTED_ALL_VITAL_GATE_IDS) {
+            errors += "vital_gates must expose all 12 canonical Vital Gate IDs $EXPECTED_ALL_VITAL_GATE_IDS, got ${vitalGates.allGateIds()}"
+        }
+    }
+
+    private fun validateExtendedAndDogfoodPolicies(errors: MutableList<String>) {
+        if (extendedGates.publicApiCompat.id != "GATE-PUBLIC-API-COMPAT" || !extendedGates.publicApiCompat.blocking) {
+            errors += "extended_gates.public_api_compat must be GATE-PUBLIC-API-COMPAT with blocking=true"
+        }
+        if (extendedGates.supplychainHygiene.id != "GATE-SUPPLYCHAIN-HYGIENE" || !extendedGates.supplychainHygiene.blocking) {
+            errors += "extended_gates.supplychain_hygiene must be GATE-SUPPLYCHAIN-HYGIENE with blocking=true"
+        }
+        if (extendedGates.customGatePrefix != "GATE-CUSTOM-") {
+            errors += "extended_gates.custom_gate_prefix must be 'GATE-CUSTOM-', got '${extendedGates.customGatePrefix}'"
+        }
+
+        if (rulCodegraphMcp.binaryPath != "~/.local/bin/rulite-mcp") {
+            errors += "rul_codegraph_mcp.binary_path must be '~/.local/bin/rulite-mcp', got '${rulCodegraphMcp.binaryPath}'"
+        }
+        if (rulCodegraphMcp.bootstrapScript != "scripts/build-rulite-mcp.sh") {
+            errors += "rul_codegraph_mcp.bootstrap_script must be 'scripts/build-rulite-mcp.sh', got '${rulCodegraphMcp.bootstrapScript}'"
+        }
+        if (!rulCodegraphMcp.mandatoryTurn1BlastRadius) {
+            errors += "rul_codegraph_mcp.mandatory_turn1_blast_radius must be true"
+        }
+        if (rulCodegraphMcp.minCodegraphCalls < 2) {
+            errors += "rul_codegraph_mcp.min_codegraph_calls must be >= 2"
+        }
+
+        if (!selfDogfoodPolicy.autoDetectDrift) {
+            errors += "self_dogfood_policy.auto_detect_drift must be true"
+        }
+        if (!selfDogfoodPolicy.autoBuildNewRuntime) {
+            errors += "self_dogfood_policy.auto_build_new_runtime must be true"
+        }
+        if (!selfDogfoodPolicy.autoRerunOnNewBuild) {
+            errors += "self_dogfood_policy.auto_rerun_on_new_build must be true"
+        }
+        if (selfDogfoodPolicy.maxGenerations < 2) {
+            errors += "self_dogfood_policy.max_generations must be >= 2"
+        }
+        if (!selfDogfoodPolicy.rollbackOnGateFailure) {
+            errors += "self_dogfood_policy.rollback_on_gate_failure must be true"
+        }
     }
 
     private fun validateMergePolicy(errors: MutableList<String>) {
@@ -383,7 +512,22 @@ data class PairRegistry(
             if (pair.guild.isEmpty() || pair.guild.any { it !in definedGuilds }) {
                 errors += "Pair '${pair.id}' references undefined guild channel in ${pair.guild}"
             }
+            val expectedMaintainerConfig = "maintainers/${pair.id}/maintainer.yaml"
+            if (pair.maintainerConfig != expectedMaintainerConfig) {
+                errors += "Pair '${pair.id}' maintainer_config must be '$expectedMaintainerConfig'"
+            }
             val expectedBase = "triage-state/${pair.id}"
+            if (pair.runtimeManifest != "$expectedBase/runtime-manifest.json") {
+                errors += "Pair '${pair.id}' runtime_manifest must be '$expectedBase/runtime-manifest.json'"
+            }
+            if (pair.codegraphReceipt != "$expectedBase/benchmarks/codegraph-receipt.json") {
+                errors += "Pair '${pair.id}' codegraph_receipt must be '$expectedBase/benchmarks/codegraph-receipt.json'"
+            }
+            pair.customGates.forEach { gateId ->
+                if (!CUSTOM_GATE_REGEX.matches(gateId)) {
+                    errors += "Pair '${pair.id}' custom_gates entry '$gateId' must match ${CUSTOM_GATE_REGEX.pattern}"
+                }
+            }
             if (pair.statePaths.metrics != "$expectedBase/metrics.jsonl") {
                 errors += "Pair '${pair.id}' state_paths.metrics must be '$expectedBase/metrics.jsonl'"
             }
@@ -424,6 +568,7 @@ data class PairRegistry(
         const val EXPECTED_GUILD_TS_PY_CROSS = "OSS/Agent-Harness Guild (TS+Py+Cross)"
         const val EXPECTED_UPSTREAM_APPROVER = "tuannx"
 
+        val CUSTOM_GATE_REGEX = Regex("^GATE-CUSTOM-[A-Z0-9-]+$")
         val EXPECTED_SEVEN_AXES = listOf("WHY", "SKY", "Goals", "Rules", "Gates", "Arch", "Sec")
         val EXPECTED_GUILDS = setOf(EXPECTED_GUILD_JVM_CROSS, EXPECTED_GUILD_TS_PY_CROSS)
         val EXPECTED_LANGUAGES = setOf("jvm-kotlin", "jvm-java", "typescript", "python")
@@ -448,6 +593,20 @@ data class PairRegistry(
             "GATE-DEFECT-MULTIPASS-GUARD",
             "GATE-DEFECT-EXCEPTION-CONTRACT",
             "GATE-DEFECT-OBSERVABILITY-TRAJECTORY",
+        )
+        val EXPECTED_ALL_VITAL_GATE_IDS = setOf(
+            "GATE-BUILD-TEST",
+            "GATE-LINT-FORMAT",
+            "GATE-ARCADE-L1-L2",
+            "GATE-ARCADE-ATTEST",
+            "GATE-REDTEAM-DOCTRINE",
+            "GATE-DEFECT-PERSISTENCE-SYMMETRY",
+            "GATE-DEFECT-MULTIPASS-GUARD",
+            "GATE-DEFECT-EXCEPTION-CONTRACT",
+            "GATE-DEFECT-OBSERVABILITY-TRAJECTORY",
+            "GATE-RUL-CODEGRAPH",
+            "GATE-DOGFOOD-SELFHOST",
+            "GATE-SELF-REBUILD-RERUN",
         )
 
         fun load(path: Path = Path.of("registry.yaml")): PairRegistry {
@@ -502,6 +661,9 @@ data class PairRegistry(
             }
 
             val vitalGates = parseVitalGates(requireMap(root, "vital_gates", "root"))
+            val extendedGates = parseExtendedGates(requireMap(root, "extended_gates", "root"))
+            val rulCodegraphMcp = parseRulCodegraphMcp(requireMap(root, "rul_codegraph_mcp", "root"))
+            val selfDogfoodPolicy = parseSelfDogfoodPolicy(requireMap(root, "self_dogfood_policy", "root"))
             val mergePolicy = parseMergePolicy(requireMap(root, "merge_policy", "root"))
 
             val pairs = requireListOfMaps(root, "pairs", "root").mapIndexed { idx, m ->
@@ -530,6 +692,10 @@ data class PairRegistry(
                     guild = requireStringList(m, "guild", ctx),
                     targetIssues = optionalIntList(m, "target_issues", ctx),
                     excludedClosedIssues = excluded,
+                    maintainerConfig = requireString(m, "maintainer_config", ctx),
+                    runtimeManifest = requireString(m, "runtime_manifest", ctx),
+                    codegraphReceipt = requireString(m, "codegraph_receipt", ctx),
+                    customGates = optionalStringList(m, "custom_gates", ctx),
                     statePaths = PairStatePaths(
                         metrics = requireString(stateMap, "metrics", "$ctx.state_paths"),
                         lessons = requireString(stateMap, "lessons", "$ctx.state_paths"),
@@ -552,6 +718,9 @@ data class PairRegistry(
                 branchPatterns = branchPatterns,
                 languageAdapters = languageAdapters,
                 vitalGates = vitalGates,
+                extendedGates = extendedGates,
+                rulCodegraphMcp = rulCodegraphMcp,
+                selfDogfoodPolicy = selfDogfoodPolicy,
                 mergePolicy = mergePolicy,
                 pairs = pairs,
             )
@@ -564,6 +733,9 @@ data class PairRegistry(
             val aa = requireMap(m, "arcade_attest", "vital_gates")
             val rd = requireMap(m, "redteam_doctrine", "vital_gates")
             val diRaw = requireMap(m, "defect_invariants", "vital_gates")
+            val cg = requireMap(m, "rul_codegraph", "vital_gates")
+            val df = requireMap(m, "dogfood_selfhost", "vital_gates")
+            val sr = requireMap(m, "self_rebuild_rerun", "vital_gates")
             val defectInvariants = linkedMapOf<String, DefectInvariantGate>()
             diRaw.forEach { (key, value) ->
                 val ctx = "vital_gates.defect_invariants.$key"
@@ -612,8 +784,63 @@ data class PairRegistry(
                     newSmells = requireInt(rd, "newSmells", "vital_gates.redteam_doctrine"),
                 ),
                 defectInvariants = defectInvariants,
+                rulCodegraph = VitalGateRulCodegraph(
+                    id = requireString(cg, "id", "vital_gates.rul_codegraph"),
+                    description = requireString(cg, "description", "vital_gates.rul_codegraph"),
+                    receiptFile = requireString(cg, "receipt_file", "vital_gates.rul_codegraph"),
+                    minCodegraphCalls = requireInt(cg, "min_codegraph_calls", "vital_gates.rul_codegraph"),
+                    mandatoryTurn1BlastRadius = requireBoolean(cg, "mandatory_turn1_blast_radius", "vital_gates.rul_codegraph"),
+                    passRequired = requireBoolean(cg, "pass_required", "vital_gates.rul_codegraph"),
+                ),
+                dogfoodSelfhost = VitalGateDogfoodSelfhost(
+                    id = requireString(df, "id", "vital_gates.dogfood_selfhost"),
+                    description = requireString(df, "description", "vital_gates.dogfood_selfhost"),
+                    passRequired = requireBoolean(df, "pass_required", "vital_gates.dogfood_selfhost"),
+                ),
+                selfRebuildRerun = VitalGateSelfRebuildRerun(
+                    id = requireString(sr, "id", "vital_gates.self_rebuild_rerun"),
+                    description = requireString(sr, "description", "vital_gates.self_rebuild_rerun"),
+                    rerunAfterPatch = requireBoolean(sr, "rerun_after_patch", "vital_gates.self_rebuild_rerun"),
+                    rollbackOnGateFailure = requireBoolean(sr, "rollback_on_gate_failure", "vital_gates.self_rebuild_rerun"),
+                    passRequired = requireBoolean(sr, "pass_required", "vital_gates.self_rebuild_rerun"),
+                ),
             )
         }
+
+        private fun parseExtendedGates(m: Map<String, Any?>): ExtendedGatesConfig {
+            val api = requireMap(m, "public_api_compat", "extended_gates")
+            val sc = requireMap(m, "supplychain_hygiene", "extended_gates")
+            return ExtendedGatesConfig(
+                publicApiCompat = ExtendedGateSpec(
+                    id = requireString(api, "id", "extended_gates.public_api_compat"),
+                    description = requireString(api, "description", "extended_gates.public_api_compat"),
+                    blocking = requireBoolean(api, "blocking", "extended_gates.public_api_compat"),
+                ),
+                supplychainHygiene = ExtendedGateSpec(
+                    id = requireString(sc, "id", "extended_gates.supplychain_hygiene"),
+                    description = requireString(sc, "description", "extended_gates.supplychain_hygiene"),
+                    blocking = requireBoolean(sc, "blocking", "extended_gates.supplychain_hygiene"),
+                ),
+                customGatePrefix = requireString(m, "custom_gate_prefix", "extended_gates"),
+            )
+        }
+
+        private fun parseRulCodegraphMcp(m: Map<String, Any?>): RulCodegraphMcpConfig =
+            RulCodegraphMcpConfig(
+                binaryPath = requireString(m, "binary_path", "rul_codegraph_mcp"),
+                bootstrapScript = requireString(m, "bootstrap_script", "rul_codegraph_mcp"),
+                mandatoryTurn1BlastRadius = requireBoolean(m, "mandatory_turn1_blast_radius", "rul_codegraph_mcp"),
+                minCodegraphCalls = requireInt(m, "min_codegraph_calls", "rul_codegraph_mcp"),
+            )
+
+        private fun parseSelfDogfoodPolicy(m: Map<String, Any?>): SelfDogfoodPolicy =
+            SelfDogfoodPolicy(
+                autoDetectDrift = requireBoolean(m, "auto_detect_drift", "self_dogfood_policy"),
+                autoBuildNewRuntime = requireBoolean(m, "auto_build_new_runtime", "self_dogfood_policy"),
+                autoRerunOnNewBuild = requireBoolean(m, "auto_rerun_on_new_build", "self_dogfood_policy"),
+                maxGenerations = requireInt(m, "max_generations", "self_dogfood_policy"),
+                rollbackOnGateFailure = requireBoolean(m, "rollback_on_gate_failure", "self_dogfood_policy"),
+            )
 
         private fun parseMergePolicy(m: Map<String, Any?>): MergePolicy {
             val fm = requireMap(m, "fork_internal_auto_merge", "merge_policy")

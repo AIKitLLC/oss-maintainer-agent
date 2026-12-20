@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aikit.net/schemas/oss-maintainer-agent/runtime-manifest.json.schema.json",
+  "title": "OSS Maintainer Agent Runtime Manifest",
+  "description": "Schema for triage-state/<project>/runtime-manifest.json tracking self-dogfooding runtime generation, installed fork SHA/source hash, drift state, and last-known-good rollback target.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "project",
+    "runtime_name",
+    "generation",
+    "installed_fork_sha",
+    "installed_source_hash",
+    "upstream_head_sha",
+    "last_built_at",
+    "status",
+    "last_known_good_sha",
+    "last_known_good_generation"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "project": {
+      "type": "string",
+      "enum": [
+        "embabel-agent",
+        "spring-ai",
+        "adk-java",
+        "cloudflare-agents",
+        "wayflow",
+        "agent-spec",
+        "openbot"
+      ]
+    },
+    "runtime_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "installed_fork_sha": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{7,40}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "installed_source_hash": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "upstream_head_sha": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{7,40}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "last_built_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "unbuilt",
+        "ready",
+        "rebuilding",
+        "failed",
+        "rolled-back"
+      ]
+    },
+    "last_known_good_sha": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{7,40}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "last_known_good_generation": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "notes": {
+      "type": "string"
+    }
+  }
+}

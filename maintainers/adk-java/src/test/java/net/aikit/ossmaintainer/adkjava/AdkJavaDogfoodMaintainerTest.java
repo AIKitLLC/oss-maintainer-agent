@@ -1,0 +1,143 @@
+/*
+ * Copyright 2026 AI Kit LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package net.aikit.ossmaintainer.adkjava;
+
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class AdkJavaDogfoodMaintainerTest {
+
+    @Test
+    void sessionEventPersistenceRoundTripIsSymmetric() {
+        AdkJavaDogfoodMaintainer maintainer = new AdkJavaDogfoodMaintainer();
+        var session = new AdkJavaDogfoodMaintainer.AdkSession(
+                "sess-42",
+                "adk-java-maintainer",
+                "tuannx",
+                Map.of("turn", 2L, "problem_id", "PROB-ALL-PERSISTENCE-ASYMMETRY"),
+                List.of(
+                        new AdkJavaDogfoodMaintainer.AdkEvent("e1", "inv-1", "user", "Check ADK runner", 1000L),
+                        new AdkJavaDogfoodMaintainer.AdkEvent("e2", "inv-1", "LlmAgent", "Blast radius OK", 2000L)
+                ),
+                2000L
+        );
+        var outcome = maintainer.verifySessionEventSymmetry(session);
+        assertEquals("GATE-CUSTOM-ADK-SESSION-EVENT-SYMMETRY", outcome.gateId());
+        assertTrue(outcome.passed(), outcome.detail());
+    }
+
+    @Test
+    void allJavaSourcesCarryApacheLicenseHeader(@TempDir Path tempDir) throws Exception {
+        AdkJavaDogfoodMaintainer maintainer = new AdkJavaDogfoodMaintainer();
+        Path realSrc = Path.of("src/main/java").toAbsolutePath().normalize();
+        var realResult = maintainer.verifyApacheLicenseHeaders(realSrc);
+        assertEquals("GATE-CUSTOM-ADK-LICENSE-HEADER", realResult.gateId());
+        assertTrue(realResult.passed(), realResult.detail());
+
+        Path missingHeader = tempDir.resolve("NoHeader.java");
+        Files.writeString(missingHeader, "public class NoHeader {}\n");
+        var failResult = maintainer.verifyApacheLicenseHeaders(tempDir);
+        assertFalse(failResult.passed());
+        assertTrue(failResult.detail().contains("NoHeader.java"));
+    }
+
+    @Test
+    void forkBridgeAndToolsetMetadataAreWellFormed() {
+        AdkJavaDogfoodMaintainer maintainer = new AdkJavaDogfoodMaintainer();
+        var bridge = maintainer.inspectForkBridge();
+        assertEquals(AdkJavaDogfoodMaintainer.FORK_LLM_AGENT_CLASS, bridge.llmAgentClass());
+        assertEquals(AdkJavaDogfoodMaintainer.FORK_RUNNER_CLASS, bridge.runnerClass());
+        assertEquals(List.of("rul_graph_blast_radius", "rul_graph_lookup"),
+                AdkCodegraphMcpToolset.declaredToolNames());
+
+        Map<String, String> env = new HashMap<>();
+        env.put("HOME", "/home/antigravity");
+        env.put("GOOGLE_API_KEY", "secret");
+        env.put("GITHUB_TOKEN", "ghp_secret");
+        AdkCodegraphMcpToolset.scrubEnvironment(env);
+        assertEquals(Map.of("HOME", "/home/antigravity"), env);
+    }
+
+    @Test
+    void selfRebuildRerunAndRollbackLoop(@TempDir Path tempDir) throws Exception {
+        Path watched = tempDir.resolve("core");
+        Files.createDirectories(watched);
+        Path runnerFile = watched.resolve("InMemoryRunner.java");
+        Files.writeString(runnerFile, "class InMemoryRunner { int gen = 1; }\n");
+        Path manifest = tempDir.resolve("runtime-manifest.json");
+
+        var r1 = AdkJavaDogfoodMaintainer.runDriftRebuildAndRerun(
+                manifest, "adk-sha-1", watched, true, gen -> true, gen -> true);
+        assertEquals(0, r1.generationBefore());
+        assertEquals(1, r1.generationAfter());
+        assertEquals("UNBUILT_GENERATION_0", r1.driftReason());
+        assertTrue(r1.rerunPassed());
+
+        Files.writeString(runnerFile, "class InMemoryRunner { int gen = 2; }\n");
+        var r2 = AdkJavaDogfoodMaintainer.runDriftRebuildAndRerun(
+                manifest, "adk-sha-1", watched, true, gen -> true, gen -> true);
+        assertEquals(2, r2.generationAfter());
+        assertEquals("WORKING_TREE_PATCHED", r2.driftReason());
+
+        var r3 = AdkJavaDogfoodMaintainer.runDriftRebuildAndRerun(
+                manifest, "adk-sha-bad", watched, true, gen -> true, gen -> false);
+        assertFalse(r3.rerunPassed());
+        assertTrue(r3.rolledBack());
+        assertEquals("rolled-back", r3.status());
+        assertEquals(2, r3.generationAfter());
+        assertEquals("adk-sha-1", r3.activeSha());
+    }
+
+    @Test
+    void liveRuliteMcpToolsetBlastRadiusAndReceipt(@TempDir Path tempDir) throws Exception {
+        Path binary = AdkCodegraphMcpToolset.defaultBinaryPath();
+        Assumptions.assumeTrue(Files.isExecutable(binary), "rulite-mcp not installed at " + binary);
+
+        Path srcDir = Path.of("src/main/java").toAbsolutePath().normalize();
+        Path receiptPath = tempDir.resolve("codegraph-receipt.json");
+        try (AdkCodegraphMcpToolset toolset = AdkCodegraphMcpToolset.start(binary, Duration.ofSeconds(20))) {
+            String handle = toolset.ingestJvmDirectory(srcDir);
+            assertFalse(handle.isBlank());
+            Map<String, Object> blast = toolset.invokeTool(
+                    AdkCodegraphMcpToolset.TOOL_BLAST_RADIUS,
+                    Map.of("query_text", "AdkSession AdkEvent InMemoryRunner", "k", 5, "hops", 2));
+            int affected = MiniJson.asInt(blast.get("node_count"), MiniJson.asList(blast.get("seeds")).size());
+            Map<String, Object> lookup = toolset.invokeTool(
+                    AdkCodegraphMcpToolset.TOOL_LOOKUP,
+                    Map.of("name", "AdkJavaDogfoodMaintainer", "exact", false));
+            assertFalse(MiniJson.asList(lookup.get("nodes")).isEmpty(), "Expected lookup hit for AdkJavaDogfoodMaintainer");
+
+            Map<String, Object> receipt = toolset.emitReceipt("adk-java", "jvm-java", affected, 50, 2, receiptPath);
+            assertTrue(MiniJson.asBoolean(receipt.get("passed"), false), "Receipt failed: " + receipt);
+            assertEquals("1.0", receipt.get("schema_version"));
+            assertEquals("adk-java", receipt.get("project"));
+            assertTrue(MiniJson.asInt(receipt.get("codegraph_calls"), 0) >= 2);
+            assertTrue(Files.exists(receiptPath));
+        }
+    }
+}

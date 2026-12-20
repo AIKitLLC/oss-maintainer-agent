@@ -52,12 +52,15 @@ Each lesson in `lessons.json` declares exactly one `scope`:
 
 ## 3. State Layout & JSON Schemas
 
-Per-pair state lives under `triage-state/<project>/` for all 7 pair IDs, and every file conforms to its Draft 2020-12 JSON Schema under `schemas/`:
+Per-pair state lives under `triage-state/<project>/` and per-pair customization lives under `maintainers/<project>/` for all 7 pair IDs. Every file conforms to its Draft 2020-12 JSON Schema under `schemas/`:
 
 | Artifact Path | Validating Schema | Purpose |
 | --- | --- | --- |
-| `registry.yaml` | `schemas/registry.yaml.schema.json` | SSOT for all 7 pairs, language adapters, Guild channels, Vital Gates, branch patterns, and merge policy. |
-| `triage-state/<project>/metrics.jsonl` | `schemas/metrics.jsonl.schema.json` | Append-only JSONL run records containing `sync_lag` (`M-SYNC-LAG`), all 6 Vital Gates (with `before`/`after`/`delta`/`passed`), `all_vital_gates_passed`, and `fork_auto_merge_eligible`. |
+| `registry.yaml` | `schemas/registry.yaml.schema.json` | SSOT for all 7 pairs, language adapters, Guild channels, 12 Vital Gates, extended/custom gates, `rul_codegraph_mcp`, `self_dogfood_policy`, branch patterns, and merge policy. |
+| `maintainers/<project>/maintainer.yaml` | `schemas/maintainer-config.yaml.schema.json` | Customizable per-fork dogfood lifecycle commands, `rul-codegraph` MCP settings, thresholds, and `GATE-CUSTOM-*` gates (see [`POLYGLOT-DOGFOOD-AND-CODEGRAPH.md`](POLYGLOT-DOGFOOD-AND-CODEGRAPH.md)). |
+| `triage-state/<project>/runtime-manifest.json` | `schemas/runtime-manifest.json.schema.json` | Current built runtime generation, installed fork SHA, watched-tree SHA-256 hash, status (`unbuilt\|ready\|rebuilding\|failed\|rolled-back`), and `last_known_good_*` rollback pointers. |
+| `triage-state/<project>/benchmarks/codegraph-receipt.json` | `schemas/codegraph-receipt.json.schema.json` | Deterministic `rul-codegraph` MCP (`rulite-mcp`) receipt backing `GATE-RUL-CODEGRAPH`. |
+| `triage-state/<project>/metrics.jsonl` | `schemas/metrics.jsonl.schema.json` | Append-only JSONL run records containing `sync_lag` (`M-SYNC-LAG`), all 12 Vital Gates (with `before`/`after`/`delta`/`passed`), optional `extended_gates`/`custom_gates`, `all_vital_gates_passed`, and `fork_auto_merge_eligible`. |
 | `triage-state/<project>/lessons.json` | `schemas/lessons.json.schema.json` | Catalog of `project`, `lang`, and `cross-framework` lessons (`lesson_id`, `problem_id`, `gate_ids`, `scope`, `title`, `invariant`, `detection_signal`, `fix_pattern`, `applicable_projects`, `evidence`). |
 | `triage-state/<project>/xref-index.json` | `schemas/xref-index.json.schema.json` | Bidirectional cross-reference index linking upstream issues, fork PRs, ARCADE PRs, `PROB-*`, `GATE-*`, and `LESSON-*` IDs. |
 | `triage-state/<project>/benchmarks/` | *(artifact directory)* | Reproducible benchmark outputs pinned to commit SHAs and workloads (`.gitkeep` until real runs occur). |
@@ -103,6 +106,6 @@ Cross-framework learning uses two Guild channels that intentionally **overlap** 
 
 Cross-framework comparison, state validation, and Guild digest generation are executed deterministically (lexicographically sorted keys, IDs, and project lists for byte-for-byte repeatable output) via:
 
-- CLI entrypoint: `net.aikit.ossmaintainer.learning.CrossLearningMainKt`
-- Supported flags: `--repo-root <dir>`, `--project <id|all>`, `--mode <cross-compare|validate-state|evaluate-gates>`, `--output-json <file>`, `--output-md <file>`
-- Runner script: `scripts/maintainer-pair-runner.sh` (invoked manually via `.github/workflows/multi-repo-maintainer.yml` using `workflow_dispatch` only)
+- Cross-learning CLI: `net.aikit.ossmaintainer.learning.CrossLearningMainKt` (`--repo-root <dir>`, `--project <id|all>`, `--mode <cross-compare|validate-state|evaluate-gates>`, `--output-json <file>`, `--output-md <file>`)
+- Dogfood & self-rebuild CLI: `net.aikit.ossmaintainer.dogfood.DogfoodMainKt` (`--repo-root <dir>`, `--project <id|all>`, `--mode <detect-drift|selfcheck|rebuild-and-rerun|validate-configs>`, `--fork-dir <dir>`, `--dry-run`, `--output-json <path>`)
+- Runner scripts: `scripts/maintainer-pair-runner.sh`, `scripts/dogfood-jvm-runtime.sh`, `scripts/dogfood-ts-runtime.sh`, `scripts/dogfood-py-runtime.sh` (invoked manually via `.github/workflows/multi-repo-maintainer.yml` using `workflow_dispatch` only)

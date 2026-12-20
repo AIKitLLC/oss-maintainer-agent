@@ -43,9 +43,14 @@ data class MergePolicyDecision(
  * - Upstream actions ALWAYS require explicit owner approval (`owner = "tuannx"`).
  */
 object VitalGateEvaluator {
-    private const val TOTAL_GATE_CATEGORIES = 6
+    private const val TOTAL_GATE_CATEGORIES = 9
 
-    fun evaluateMetricsSeries(project: String, records: List<MetricsRecord>): ProjectVitalGateSummary {
+    fun evaluateMetricsSeries(
+        project: String,
+        records: List<MetricsRecord>,
+        runtimeManifest: RuntimeManifestSummary? = null,
+        codegraphReceipt: CodegraphReceiptSummary? = null,
+    ): ProjectVitalGateSummary {
         if (records.isEmpty()) {
             return ProjectVitalGateSummary(
                 project = project,
@@ -57,28 +62,41 @@ object VitalGateEvaluator {
                 syncLag = null,
                 arcadeDelta = null,
                 gates = emptyList(),
+                extendedGates = emptyList(),
+                customGates = emptyList(),
                 passedGateCount = 0,
                 totalGateCount = LearningConstants.ALL_CANONICAL_GATES.size,
                 vitalGatesPassRate = 0.0,
                 vitalGateCategoriesPassed = 0,
                 allVitalGatesPassed = false,
+                blockingExtendedAndCustomPassed = false,
                 forkAutoMergeEligible = false,
                 requiresOwnerApproval = true,
                 approvalOwner = LearningConstants.UPSTREAM_OWNER,
                 mergePolicyReasons = listOf("No metrics.jsonl records available for $project"),
                 policyDiscrepancies = emptyList(),
+                runtimeManifest = runtimeManifest,
+                codegraphReceipt = codegraphReceipt,
             )
         }
         val ordered = records.sortedWith(compareBy<MetricsRecord>({ it.timestamp }, { it.runId }))
         val latest = ordered.last()
         val previous = if (ordered.size >= 2) ordered[ordered.size - 2] else null
-        return evaluateRecord(latest, previous, runCount = ordered.size)
+        return evaluateRecord(
+            record = latest,
+            previous = previous,
+            runCount = ordered.size,
+            runtimeManifest = runtimeManifest,
+            codegraphReceipt = codegraphReceipt,
+        )
     }
 
     fun evaluateRecord(
         record: MetricsRecord,
         previous: MetricsRecord? = null,
         runCount: Int = 1,
+        runtimeManifest: RuntimeManifestSummary? = null,
+        codegraphReceipt: CodegraphReceiptSummary? = null,
     ): ProjectVitalGateSummary {
         val vg = record.vitalGates
         val arcadeDelta = vg.arcadeL1L2.before?.let { before ->
@@ -118,7 +136,23 @@ object VitalGateEvaluator {
                 "defect_invariants",
                 vg.defectInvariants.observabilityTrajectoryCapture,
             ),
+            evaluateSimpleGate(LearningConstants.GATE_RUL_CODEGRAPH, "rul_codegraph", vg.rulCodegraph),
+            evaluateSimpleGate(LearningConstants.GATE_DOGFOOD_SELFHOST, "dogfood_selfhost", vg.dogfoodSelfhost),
+            evaluateSelfRebuildGate(vg.selfRebuildRerun),
         )
+
+        val extendedEvals = evaluateExtendedGates(record.extendedGates)
+        val customEvals = record.customGates
+            .sortedBy { it.id }
+            .map { evaluateCustomGate(it) }
+
+        val failingBlockingExtended = extendedEvals.filterNot { it.passed }.map { it.gateId }
+        val failingBlockingCustom = record.customGates
+            .filter { it.blocking && (!it.passed || !LearningConstants.CUSTOM_GATE_ID_REGEX.matches(it.id)) }
+            .map { it.id.ifBlank { "<blank-custom-gate>" } }
+            .sorted()
+        val failingBlockingExtra = (failingBlockingExtended + failingBlockingCustom).distinct().sorted()
+        val blockingExtraPassed = failingBlockingExtra.isEmpty()
 
         val passedCount = gates.count { it.passed }
         val totalCount = gates.size
@@ -133,6 +167,8 @@ object VitalGateEvaluator {
             vitalGatesPassRate = passRate,
             allVitalGatesPassed = allPassed,
             failingGateIds = gates.filterNot { it.passed }.map { it.gateId },
+            blockingExtraGatesPassed = blockingExtraPassed,
+            failingExtraGateIds = failingBlockingExtra,
         )
 
         val discrepancies = mutableListOf<String>()
@@ -164,16 +200,21 @@ object VitalGateEvaluator {
             syncLag = syncLagDelta,
             arcadeDelta = arcadeDelta,
             gates = gates,
+            extendedGates = extendedEvals,
+            customGates = customEvals,
             passedGateCount = passedCount,
             totalGateCount = totalCount,
             vitalGatesPassRate = passRate,
             vitalGateCategoriesPassed = categoriesPassed,
             allVitalGatesPassed = allPassed,
+            blockingExtendedAndCustomPassed = blockingExtraPassed,
             forkAutoMergeEligible = policy.forkAutoMergeEligible,
             requiresOwnerApproval = policy.requiresOwnerApproval,
             approvalOwner = policy.owner,
             mergePolicyReasons = policy.reasons,
             policyDiscrepancies = discrepancies.sorted(),
+            runtimeManifest = runtimeManifest,
+            codegraphReceipt = codegraphReceipt,
         )
     }
 
@@ -187,6 +228,11 @@ object VitalGateEvaluator {
         vitalGatesPassRate = summary.vitalGatesPassRate,
         allVitalGatesPassed = summary.allVitalGatesPassed,
         failingGateIds = summary.gates.filterNot { it.passed }.map { it.gateId },
+        blockingExtraGatesPassed = summary.blockingExtendedAndCustomPassed,
+        failingExtraGateIds = (
+            summary.extendedGates.filterNot { it.passed }.map { it.gateId } +
+                summary.customGates.filter { it.category == "custom_blocking" && !it.passed }.map { it.gateId }
+            ).distinct().sorted(),
     )
 
     fun evaluateMergePolicy(
@@ -195,10 +241,13 @@ object VitalGateEvaluator {
         vitalGatesPassRate: Double,
         allVitalGatesPassed: Boolean,
         failingGateIds: List<String> = emptyList(),
+        blockingExtraGatesPassed: Boolean = true,
+        failingExtraGateIds: List<String> = emptyList(),
     ): MergePolicyDecision {
         val normalizedBranch = branch.trim()
         val normalizedRate = LearningConstants.round6(vitalGatesPassRate.coerceIn(0.0, 1.0))
         val fullyPassed = allVitalGatesPassed && normalizedRate == 1.0 && failingGateIds.isEmpty()
+        val extraPassed = blockingExtraGatesPassed && failingExtraGateIds.isEmpty()
 
         if (target == MergeTarget.UPSTREAM) {
             return MergePolicyDecision(
@@ -227,6 +276,14 @@ object VitalGateEvaluator {
             }
             reasons += "Vital Gates pass rate is ${formatDouble(normalizedRate)} (requires 1.0)$detail"
         }
+        if (!extraPassed) {
+            val detail = if (failingExtraGateIds.isNotEmpty()) {
+                " (${failingExtraGateIds.sorted().joinToString(", ")})"
+            } else {
+                ""
+            }
+            reasons += "Blocking extended/custom gate(s) failed$detail"
+        }
 
         val eligible = reasons.isEmpty()
         return MergePolicyDecision(
@@ -238,7 +295,7 @@ object VitalGateEvaluator {
             requiresOwnerApproval = !eligible,
             owner = LearningConstants.UPSTREAM_OWNER,
             reasons = if (eligible) {
-                listOf("Fork target with auto-merge branch '$normalizedBranch' and 100% Vital Gates pass (1.0)")
+                listOf("Fork target with auto-merge branch '$normalizedBranch' and 100% Vital + blocking Custom/Extended Gates pass (1.0)")
             } else {
                 reasons.sorted()
             },
@@ -370,6 +427,62 @@ object VitalGateEvaluator {
             afterSummary = after,
             deltaSummary = delta,
             passed = gate.passed && reasons.isEmpty(),
+            failureReasons = reasons.sorted(),
+        )
+    }
+
+    private fun evaluateSelfRebuildGate(gate: SelfRebuildRerunGate): GateEvaluation {
+        val reasons = mutableListOf<String>()
+        if (!gate.rerunPassed) {
+            reasons += "Self-rebuild rerun_passed is false"
+        }
+        if (gate.rebuilt && gate.generationBefore != null && gate.generationAfter <= gate.generationBefore) {
+            reasons += "Self-rebuild reported rebuilt=true but generation did not advance (${gate.generationBefore} -> ${gate.generationAfter})"
+        }
+        if (!gate.passed && reasons.isEmpty()) {
+            reasons += "${LearningConstants.GATE_SELF_REBUILD_RERUN} reported passed=false"
+        }
+        val before = gate.generationBefore?.let { "gen=$it" } ?: "n/a"
+        val after = "gen=${gate.generationAfter},rebuilt=${gate.rebuilt},rerun=${gate.rerunPassed}"
+        val delta = gate.generationBefore?.let { "gen=${formatSignedInt(gate.generationAfter - it)}" } ?: "gen=${gate.generationAfter}"
+        return GateEvaluation(
+            gateId = LearningConstants.GATE_SELF_REBUILD_RERUN,
+            category = "self_rebuild_rerun",
+            beforeSummary = before,
+            afterSummary = after,
+            deltaSummary = delta,
+            passed = gate.passed && reasons.isEmpty(),
+            failureReasons = reasons.sorted(),
+        )
+    }
+
+    private fun evaluateExtendedGates(extended: ExtendedGatesSnapshot?): List<GateEvaluation> {
+        if (extended == null) return emptyList()
+        val result = mutableListOf<GateEvaluation>()
+        extended.publicApiCompat?.let {
+            result += evaluateSimpleGate(LearningConstants.GATE_PUBLIC_API_COMPAT, "extended_blocking", it)
+        }
+        extended.supplychainHygiene?.let {
+            result += evaluateSimpleGate(LearningConstants.GATE_SUPPLYCHAIN_HYGIENE, "extended_blocking", it)
+        }
+        return result.sortedBy { it.gateId }
+    }
+
+    private fun evaluateCustomGate(gate: CustomGateResult): GateEvaluation {
+        val reasons = mutableListOf<String>()
+        if (!LearningConstants.CUSTOM_GATE_ID_REGEX.matches(gate.id)) {
+            reasons += "Custom gate id '${gate.id}' does not match ${LearningConstants.CUSTOM_GATE_ID_REGEX.pattern}"
+        }
+        if (!gate.passed) {
+            reasons += "${gate.id} reported passed=false"
+        }
+        return GateEvaluation(
+            gateId = gate.id,
+            category = if (gate.blocking) "custom_blocking" else "custom_advisory",
+            beforeSummary = gate.before,
+            afterSummary = gate.after,
+            deltaSummary = gate.delta.ifBlank { "${gate.before} -> ${gate.after}" },
+            passed = gate.passed && LearningConstants.CUSTOM_GATE_ID_REGEX.matches(gate.id),
             failureReasons = reasons.sorted(),
         )
     }

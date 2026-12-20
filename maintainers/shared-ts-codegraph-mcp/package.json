@@ -1,0 +1,21 @@
+{
+  "name": "@oss-maintainer/shared-ts-codegraph-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-dependency shared TypeScript rul-codegraph (rulite-mcp) stdio JSON-RPC client, TS import/symbol extractor, and self-rebuild drift loop.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./src/index.ts",
+    "./rul-codegraph-client": "./src/rul-codegraph-client.ts",
+    "./ts-graph-extractor": "./src/ts-graph-extractor.ts",
+    "./self-rebuild-loop": "./src/self-rebuild-loop.ts"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "test:bun": "bun test test/*.test.ts"
+  }
+}

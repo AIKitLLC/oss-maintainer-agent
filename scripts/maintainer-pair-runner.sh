@@ -7,6 +7,8 @@
 #   - arcade-improve
 #   - bug-fix-scaffold
 #   - cross-compare
+#   - dogfood-selfcheck
+#   - self-rebuild-rerun
 #
 # Hard safety invariants:
 #   1. Dry-run is true by default.
@@ -16,7 +18,8 @@
 #   4. Fork auto-merge is permitted ONLY when:
 #      - target repo is a registered fork (never upstream),
 #      - branch matches auto/arcade-* or auto/fix-*,
-#      - all 6 Vital Gates (including all 4 Defect Invariants) pass (all_vital_gates_passed == true),
+#      - all 12 Vital Gates (including rul-codegraph, dogfood-selfhost, self-rebuild-rerun)
+#        and all blocking Custom Gates (GATE-CUSTOM-*) pass,
 #      - --enable-fork-auto-merge=true is explicitly passed.
 
 set -euo pipefail
@@ -29,6 +32,9 @@ ISSUE_NUMBER=""
 DRY_RUN="true"
 ENABLE_FORK_AUTO_MERGE="false"
 ALLOW_CLOSED_ISSUE="false"
+GATE_PROFILE="standard"
+AUTO_REBUILD_RERUN="true"
+CODEGRAPH_MAX_BLAST_RADIUS=""
 OUTPUT_DIR=""
 TARGET_DIR=""
 REGISTRY_JSON_CACHE=""
@@ -40,11 +46,14 @@ Usage: scripts/maintainer-pair-runner.sh [OPTIONS]
 Options:
   --repo-root <dir>                  Repository root containing registry.yaml (default: parent of scripts/)
   --project <id|all>                 Target pair ID from registry.yaml or 'all' (default: all)
-  --mode <mode>                      sync-fork | arcade-improve | bug-fix-scaffold | cross-compare (default: cross-compare)
+  --mode <mode>                      sync-fork | arcade-improve | bug-fix-scaffold | cross-compare | dogfood-selfcheck | self-rebuild-rerun (default: cross-compare)
   --issue-number <n>                 Upstream issue number for bug-fix-scaffold (read-only metadata lookup)
   --dry-run[=true|false]             Report-only mode without mutating remotes or tracked state (default: true)
   --enable-fork-auto-merge[=true|false]
-                                     Allow fork-only auto-merge on auto/arcade-* or auto/fix-* when 100% Vital Gates pass (default: false)
+                                     Allow fork-only auto-merge on auto/arcade-* or auto/fix-* when 100% Vital + blocking Custom Gates pass (default: false)
+  --gate-profile <profile>           standard | strict | all-custom (default: standard)
+  --auto-rebuild-rerun[=true|false]  Auto-detect runtime drift, rebuild new runtime version, and re-run on new build (default: true)
+  --codegraph-max-blast-radius <n>   Optional override for rul-codegraph MCP max_blast_radius_nodes threshold
   --allow-closed-issue               Override closed-issue refusal guard in bug-fix-scaffold (default: false)
   --target-dir <dir>                 Local checkout directory of target fork (optional)
   --output-dir <dir>                 Directory for JSON/Markdown report artifacts (default: <repo-root>/out/multi-repo-maintainer)
@@ -115,6 +124,30 @@ parse_args() {
         ENABLE_FORK_AUTO_MERGE="$(normalize_bool "${1#*=}")"
         shift
         ;;
+      --gate-profile)
+        GATE_PROFILE="$2"
+        shift 2
+        ;;
+      --gate-profile=*)
+        GATE_PROFILE="${1#*=}"
+        shift
+        ;;
+      --auto-rebuild-rerun)
+        AUTO_REBUILD_RERUN="true"
+        shift
+        ;;
+      --auto-rebuild-rerun=*)
+        AUTO_REBUILD_RERUN="$(normalize_bool "${1#*=}")"
+        shift
+        ;;
+      --codegraph-max-blast-radius)
+        CODEGRAPH_MAX_BLAST_RADIUS="$2"
+        shift 2
+        ;;
+      --codegraph-max-blast-radius=*)
+        CODEGRAPH_MAX_BLAST_RADIUS="${1#*=}"
+        shift
+        ;;
       --allow-closed-issue)
         ALLOW_CLOSED_ISSUE="true"
         shift
@@ -147,11 +180,28 @@ parse_args() {
     esac
   done
 
+  case "${GATE_PROFILE}" in
+    standard|strict|all-custom) ;;
+    *)
+      echo "ERROR: Invalid --gate-profile '${GATE_PROFILE}' (expected: standard, strict, or all-custom)." >&2
+      exit 2
+      ;;
+  esac
+  if [[ -n "${CODEGRAPH_MAX_BLAST_RADIUS}" && ! "${CODEGRAPH_MAX_BLAST_RADIUS}" =~ ^[0-9]+$ ]]; then
+    echo "ERROR: Invalid --codegraph-max-blast-radius '${CODEGRAPH_MAX_BLAST_RADIUS}' (expected non-negative integer)." >&2
+    exit 2
+  fi
+
   REPO_ROOT="$(cd "${REPO_ROOT}" && pwd)"
   if [[ -z "${OUTPUT_DIR}" ]]; then
     OUTPUT_DIR="${REPO_ROOT}/out/multi-repo-maintainer"
   fi
   mkdir -p "${OUTPUT_DIR}"
+
+  export OSM_GATE_PROFILE="${GATE_PROFILE}"
+  export OSM_AUTO_REBUILD_RERUN="${AUTO_REBUILD_RERUN}"
+  export OSM_CODEGRAPH_MAX_BLAST_RADIUS="${CODEGRAPH_MAX_BLAST_RADIUS}"
+  export OSM_RULITE_MCP_BIN="${OSM_RULITE_MCP_BIN:-${HOME}/.local/bin/rulite-mcp}"
 }
 
 # Parse registry.yaml into JSON using PyYAML when installed, or a strict stdlib
@@ -363,11 +413,12 @@ PY
 }
 
 # Enforce fork-only auto-merge policy: requires registered fork, auto/(arcade|fix)-* branch,
-# enable_fork_auto_merge=true, and 100% Vital Gates pass.
+# enable_fork_auto_merge=true, 100% Vital Gates (12/12), and all blocking Custom Gates pass.
 assert_fork_auto_merge_allowed() {
   local target_repo="${1:-}"
   local branch="${2:-}"
   local all_gates_passed="${3:-false}"
+  local blocking_custom_gates_passed="${4:-${all_gates_passed}}"
 
   assert_never_upstream_write "${target_repo}" || return $?
 
@@ -380,10 +431,14 @@ assert_fork_auto_merge_allowed() {
     return 1
   fi
   if [[ "${all_gates_passed}" != "true" ]]; then
-    echo "FORK AUTO-MERGE BLOCKED: all_vital_gates_passed is '${all_gates_passed}' (100% required)."
+    echo "FORK AUTO-MERGE BLOCKED: all_vital_gates_passed is '${all_gates_passed}' (12/12 required)."
     return 1
   fi
-  echo "FORK AUTO-MERGE ELIGIBLE: ${target_repo} branch=${branch} vital_gates=100%"
+  if [[ "${blocking_custom_gates_passed}" != "true" ]]; then
+    echo "FORK AUTO-MERGE BLOCKED: blocking custom gates did not all pass (profile=${GATE_PROFILE})."
+    return 1
+  fi
+  echo "FORK AUTO-MERGE ELIGIBLE: ${target_repo} branch=${branch} vital_gates=12/12 custom_gates=pass profile=${GATE_PROFILE}"
   return 0
 }
 
@@ -391,7 +446,7 @@ validate_registry_and_state() {
   local registry_json
   registry_json="$(load_registry_json)"
 
-  echo "==> Validating registry.yaml and triage-state/ against schemas/*.schema.json"
+  echo "==> Validating registry.yaml, maintainer configs, and triage-state/ against schemas/*.schema.json"
   python3 - "${REPO_ROOT}" "${registry_json}" <<'PY'
 import json
 import pathlib
@@ -406,12 +461,24 @@ required_schemas = [
     "schemas/lessons.json.schema.json",
     "schemas/xref-index.json.schema.json",
 ]
+optional_wave2_schemas = [
+    "schemas/maintainer-config.yaml.schema.json",
+    "schemas/runtime-manifest.json.schema.json",
+    "schemas/codegraph-receipt.json.schema.json",
+]
 for rel in required_schemas:
     p = root / rel
     if not p.is_file():
         print(f"ERROR: Missing required schema file: {rel}", file=sys.stderr)
         sys.exit(1)
     json.loads(p.read_text(encoding="utf-8"))
+
+available_wave2 = {}
+for rel in optional_wave2_schemas:
+    p = root / rel
+    if p.is_file():
+        json.loads(p.read_text(encoding="utf-8"))
+        available_wave2[rel] = True
 
 pairs = reg.get("pairs", [])
 if len(pairs) != 7:
@@ -436,8 +503,16 @@ try:
 except ImportError:
     have_jsonschema = False
 
+try:
+    import yaml  # type: ignore
+    have_yaml = True
+except ImportError:
+    have_yaml = False
+
 def validate_obj(instance, schema_rel, label):
     if not have_jsonschema:
+        return
+    if schema_rel not in required_schemas and schema_rel not in available_wave2:
         return
     schema = json.loads((root / schema_rel).read_text(encoding="utf-8"))
     validator = Draft202012Validator(schema)
@@ -449,6 +524,7 @@ def validate_obj(instance, schema_rel, label):
 
 validate_obj(reg, "schemas/registry.yaml.schema.json", "registry.yaml")
 
+wave2_checked = 0
 for pair in pairs:
     pid = pair["id"]
     sp = pair["state_paths"]
@@ -468,8 +544,25 @@ for pair in pairs:
         elif key == "xref_index":
             validate_obj(json.loads(p.read_text(encoding="utf-8")), "schemas/xref-index.json.schema.json", sp[key])
 
+    manifest_path = root / "triage-state" / pid / "runtime-manifest.json"
+    if manifest_path.is_file():
+        validate_obj(json.loads(manifest_path.read_text(encoding="utf-8")), "schemas/runtime-manifest.json.schema.json", str(manifest_path.relative_to(root)))
+        wave2_checked += 1
+
+    receipt_path = root / "triage-state" / pid / "benchmarks" / "codegraph-receipt.json"
+    if receipt_path.is_file():
+        validate_obj(json.loads(receipt_path.read_text(encoding="utf-8")), "schemas/codegraph-receipt.json.schema.json", str(receipt_path.relative_to(root)))
+        wave2_checked += 1
+
+    cfg_path = root / "maintainers" / pid / "maintainer.yaml"
+    if cfg_path.is_file() and have_yaml:
+        cfg_data = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+        validate_obj(cfg_data, "schemas/maintainer-config.yaml.schema.json", str(cfg_path.relative_to(root)))
+        wave2_checked += 1
+
+schema_count = len(required_schemas) + len(available_wave2)
 mode_note = "Draft 2020-12 jsonschema" if have_jsonschema else "structural JSON/YAML check (install python jsonschema for full Draft 2020-12 validation)"
-print(f"OK: Validated registry.yaml and 7 pair state directories ({mode_note}).")
+print(f"OK: Validated registry.yaml, {schema_count} schemas, 7 pair state directories, and {wave2_checked} Wave 2 artifacts ({mode_note}).")
 PY
 }
 
@@ -651,6 +744,19 @@ rec = {
             "exception_contract_consistency": {"gate_id": "GATE-DEFECT-EXCEPTION-CONTRACT", "before": None, "after": False, "delta": "pending", "passed": False},
             "observability_trajectory_capture": {"gate_id": "GATE-DEFECT-OBSERVABILITY-TRAJECTORY", "before": None, "after": False, "delta": "pending", "passed": False},
         },
+        "rul_codegraph": {"gate_id": "GATE-RUL-CODEGRAPH", "before": None, "after": False, "delta": "pending", "passed": False},
+        "dogfood_selfhost": {"gate_id": "GATE-DOGFOOD-SELFHOST", "before": None, "after": False, "delta": "pending", "passed": False},
+        "self_rebuild_rerun": {
+            "gate_id": "GATE-SELF-REBUILD-RERUN",
+            "generation_before": None,
+            "generation_after": 0,
+            "rebuilt": False,
+            "rerun_passed": False,
+            "before": None,
+            "after": False,
+            "delta": "pending",
+            "passed": False,
+        },
     },
     "all_vital_gates_passed": False,
     "fork_auto_merge_eligible": False,
@@ -685,10 +791,11 @@ run_arcade_improve() {
   assert_never_upstream_write "${fork}"
 
   local build_ok="false" lint_ok="false" arcade_ok="false" attest_ok="false" redteam_ok="false"
+  local rul_codegraph_ok="false" dogfood_selfhost_ok="false" self_rebuild_ok="false" custom_gates_ok="false"
   local all_gates_passed="false" auto_merge_status="disabled (dry-run)"
 
   if [[ "${DRY_RUN}" != "true" && -n "${TARGET_DIR}" && -d "${TARGET_DIR}" ]]; then
-    echo "==> arcade-improve [${pid}]: executing adapter gates in ${TARGET_DIR}"
+    echo "==> arcade-improve [${pid}]: executing adapter gates in ${TARGET_DIR} (profile=${GATE_PROFILE})"
     if [[ -d "${TARGET_DIR}/.git" ]]; then
       git -C "${TARGET_DIR}" checkout -B "${branch}"
     fi
@@ -707,13 +814,13 @@ run_arcade_improve() {
         arcade_ok="true"
       fi
     fi
-    if [[ "${build_ok}" == "true" && "${lint_ok}" == "true" && "${arcade_ok}" == "true" && "${attest_ok}" == "true" && "${redteam_ok}" == "true" ]]; then
+    if [[ "${build_ok}" == "true" && "${lint_ok}" == "true" && "${arcade_ok}" == "true" && "${attest_ok}" == "true" && "${redteam_ok}" == "true" && "${rul_codegraph_ok}" == "true" && "${dogfood_selfhost_ok}" == "true" && "${self_rebuild_ok}" == "true" ]]; then
       all_gates_passed="true"
     fi
-    if assert_fork_auto_merge_allowed "${fork}" "${branch}" "${all_gates_passed}" >/dev/null 2>&1; then
-      auto_merge_status="eligible (fork-only, 100% Vital Gates pass)"
+    if assert_fork_auto_merge_allowed "${fork}" "${branch}" "${all_gates_passed}" "${custom_gates_ok}" >/dev/null 2>&1; then
+      auto_merge_status="eligible (fork-only, 12/12 Vital Gates + blocking Custom Gates pass)"
     else
-      auto_merge_status="blocked (requires 100% Vital Gates + auto/arcade-* or auto/fix-* + enable_fork_auto_merge=true)"
+      auto_merge_status="blocked (requires 12/12 Vital Gates + blocking Custom Gates + auto/arcade-* or auto/fix-* + enable_fork_auto_merge=true)"
     fi
   fi
 
@@ -725,15 +832,19 @@ run_arcade_improve() {
 - **Fork (write target)**: \`${fork}\`
 - **Branch**: \`${branch}\`
 - **Language / Arcade language**: \`${lang}\` / \`${arcade_lang}\`
+- **Gate profile**: \`${GATE_PROFILE}\`
+- **Auto rebuild & rerun**: \`${AUTO_REBUILD_RERUN}\`
+- **Codegraph max blast radius override**: \`${CODEGRAPH_MAX_BLAST_RADIUS:-default}\`
 - **Adapter build/test**: \`${build_cmd}\`
 - **Adapter lint/format**: \`${lint_cmd}\`
 - **Arcade levels**: L1 (inter-module + 5-layer spec) + L2 (per-module FQN)
+- **Wave 2 gates**: \`GATE-RUL-CODEGRAPH=${rul_codegraph_ok}\`, \`GATE-DOGFOOD-SELFHOST=${dogfood_selfhost_ok}\`, \`GATE-SELF-REBUILD-RERUN=${self_rebuild_ok}\`, \`GATE-CUSTOM-*=${custom_gates_ok}\`
 - **Dry-run**: \`${DRY_RUN}\`
-- **All Vital Gates passed**: \`${all_gates_passed}\`
+- **All Vital Gates passed (12/12)**: \`${all_gates_passed}\`
 - **Fork auto-merge requested**: \`${ENABLE_FORK_AUTO_MERGE}\` -> **${auto_merge_status}**
 EOF
   append_summary "${report_md}"
-  echo "==> arcade-improve [${pid}]: branch=${branch} lang=${lang} auto_merge=${auto_merge_status}"
+  echo "==> arcade-improve [${pid}]: branch=${branch} lang=${lang} profile=${GATE_PROFILE} auto_merge=${auto_merge_status}"
 }
 
 run_bug_fix_scaffold() {
@@ -813,11 +924,11 @@ Fork-only scaffold addressing \`${upstream}#${ISSUE_NUMBER}\` (${issue_state}): 
 | SKY | Pending reproduction test on \`${fork}\` |
 | Goals | Minimal fix + regression test on \`${fork}\` |
 | Rules | \`AGENTS.md\`, \`registry.yaml\`, \`docs/SEVEN-AXES-AND-VITAL-GATES.md\` |
-| Gates | All 6 Vital Gates + 4 Defect Invariants required |
-| Arch | Arcade L1 + L2 non-regression on \`${fork}\` |
+| Gates | All 12 Vital Gates + Extended/Custom Gates required (profile: \`${GATE_PROFILE}\`) |
+| Arch | Arcade L1 + L2 non-regression + \`rul-codegraph\` MCP blast radius on \`${fork}\` |
 | Sec | Read-only upstream lookup; \`0\` secrets; \`0\` upstream API writes |
 
-## Vital Gates Before -> After
+## Vital Gates Before -> After (12/12)
 
 | Gate ID | Before | After | Delta | Passed |
 | --- | --- | --- | --- | --- |
@@ -830,6 +941,17 @@ Fork-only scaffold addressing \`${upstream}#${ISSUE_NUMBER}\` (${issue_state}): 
 | \`GATE-DEFECT-MULTIPASS-GUARD\` | pending | pending | pending | false |
 | \`GATE-DEFECT-EXCEPTION-CONTRACT\` | pending | pending | pending | false |
 | \`GATE-DEFECT-OBSERVABILITY-TRAJECTORY\` | pending | pending | pending | false |
+| \`GATE-RUL-CODEGRAPH\` | pending | pending | pending | false |
+| \`GATE-DOGFOOD-SELFHOST\` | pending | pending | pending | false |
+| \`GATE-SELF-REBUILD-RERUN\` | pending | pending | pending | false |
+
+## Extended & Custom Runtime Gates
+
+| Gate ID | Before | After | Delta | Passed |
+| --- | --- | --- | --- | --- |
+| \`GATE-PUBLIC-API-COMPAT\` | pending | pending | pending | false |
+| \`GATE-SUPPLYCHAIN-HYGIENE\` | pending | pending | pending | false |
+| \`GATE-CUSTOM-*\` (from \`maintainers/${PROJECT}/maintainer.yaml\`) | pending | pending | pending | false |
 
 ## Governance Checklist
 
@@ -880,18 +1002,162 @@ PY
 
 ensure_compiled_classpath() {
   local main_class_file="${REPO_ROOT}/target/classes/net/aikit/ossmaintainer/learning/CrossLearningMainKt.class"
+  local dogfood_src="${REPO_ROOT}/src/main/kotlin/net/aikit/ossmaintainer/dogfood/DogfoodMain.kt"
+  local dogfood_class="${REPO_ROOT}/target/classes/net/aikit/ossmaintainer/dogfood/DogfoodMainKt.class"
   local cp_file="${REPO_ROOT}/target/cp.txt"
-  if [[ -f "${main_class_file}" && -f "${cp_file}" && ! "${REPO_ROOT}/pom.xml" -nt "${cp_file}" ]]; then
+  local need_compile="false"
+  if [[ ! -f "${main_class_file}" || ! -f "${cp_file}" || "${REPO_ROOT}/pom.xml" -nt "${cp_file}" ]]; then
+    need_compile="true"
+  fi
+  if [[ -f "${dogfood_src}" && ! -f "${dogfood_class}" ]]; then
+    need_compile="true"
+  fi
+  if [[ "${need_compile}" == "false" ]]; then
     return 0
   fi
 
   local mvn_cmd=(mvn -q -B -ntp -f "${REPO_ROOT}/pom.xml" -DskipTests compile dependency:build-classpath "-Dmdep.outputFile=${cp_file}")
   echo "==> Compiling project and resolving classpath via Maven"
   if command -v flock >/dev/null 2>&1; then
-    flock -w 120 /tmp/osm-mvn.lock "${mvn_cmd[@]}"
+    flock -w 240 /tmp/osm-mvn.lock "${mvn_cmd[@]}"
   else
     "${mvn_cmd[@]}"
   fi
+}
+
+dispatch_language_dogfood_runner() {
+  local pid="$1"
+  local runner_mode="$2"
+  local pair_json lang runner_script
+  pair_json="$(get_pair_json "${pid}")"
+  lang="$(jq -r '.language' <<<"${pair_json}")"
+
+  case "${lang}" in
+    jvm-kotlin|jvm-java)
+      runner_script="${REPO_ROOT}/scripts/dogfood-jvm-runtime.sh"
+      ;;
+    typescript)
+      runner_script="${REPO_ROOT}/scripts/dogfood-ts-runtime.sh"
+      ;;
+    python)
+      runner_script="${REPO_ROOT}/scripts/dogfood-py-runtime.sh"
+      ;;
+    *)
+      echo "ERROR: Unsupported language '${lang}' for pair '${pid}'." >&2
+      exit 2
+      ;;
+  esac
+
+  if [[ ! -f "${runner_script}" ]]; then
+    echo "ERROR: Missing polyglot dogfood runner script: ${runner_script}" >&2
+    exit 1
+  fi
+
+  local args=(--project "${pid}" --mode "${runner_mode}")
+  if [[ -n "${TARGET_DIR}" ]]; then
+    args+=(--fork-dir "${TARGET_DIR}")
+  fi
+  echo "==> Dispatching ${runner_script} ${args[*]}"
+  bash "${runner_script}" "${args[@]}"
+}
+
+run_dogfood_selfcheck() {
+  ensure_compiled_classpath
+  local cp_file="${REPO_ROOT}/target/cp.txt"
+  local dogfood_class="${REPO_ROOT}/target/classes/net/aikit/ossmaintainer/dogfood/DogfoodMainKt.class"
+
+  if [[ -f "${dogfood_class}" ]]; then
+    echo "==> Running DogfoodMainKt validate-configs (project=${PROJECT})"
+    java -cp "${REPO_ROOT}/target/classes:$(cat "${cp_file}")" \
+      net.aikit.ossmaintainer.dogfood.DogfoodMainKt \
+      --repo-root "${REPO_ROOT}" \
+      --project "${PROJECT}" \
+      --mode validate-configs
+  fi
+
+  while IFS= read -r pid; do
+    local pair_json fork
+    pair_json="$(get_pair_json "${pid}")"
+    fork="$(jq -r '.fork_repo' <<<"${pair_json}")"
+    assert_never_upstream_write "${fork}"
+
+    local lang
+    lang="$(jq -r '.language' <<<"${pair_json}")"
+    dispatch_language_dogfood_runner "${pid}" "selfcheck"
+
+    local report_md="${OUTPUT_DIR}/dogfood-selfcheck-${pid}.md"
+    cat > "${report_md}" <<EOF
+## dogfood-selfcheck — \`${pid}\`
+
+- **Fork (write-scoped)**: \`${fork}\`
+- **Language**: \`${lang}\`
+- **Gate profile**: \`${GATE_PROFILE}\`
+- **Auto rebuild & rerun**: \`${AUTO_REBUILD_RERUN}\`
+- **Codegraph max blast radius override**: \`${CODEGRAPH_MAX_BLAST_RADIUS:-default}\`
+- **rulite-mcp binary**: \`${OSM_RULITE_MCP_BIN}\`
+- **Dry-run**: \`${DRY_RUN}\`
+- **Upstream write guard**: enforced (\`assert_never_upstream_write\`)
+EOF
+    append_summary "${report_md}"
+  done < <(resolve_pair_ids)
+}
+
+run_self_rebuild_rerun() {
+  ensure_compiled_classpath
+  local cp_file="${REPO_ROOT}/target/cp.txt"
+  local dogfood_class="${REPO_ROOT}/target/classes/net/aikit/ossmaintainer/dogfood/DogfoodMainKt.class"
+  local orchestrator_mode="rebuild-and-rerun"
+  if [[ "${AUTO_REBUILD_RERUN}" != "true" ]]; then
+    orchestrator_mode="detect-drift"
+  fi
+
+  while IFS= read -r pid; do
+    local pair_json fork lang out_json
+    pair_json="$(get_pair_json "${pid}")"
+    fork="$(jq -r '.fork_repo' <<<"${pair_json}")"
+    lang="$(jq -r '.language' <<<"${pair_json}")"
+    assert_never_upstream_write "${fork}"
+
+    out_json="${OUTPUT_DIR}/self-rebuild-${pid}.json"
+    if [[ -f "${dogfood_class}" ]]; then
+      local df_args=(
+        --repo-root "${REPO_ROOT}"
+        --project "${pid}"
+        --mode "${orchestrator_mode}"
+        --output-json "${out_json}"
+      )
+      if [[ "${DRY_RUN}" == "true" ]]; then
+        df_args+=(--dry-run)
+      fi
+      if [[ -n "${TARGET_DIR}" ]]; then
+        df_args+=(--fork-dir "${TARGET_DIR}")
+      fi
+      echo "==> Running DogfoodMainKt ${df_args[*]}"
+      java -cp "${REPO_ROOT}/target/classes:$(cat "${cp_file}")" \
+        net.aikit.ossmaintainer.dogfood.DogfoodMainKt \
+        "${df_args[@]}"
+    fi
+
+    if [[ "${AUTO_REBUILD_RERUN}" == "true" && "${DRY_RUN}" != "true" ]]; then
+      dispatch_language_dogfood_runner "${pid}" "rebuild-and-rerun"
+    fi
+
+    local report_md="${OUTPUT_DIR}/self-rebuild-rerun-${pid}.md"
+    cat > "${report_md}" <<EOF
+## self-rebuild-rerun — \`${pid}\`
+
+- **Fork (write-scoped)**: \`${fork}\`
+- **Language**: \`${lang}\`
+- **Orchestrator mode**: \`${orchestrator_mode}\`
+- **Gate profile**: \`${GATE_PROFILE}\`
+- **Auto rebuild & rerun**: \`${AUTO_REBUILD_RERUN}\`
+- **Codegraph max blast radius override**: \`${CODEGRAPH_MAX_BLAST_RADIUS:-default}\`
+- **Report JSON**: \`${out_json}\`
+- **Dry-run**: \`${DRY_RUN}\`
+- **Upstream write guard**: enforced (\`assert_never_upstream_write\`)
+EOF
+    append_summary "${report_md}"
+  done < <(resolve_pair_ids)
 }
 
 run_cross_compare() {
@@ -944,8 +1210,16 @@ main() {
       resolve_pair_ids >/dev/null
       run_cross_compare
       ;;
+    dogfood-selfcheck)
+      resolve_pair_ids >/dev/null
+      run_dogfood_selfcheck
+      ;;
+    self-rebuild-rerun)
+      resolve_pair_ids >/dev/null
+      run_self_rebuild_rerun
+      ;;
     *)
-      echo "ERROR: Invalid mode '${MODE}'. Valid modes: sync-fork, arcade-improve, bug-fix-scaffold, cross-compare" >&2
+      echo "ERROR: Invalid mode '${MODE}'. Valid modes: sync-fork, arcade-improve, bug-fix-scaffold, cross-compare, dogfood-selfcheck, self-rebuild-rerun" >&2
       exit 2
       ;;
   esac

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://aikit.net/schemas/oss-maintainer-agent/metrics.jsonl.schema.json",
   "title": "OSS Maintainer Agent Metrics Record (JSONL line)",
-  "description": "Schema for a single JSONL line under triage-state/<project>/metrics.jsonl tracking sync lag, all 6 Vital Gates (with before/after/delta), and fork auto-merge eligibility.",
+  "description": "Schema for a single JSONL line under triage-state/<project>/metrics.jsonl tracking sync lag, all 12 Vital Gates (with before/after/delta), extended gates, custom runtime gates, and fork auto-merge eligibility.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -54,7 +54,9 @@
         "sync-fork",
         "arcade-improve",
         "bug-fix-scaffold",
-        "cross-compare"
+        "cross-compare",
+        "dogfood-selfcheck",
+        "self-rebuild-rerun"
       ]
     },
     "branch": {
@@ -74,13 +76,22 @@
     "vital_gates": {
       "$ref": "#/$defs/vitalGates"
     },
+    "extended_gates": {
+      "$ref": "#/$defs/extendedGates"
+    },
+    "custom_gates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/customGateResult"
+      }
+    },
     "all_vital_gates_passed": {
       "type": "boolean",
-      "description": "True only when all 6 Vital Gates (including all 4 Defect Invariants) pass."
+      "description": "True only when all 12 Vital Gates (including 4 Defect Invariants, GATE-RUL-CODEGRAPH, GATE-DOGFOOD-SELFHOST, and GATE-SELF-REBUILD-RERUN) pass."
     },
     "fork_auto_merge_eligible": {
       "type": "boolean",
-      "description": "True only when branch matches auto/arcade-* or auto/fix-*, target is a fork (never upstream), and all_vital_gates_passed is true."
+      "description": "True only when branch matches auto/arcade-* or auto/fix-*, target is a fork (never upstream), all_vital_gates_passed is true, and zero blocking custom gates fail."
     },
     "codegraph_calls": {
       "type": "integer",
@@ -127,6 +138,91 @@
     {
       "if": {
         "properties": {
+          "all_vital_gates_passed": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "vital_gates": {
+            "required": [
+              "rul_codegraph",
+              "dogfood_selfhost",
+              "self_rebuild_rerun"
+            ],
+            "properties": {
+              "build_test": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              },
+              "lint_format": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              },
+              "arcade_l1_l2": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              },
+              "arcade_attest": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              },
+              "redteam_doctrine": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              },
+              "defect_invariants": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              },
+              "rul_codegraph": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              },
+              "dogfood_selfhost": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              },
+              "self_rebuild_rerun": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
           "fork_auto_merge_eligible": {
             "const": true
           }
@@ -139,6 +235,24 @@
           },
           "all_vital_gates_passed": {
             "const": true
+          },
+          "custom_gates": {
+            "not": {
+              "contains": {
+                "required": [
+                  "blocking",
+                  "passed"
+                ],
+                "properties": {
+                  "blocking": {
+                    "const": true
+                  },
+                  "passed": {
+                    "const": false
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -737,6 +851,195 @@
               }
             }
           }
+        },
+        "rul_codegraph": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/booleanGateResult"
+            },
+            {
+              "properties": {
+                "gate_id": {
+                  "const": "GATE-RUL-CODEGRAPH"
+                }
+              }
+            }
+          ]
+        },
+        "dogfood_selfhost": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/booleanGateResult"
+            },
+            {
+              "properties": {
+                "gate_id": {
+                  "const": "GATE-DOGFOOD-SELFHOST"
+                }
+              }
+            }
+          ]
+        },
+        "self_rebuild_rerun": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "gate_id",
+            "generation_before",
+            "generation_after",
+            "rebuilt",
+            "rerun_passed",
+            "passed"
+          ],
+          "properties": {
+            "gate_id": {
+              "const": "GATE-SELF-REBUILD-RERUN"
+            },
+            "generation_before": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "generation_after": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "rebuilt": {
+              "type": "boolean"
+            },
+            "rerun_passed": {
+              "type": "boolean"
+            },
+            "before": {
+              "type": [
+                "boolean",
+                "integer",
+                "null"
+              ]
+            },
+            "after": {
+              "type": [
+                "boolean",
+                "integer"
+              ]
+            },
+            "delta": {
+              "type": [
+                "string",
+                "integer",
+                "null"
+              ]
+            },
+            "passed": {
+              "type": "boolean"
+            },
+            "notes": {
+              "type": "string"
+            }
+          },
+          "if": {
+            "properties": {
+              "passed": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "rerun_passed": {
+                "const": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "extendedGates": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "public_api_compat": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/booleanGateResult"
+            },
+            {
+              "properties": {
+                "gate_id": {
+                  "const": "GATE-PUBLIC-API-COMPAT"
+                }
+              }
+            }
+          ]
+        },
+        "supplychain_hygiene": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/booleanGateResult"
+            },
+            {
+              "properties": {
+                "gate_id": {
+                  "const": "GATE-SUPPLYCHAIN-HYGIENE"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "customGateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "passed",
+        "before",
+        "after",
+        "delta"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^GATE-CUSTOM-[A-Z0-9-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "blocking": {
+          "type": "boolean"
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "before": {
+          "type": [
+            "boolean",
+            "number",
+            "string",
+            "null"
+          ]
+        },
+        "after": {
+          "type": [
+            "boolean",
+            "number",
+            "string",
+            "null"
+          ]
+        },
+        "delta": {
+          "type": [
+            "number",
+            "string",
+            "null"
+          ]
+        },
+        "notes": {
+          "type": "string"
         }
       }
     }

@@ -1,0 +1,102 @@
+# Per-pair self-dogfooding maintainer configuration for cloudflare/agents <-> tuannx/agents.
+# Validated by schemas/maintainer-config.yaml.schema.json and MaintainerConfig.kt.
+#
+# Copyright 2026 AI Kit LLC. Licensed under the Apache License, Version 2.0.
+
+schema_version: "1.0"
+project: "cloudflare-agents"
+language: "typescript"
+lang_tag: "TS"
+upstream_repo: "cloudflare/agents"
+fork_repo: "tuannx/agents"
+
+dogfood:
+  runtime_name: "cloudflare-agents-runtime"
+  runtime_artifact: "packages/agents/dist/index.js"
+  fork_env_var: "CF_AGENTS_FORK_DIR"
+  manifest_path: "triage-state/cloudflare-agents/runtime-manifest.json"
+  drift_detection:
+    check_git_head_sha: true
+    check_source_tree_hash: true
+    check_upstream_lag: true
+    watched_paths:
+      - "packages/agents/src"
+      - "packages/agents/package.json"
+      - "package.json"
+      - "pnpm-lock.yaml"
+  lifecycle_commands:
+    build_fork_runtime: "pnpm --filter agents build"
+    link_or_install_runtime: "bash scripts/dogfood-ts-runtime.sh --project cloudflare-agents --mode selfcheck"
+    build_maintainer: "node --experimental-strip-types --check maintainers/cloudflare-agents/src/cf-agents-maintainer.ts"
+    run_maintainer_selfcheck: "node --experimental-strip-types maintainers/cloudflare-agents/src/cf-agents-maintainer.ts --mode selfcheck"
+    run_maintainer_improve: "bash scripts/dogfood-ts-runtime.sh --project cloudflare-agents --mode codegraph-improve"
+  self_rebuild_policy:
+    auto_rebuild_on_drift: true
+    rerun_after_patch: true
+    max_generations: 3
+    rollback_on_gate_failure: true
+
+rul_codegraph_mcp:
+  enabled: true
+  binary_path: "~/.local/bin/rulite-mcp"
+  bootstrap_script: "scripts/build-rulite-mcp.sh"
+  ingest_lang: "ts"
+  receipt_path: "triage-state/cloudflare-agents/benchmarks/codegraph-receipt.json"
+  mandatory_turn1_blast_radius: true
+  blast_radius_k: 5
+  blast_radius_hops: 2
+  max_blast_radius_nodes: 800
+  min_codegraph_calls: 2
+  protected_hub_patterns:
+    - "packages/agents/src/index.ts"
+    - "packages/agents/src/ai-chat-agent.ts"
+    - "packages/agents/src/mcp/index.ts"
+  seed_queries:
+    - "Agent hibernate onChatRecovery messages"
+    - "MCPClientManager tool execution state"
+    - "Agent sql state persistence"
+
+gates:
+  vital_required:
+    - "GATE-BUILD-TEST"
+    - "GATE-LINT-FORMAT"
+    - "GATE-ARCADE-L1-L2"
+    - "GATE-ARCADE-ATTEST"
+    - "GATE-REDTEAM-DOCTRINE"
+    - "GATE-DEFECT-PERSISTENCE-SYMMETRY"
+    - "GATE-DEFECT-MULTIPASS-GUARD"
+    - "GATE-DEFECT-EXCEPTION-CONTRACT"
+    - "GATE-DEFECT-OBSERVABILITY-TRAJECTORY"
+    - "GATE-RUL-CODEGRAPH"
+    - "GATE-DOGFOOD-SELFHOST"
+    - "GATE-SELF-REBUILD-RERUN"
+  extended_blocking:
+    - "GATE-PUBLIC-API-COMPAT"
+    - "GATE-SUPPLYCHAIN-HYGIENE"
+  thresholds:
+    max_new_cycles: 0
+    max_new_high_smells: 0
+    min_balanced_architecture_score_delta: 0.0
+    max_changed_files_per_task: 10
+    max_changed_lines_per_task: 400
+    max_sync_lag_hours: 168
+    min_codegraph_calls: 2
+    baseline_barrel_cycles: 3
+  custom_gates:
+    - id: "GATE-CUSTOM-CF-HIBERNATION-SYMMETRY"
+      name: "Cloudflare Agent Hibernation Symmetry"
+      blocking: true
+      description: "Verifies constructors never eagerly read persisted message history before wake and state survives hibernate/restore roundtrip without dropping sibling fields (PROB-ALL-PERSISTENCE-ASYMMETRY)."
+      verify_cmd: "node --experimental-strip-types maintainers/cloudflare-agents/src/cf-agents-maintainer.ts --mode gate-hibernation"
+    - id: "GATE-CUSTOM-CF-EMPTY-STREAM-RECOVERY"
+      name: "Cloudflare AIChatAgent Empty Stream Recovery"
+      blocking: true
+      description: "Verifies onChatRecovery handles empty or aborted streaming turns without losing prior conversation context (PROB-ALL-EMPTY-STREAM)."
+      verify_cmd: "node --experimental-strip-types maintainers/cloudflare-agents/src/cf-agents-maintainer.ts --mode gate-empty-stream"
+    - id: "GATE-CUSTOM-CF-BARREL-CYCLE-ZERO"
+      name: "Cloudflare Agents Zero ESM Barrel Cycles"
+      blocking: true
+      description: "Uses rul-codegraph MCP import graph to reject ESM barrel re-export cycles across packages/agents."
+      verify_cmd: "node --experimental-strip-types maintainers/cloudflare-agents/src/cf-agents-maintainer.ts --mode gate-barrel-cycle"
+
+notes: "Uses Node 22 native strip-types and pnpm workspace conventions (.oxlintrc.json, .oxfmtrc.json). Dynamically imports packages/agents/dist when CF_AGENTS_FORK_DIR is linked."

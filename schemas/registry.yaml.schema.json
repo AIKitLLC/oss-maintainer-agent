@@ -12,6 +12,9 @@
     "branch_patterns",
     "language_adapters",
     "vital_gates",
+    "extended_gates",
+    "rul_codegraph_mcp",
+    "self_dogfood_policy",
     "merge_policy",
     "pairs"
   ],
@@ -99,6 +102,15 @@
     },
     "vital_gates": {
       "$ref": "#/$defs/vitalGatesConfig"
+    },
+    "extended_gates": {
+      "$ref": "#/$defs/extendedGatesConfig"
+    },
+    "rul_codegraph_mcp": {
+      "$ref": "#/$defs/rulCodegraphMcpConfig"
+    },
+    "self_dogfood_policy": {
+      "$ref": "#/$defs/selfDogfoodPolicy"
     },
     "merge_policy": {
       "$ref": "#/$defs/mergePolicy"
@@ -259,7 +271,10 @@
         "arcade_l1_l2",
         "arcade_attest",
         "redteam_doctrine",
-        "defect_invariants"
+        "defect_invariants",
+        "rul_codegraph",
+        "dogfood_selfhost",
+        "self_rebuild_rerun"
       ],
       "properties": {
         "build_test": {
@@ -451,6 +466,204 @@
               ]
             }
           }
+        },
+        "rul_codegraph": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "description",
+            "receipt_file",
+            "min_codegraph_calls",
+            "mandatory_turn1_blast_radius",
+            "pass_required"
+          ],
+          "properties": {
+            "id": {
+              "const": "GATE-RUL-CODEGRAPH"
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1
+            },
+            "receipt_file": {
+              "type": "string",
+              "minLength": 1
+            },
+            "min_codegraph_calls": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "mandatory_turn1_blast_radius": {
+              "type": "boolean"
+            },
+            "pass_required": {
+              "const": true
+            }
+          }
+        },
+        "dogfood_selfhost": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/requiredGate"
+            },
+            {
+              "properties": {
+                "id": {
+                  "const": "GATE-DOGFOOD-SELFHOST"
+                }
+              }
+            }
+          ]
+        },
+        "self_rebuild_rerun": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "description",
+            "rerun_after_patch",
+            "rollback_on_gate_failure",
+            "pass_required"
+          ],
+          "properties": {
+            "id": {
+              "const": "GATE-SELF-REBUILD-RERUN"
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1
+            },
+            "rerun_after_patch": {
+              "type": "boolean"
+            },
+            "rollback_on_gate_failure": {
+              "type": "boolean"
+            },
+            "pass_required": {
+              "const": true
+            }
+          }
+        }
+      }
+    },
+    "extendedGate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "description",
+        "blocking"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^GATE-[A-Z0-9-]+$"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "blocking": {
+          "type": "boolean"
+        }
+      }
+    },
+    "extendedGatesConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "public_api_compat",
+        "supplychain_hygiene",
+        "custom_gate_prefix"
+      ],
+      "properties": {
+        "public_api_compat": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/extendedGate"
+            },
+            {
+              "properties": {
+                "id": {
+                  "const": "GATE-PUBLIC-API-COMPAT"
+                }
+              }
+            }
+          ]
+        },
+        "supplychain_hygiene": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/extendedGate"
+            },
+            {
+              "properties": {
+                "id": {
+                  "const": "GATE-SUPPLYCHAIN-HYGIENE"
+                }
+              }
+            }
+          ]
+        },
+        "custom_gate_prefix": {
+          "const": "GATE-CUSTOM-"
+        }
+      }
+    },
+    "rulCodegraphMcpConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "binary_path",
+        "bootstrap_script",
+        "mandatory_turn1_blast_radius",
+        "min_codegraph_calls"
+      ],
+      "properties": {
+        "binary_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "bootstrap_script": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mandatory_turn1_blast_radius": {
+          "type": "boolean"
+        },
+        "min_codegraph_calls": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "selfDogfoodPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "auto_detect_drift",
+        "auto_build_new_runtime",
+        "auto_rerun_on_new_build",
+        "max_generations",
+        "rollback_on_gate_failure"
+      ],
+      "properties": {
+        "auto_detect_drift": {
+          "type": "boolean"
+        },
+        "auto_build_new_runtime": {
+          "type": "boolean"
+        },
+        "auto_rerun_on_new_build": {
+          "type": "boolean"
+        },
+        "max_generations": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "rollback_on_gate_failure": {
+          "type": "boolean"
         }
       }
     },
@@ -607,6 +820,10 @@
         "guild",
         "target_issues",
         "excluded_closed_issues",
+        "maintainer_config",
+        "runtime_manifest",
+        "codegraph_receipt",
+        "custom_gates",
         "state_paths",
         "build_files",
         "notes"
@@ -669,6 +886,26 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/excludedClosedIssue"
+          }
+        },
+        "maintainer_config": {
+          "type": "string",
+          "pattern": "^maintainers/[a-z0-9-]+/maintainer\\.yaml$"
+        },
+        "runtime_manifest": {
+          "type": "string",
+          "pattern": "^triage-state/[a-z0-9-]+/runtime-manifest\\.json$"
+        },
+        "codegraph_receipt": {
+          "type": "string",
+          "pattern": "^triage-state/[a-z0-9-]+/benchmarks/codegraph-receipt\\.json$"
+        },
+        "custom_gates": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^GATE-CUSTOM-[A-Z0-9-]+$"
           }
         },
         "state_paths": {

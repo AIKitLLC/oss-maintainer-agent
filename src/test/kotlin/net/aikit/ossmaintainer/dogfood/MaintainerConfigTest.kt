@@ -1,0 +1,311 @@
+/*
+ * Copyright 2026 AI Kit LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package net.aikit.ossmaintainer.dogfood
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.nio.file.Path
+
+class MaintainerConfigTest {
+
+    @Test
+    fun `parses and validates canonical maintainer configs for all 7 registered pairs`() {
+        val pairs = listOf(
+            PairSpec("embabel-agent", "jvm-kotlin", "JVM", "embabel/embabel-agent", "AIKitLLC/embabel-agent", "EMBABEL_FORK_DIR", "jvm"),
+            PairSpec("spring-ai", "jvm-java", "JVM", "spring-projects/spring-ai", "AIKitLLC/spring-ai", "SPRING_AI_FORK_DIR", "jvm"),
+            PairSpec("adk-java", "jvm-java", "JVM", "google/adk-java", "tuannx/adk-java", "ADK_JAVA_FORK_DIR", "jvm"),
+            PairSpec("cloudflare-agents", "typescript", "TS", "cloudflare/agents", "tuannx/agents", "CF_AGENTS_FORK_DIR", "ts"),
+            PairSpec("openbot", "typescript", "TS", "openbot-hub/openbot", "arcade-agent/openbot", "OPENBOT_FORK_DIR", "typescript"),
+            PairSpec("wayflow", "python", "PY", "oracle/wayflow", "tuannx/wayflow", "WAYFLOW_FORK_DIR", "python"),
+            PairSpec("agent-spec", "python", "PY", "oracle/agent-spec", "tuannx/agent-spec", "AGENTSPEC_FORK_DIR", "py"),
+        )
+
+        pairs.forEach { spec ->
+            val cfg = MaintainerConfig.parse(sampleYaml(spec)).requireValid(requireKnownProject = true)
+            assertEquals(spec.project, cfg.project)
+            assertEquals(spec.language, cfg.language)
+            assertEquals(spec.langTag, cfg.langTag)
+            assertEquals(12, cfg.gates.vitalRequired.toSet().size)
+            assertTrue(MaintainerConfig.GATE_RUL_CODEGRAPH in cfg.gates.vitalRequired)
+            assertTrue(MaintainerConfig.GATE_DOGFOOD_SELFHOST in cfg.gates.vitalRequired)
+            assertTrue(MaintainerConfig.GATE_SELF_REBUILD_RERUN in cfg.gates.vitalRequired)
+            assertTrue(MaintainerConfig.GATE_PUBLIC_API_COMPAT in cfg.gates.extendedBlocking)
+            assertTrue(MaintainerConfig.GATE_SUPPLYCHAIN_HYGIENE in cfg.gates.extendedBlocking)
+            assertEquals(2, cfg.gates.customGates.size)
+        }
+
+        // Verify live ingest_lang mapping matches rulite-mcp 0.2.0+335377d1
+        assertEquals("ts", MaintainerConfig.parse(sampleYaml(pairs[4])).rulCodegraphMcp.effectiveIngestLang())
+        assertEquals("ts", MaintainerConfig.parse(sampleYaml(pairs[3])).rulCodegraphMcp.effectiveIngestLang())
+        assertEquals("python", MaintainerConfig.parse(sampleYaml(pairs[6])).rulCodegraphMcp.effectiveIngestLang())
+        assertEquals("jvm", MaintainerConfig.parse(sampleYaml(pairs[0])).rulCodegraphMcp.effectiveIngestLang())
+    }
+
+    @Test
+    fun `applies CLI and environment overrides with CLI precedence`() {
+        val spec = PairSpec(
+            "spring-ai",
+            "jvm-java",
+            "JVM",
+            "spring-projects/spring-ai",
+            "AIKitLLC/spring-ai",
+            "SPRING_AI_FORK_DIR",
+            "jvm",
+        )
+        val base = MaintainerConfig.parse(sampleYaml(spec, includeDisabledCustom = true)).requireValid()
+        assertFalse(base.gates.customGates.first { it.id == "GATE-CUSTOM-OPTIONAL" }.enabled)
+
+        val overridden = base.applyOverrides(
+            MaintainerConfigOverrides(
+                setValues = mapOf(
+                    "threshold.max_changed_files_per_task" to "10",
+                    "policy.max_generations" to "5",
+                    "rul_codegraph.max_blast_radius_nodes" to "42",
+                ),
+                enabledGates = setOf("GATE-CUSTOM-OPTIONAL"),
+                env = mapOf(
+                    "SPRING_AI_FORK_DIR" to "/tmp/spring-ai-fork",
+                    "OSM_THRESHOLD_MAX_CHANGED_FILES_PER_TASK" to "25",
+                    "OSM_THRESHOLD_MAX_SYNC_LAG_HOURS" to "72",
+                    "OSM_CODEGRAPH_MAX_BLAST_RADIUS" to "99",
+                ),
+            ),
+        )
+
+        // CLI overrides win over env overrides
+        assertEquals(10, overridden.gates.intThreshold("max_changed_files_per_task", -1))
+        assertEquals(72, overridden.gates.intThreshold("max_sync_lag_hours", -1))
+        assertEquals(5, overridden.dogfood.selfRebuildPolicy.maxGenerations)
+        assertEquals(42, overridden.rulCodegraphMcp.maxBlastRadiusNodes)
+        assertTrue(overridden.gates.customGates.first { it.id == "GATE-CUSTOM-OPTIONAL" }.enabled)
+        assertEquals(
+            Path.of("/tmp/spring-ai-fork"),
+            overridden.resolveForkDir(MaintainerConfigOverrides(env = mapOf("SPRING_AI_FORK_DIR" to "/tmp/spring-ai-fork"))),
+        )
+    }
+
+    @Test
+    fun `rejects invalid configs and unsafe overrides fail closed`() {
+        val spec = PairSpec(
+            "embabel-agent",
+            "jvm-kotlin",
+            "JVM",
+            "embabel/embabel-agent",
+            "AIKitLLC/embabel-agent",
+            "EMBABEL_FORK_DIR",
+            "jvm",
+        )
+        val valid = MaintainerConfig.parse(sampleYaml(spec)).requireValid()
+
+        // Missing Vital Gate
+        val missingVital = valid.copy(gates = valid.gates.copy(vitalRequired = valid.gates.vitalRequired.drop(1)))
+        assertTrue(missingVital.validate().any { it.contains("GATE-BUILD-TEST") || it.contains("missing canonical Vital Gate") })
+
+        // Missing Extended Gate
+        val missingExt = valid.copy(gates = valid.gates.copy(extendedBlocking = listOf(MaintainerConfig.GATE_PUBLIC_API_COMPAT)))
+        assertTrue(missingExt.validate().any { it.contains("GATE-SUPPLYCHAIN-HYGIENE") })
+
+        // Allowing new cycles is rejected
+        val badCycles = valid.copy(gates = valid.gates.copy(thresholds = valid.gates.thresholds + ("max_new_cycles" to 1.0)))
+        assertTrue(badCycles.validate().any { it.contains("max_new_cycles") })
+
+        // Invalid custom gate id
+        val badCustom = valid.copy(
+            gates = valid.gates.copy(
+                customGates = listOf(CustomGateConfig("GATE-BAD-ID", "Bad", true, "desc", "echo ok")),
+            ),
+        )
+        assertTrue(badCustom.validate().any { it.contains("GATE-BAD-ID") })
+
+        // Attempting to disable a Vital Gate throws
+        assertThrows(IllegalArgumentException::class.java) {
+            valid.applyOverrides(MaintainerConfigOverrides(disabledGates = setOf(MaintainerConfig.GATE_RUL_CODEGRAPH)))
+        }
+
+        // Unknown custom gate throws
+        assertThrows(IllegalArgumentException::class.java) {
+            valid.applyOverrides(MaintainerConfigOverrides(enabledGates = setOf("GATE-CUSTOM-MISSING")))
+        }
+
+        // Duplicate YAML keys rejected by SnakeYAML LoaderOptions
+        assertThrows(Exception::class.java) {
+            MaintainerConfig.parse(sampleYaml(spec) + "\nschema_version: \"1.0\"\n")
+        }
+    }
+
+    @Test
+    fun `validates all 7 checked-in maintainers yaml and runtime manifest files in repository root`() {
+        val repoRoot = Path.of(".").toAbsolutePath().normalize()
+        val configs = MaintainerConfig.loadAll(repoRoot)
+        assertEquals(7, configs.size)
+
+        for (cfg in configs) {
+            assertTrue(cfg.validate(requireKnownProject = true).isEmpty())
+            assertEquals(12, cfg.gates.vitalRequired.toSet().size)
+            assertTrue(cfg.gates.customGates.isNotEmpty())
+            val manifest = RuntimeDriftDetector.loadManifest(
+                repoRoot.resolve(cfg.dogfood.manifestPath),
+                cfg.project,
+                cfg.dogfood.runtimeName,
+            )
+            assertEquals(cfg.project, manifest.project)
+            assertTrue(manifest.generation >= 0)
+            assertTrue(manifest.status in RuntimeManifest.VALID_STATUSES)
+        }
+    }
+
+    private data class PairSpec(
+        val project: String,
+        val language: String,
+        val langTag: String,
+        val upstreamRepo: String,
+        val forkRepo: String,
+        val forkEnvVar: String,
+        val ingestLang: String,
+    )
+
+    companion object {
+        internal fun sampleYaml(
+            project: String = "embabel-agent",
+            language: String = "jvm-kotlin",
+            langTag: String = "JVM",
+            upstreamRepo: String = "embabel/embabel-agent",
+            forkRepo: String = "AIKitLLC/embabel-agent",
+            forkEnvVar: String = "EMBABEL_FORK_DIR",
+            ingestLang: String = "jvm",
+            includeDisabledCustom: Boolean = false,
+            maxGenerations: Int = 3,
+            rollbackOnGateFailure: Boolean = true,
+            rerunAfterPatch: Boolean = true,
+            watchedPaths: List<String> = listOf("src"),
+        ): String = sampleYaml(
+            PairSpec(project, language, langTag, upstreamRepo, forkRepo, forkEnvVar, ingestLang),
+            includeDisabledCustom = includeDisabledCustom,
+            maxGenerations = maxGenerations,
+            rollbackOnGateFailure = rollbackOnGateFailure,
+            rerunAfterPatch = rerunAfterPatch,
+            watchedPaths = watchedPaths,
+        )
+
+        private fun sampleYaml(
+            spec: PairSpec,
+            includeDisabledCustom: Boolean = false,
+            maxGenerations: Int = 3,
+            rollbackOnGateFailure: Boolean = true,
+            rerunAfterPatch: Boolean = true,
+            watchedPaths: List<String> = listOf("src"),
+        ): String {
+            val optionalGate = if (includeDisabledCustom) {
+                listOf(
+                    "    - id: \"GATE-CUSTOM-OPTIONAL\"",
+                    "      name: \"Optional extra check\"",
+                    "      blocking: true",
+                    "      enabled: false",
+                    "      description: \"Enabled only when operator passes --enable-gate.\"",
+                    "      verify_cmd: \"echo optional-ok\"",
+                ).joinToString("\n")
+            } else {
+                listOf(
+                    "    - id: \"GATE-CUSTOM-NONBLOCKING\"",
+                    "      name: \"Advisory telemetry check\"",
+                    "      blocking: false",
+                    "      description: \"Advisory check that warns without blocking rollback.\"",
+                    "      verify_cmd: \"echo advisory-ok\"",
+                ).joinToString("\n")
+            }
+            return """
+schema_version: "1.0"
+project: "${spec.project}"
+language: "${spec.language}"
+lang_tag: "${spec.langTag}"
+upstream_repo: "${spec.upstreamRepo}"
+fork_repo: "${spec.forkRepo}"
+dogfood:
+  runtime_name: "${spec.project}-runtime"
+  runtime_artifact: "artifact-${spec.project}"
+  fork_env_var: "${spec.forkEnvVar}"
+  manifest_path: "triage-state/${spec.project}/runtime-manifest.json"
+  drift_detection:
+    check_git_head_sha: true
+    check_source_tree_hash: true
+    check_upstream_lag: true
+    watched_paths:
+${watchedPaths.joinToString("\n") { "      - \"$it\"" }}
+  lifecycle_commands:
+    build_fork_runtime: "echo build_fork"
+    link_or_install_runtime: "echo link_runtime"
+    build_maintainer: "echo build_maintainer"
+    run_maintainer_selfcheck: "echo selfcheck"
+    run_maintainer_improve: "echo improve"
+  self_rebuild_policy:
+    auto_rebuild_on_drift: true
+    rerun_after_patch: $rerunAfterPatch
+    max_generations: $maxGenerations
+    rollback_on_gate_failure: $rollbackOnGateFailure
+rul_codegraph_mcp:
+  enabled: true
+  binary_path: "~/.local/bin/rulite-mcp"
+  bootstrap_script: "scripts/build-rulite-mcp.sh"
+  ingest_lang: "${spec.ingestLang}"
+  receipt_path: "triage-state/${spec.project}/benchmarks/codegraph-receipt.json"
+  mandatory_turn1_blast_radius: true
+  blast_radius_k: 5
+  blast_radius_hops: 2
+  max_blast_radius_nodes: 25
+  min_codegraph_calls: 2
+  protected_hub_patterns:
+    - "*Agent*"
+  seed_queries:
+    - "agent persistence"
+gates:
+  vital_required:
+    - "GATE-BUILD-TEST"
+    - "GATE-LINT-FORMAT"
+    - "GATE-ARCADE-L1-L2"
+    - "GATE-ARCADE-ATTEST"
+    - "GATE-REDTEAM-DOCTRINE"
+    - "GATE-DEFECT-PERSISTENCE-SYMMETRY"
+    - "GATE-DEFECT-MULTIPASS-GUARD"
+    - "GATE-DEFECT-EXCEPTION-CONTRACT"
+    - "GATE-DEFECT-OBSERVABILITY-TRAJECTORY"
+    - "GATE-RUL-CODEGRAPH"
+    - "GATE-DOGFOOD-SELFHOST"
+    - "GATE-SELF-REBUILD-RERUN"
+  extended_blocking:
+    - "GATE-PUBLIC-API-COMPAT"
+    - "GATE-SUPPLYCHAIN-HYGIENE"
+  thresholds:
+    max_new_cycles: 0
+    max_new_high_smells: 0
+    min_balanced_architecture_score_delta: 0.0
+    max_changed_files_per_task: 15
+    max_changed_lines_per_task: 400
+    max_sync_lag_hours: 168
+    min_codegraph_calls: 2
+  custom_gates:
+    - id: "GATE-CUSTOM-SMOKE"
+      name: "Blocking smoke check"
+      blocking: true
+      description: "Verifies runtime contract."
+      verify_cmd: "echo smoke-ok"
+$optionalGate
+""".trimStart()
+        }
+    }
+}

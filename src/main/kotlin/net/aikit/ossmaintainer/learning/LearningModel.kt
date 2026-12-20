@@ -39,6 +39,11 @@ object LearningConstants {
     const val GATE_DEFECT_MULTIPASS_GUARD = "GATE-DEFECT-MULTIPASS-GUARD"
     const val GATE_DEFECT_EXCEPTION_CONTRACT = "GATE-DEFECT-EXCEPTION-CONTRACT"
     const val GATE_DEFECT_OBSERVABILITY_TRAJECTORY = "GATE-DEFECT-OBSERVABILITY-TRAJECTORY"
+    const val GATE_RUL_CODEGRAPH = "GATE-RUL-CODEGRAPH"
+    const val GATE_DOGFOOD_SELFHOST = "GATE-DOGFOOD-SELFHOST"
+    const val GATE_SELF_REBUILD_RERUN = "GATE-SELF-REBUILD-RERUN"
+    const val GATE_PUBLIC_API_COMPAT = "GATE-PUBLIC-API-COMPAT"
+    const val GATE_SUPPLYCHAIN_HYGIENE = "GATE-SUPPLYCHAIN-HYGIENE"
 
     val ALL_CANONICAL_GATES: List<String> = listOf(
         GATE_BUILD_TEST,
@@ -50,11 +55,20 @@ object LearningConstants {
         GATE_DEFECT_MULTIPASS_GUARD,
         GATE_DEFECT_EXCEPTION_CONTRACT,
         GATE_DEFECT_OBSERVABILITY_TRAJECTORY,
+        GATE_RUL_CODEGRAPH,
+        GATE_DOGFOOD_SELFHOST,
+        GATE_SELF_REBUILD_RERUN,
+    )
+
+    val EXTENDED_BLOCKING_GATES: List<String> = listOf(
+        GATE_PUBLIC_API_COMPAT,
+        GATE_SUPPLYCHAIN_HYGIENE,
     )
 
     val LESSON_ID_REGEX = Regex("^LESSON-[A-Z0-9-]+$")
     val PROBLEM_ID_REGEX = Regex("^PROB-(JVM|TS|PY|ALL)-[A-Z0-9-]+$")
     val GATE_ID_REGEX = Regex("^GATE-[A-Z0-9-]+$")
+    val CUSTOM_GATE_ID_REGEX = Regex("^GATE-CUSTOM-[A-Z0-9-]+$")
     val XREF_ID_REGEX = Regex("^XREF-[A-Z0-9-]+$")
     val ISSUE_REF_REGEX = Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+$")
     val AUTO_MERGE_BRANCH_REGEX = Regex("^auto/(arcade|fix)-[A-Za-z0-9._/-]+$")
@@ -83,6 +97,8 @@ object LearningConstants {
         "arcade-improve",
         "bug-fix-scaffold",
         "cross-compare",
+        "dogfood-selfcheck",
+        "self-rebuild-rerun",
     )
     val VALID_ATTEST_VERDICTS: Set<String> = sortedSetOf("pass", "warn", "block")
 
@@ -244,6 +260,62 @@ data class DefectInvariants(
     val observabilityTrajectoryCapture: SimpleVitalGate,
 )
 
+data class SelfRebuildRerunGate(
+    val generationBefore: Int? = null,
+    val generationAfter: Int = 0,
+    val rebuilt: Boolean = false,
+    val rerunPassed: Boolean = false,
+    val passed: Boolean,
+    val notes: String = "",
+)
+
+data class ExtendedGatesSnapshot(
+    val publicApiCompat: SimpleVitalGate? = null,
+    val supplychainHygiene: SimpleVitalGate? = null,
+)
+
+data class CustomGateResult(
+    val id: String,
+    val name: String = "",
+    val blocking: Boolean = true,
+    val before: String = "",
+    val after: String = "",
+    val delta: String = "",
+    val passed: Boolean,
+    val notes: String = "",
+)
+
+data class RuntimeManifestSummary(
+    val schemaVersion: String,
+    val project: String,
+    val runtimeName: String,
+    val generation: Int,
+    val installedForkSha: String?,
+    val installedSourceHash: String?,
+    val upstreamHeadSha: String?,
+    val lastBuiltAt: String?,
+    val status: String,
+    val lastKnownGoodSha: String?,
+    val lastKnownGoodGeneration: Int,
+)
+
+data class CodegraphReceiptSummary(
+    val schemaVersion: String,
+    val project: String,
+    val language: String,
+    val mcpBinaryVersion: String,
+    val ingestedNodes: Int,
+    val ingestedEdges: Int,
+    val codegraphCalls: Int,
+    val blastRadiusCalls: Int,
+    val lookupCalls: Int,
+    val maxAffectedNodes: Int,
+    val hubFanoutDelta: Int,
+    val passed: Boolean,
+    val timestamp: String,
+    val ingestMode: String? = null,
+)
+
 data class VitalGatesSnapshot(
     val buildTest: SimpleVitalGate,
     val lintFormat: SimpleVitalGate,
@@ -251,6 +323,9 @@ data class VitalGatesSnapshot(
     val arcadeAttest: ArcadeAttestGate,
     val redteamDoctrine: RedteamDoctrineGate,
     val defectInvariants: DefectInvariants,
+    val rulCodegraph: SimpleVitalGate,
+    val dogfoodSelfhost: SimpleVitalGate,
+    val selfRebuildRerun: SelfRebuildRerunGate,
 )
 
 data class MetricsRecord(
@@ -265,8 +340,11 @@ data class MetricsRecord(
     val forkRepo: String,
     val syncLag: SyncLagMetric,
     val vitalGates: VitalGatesSnapshot,
+    val extendedGates: ExtendedGatesSnapshot? = null,
+    val customGates: List<CustomGateResult> = emptyList(),
     val allVitalGatesPassed: Boolean,
     val forkAutoMergeEligible: Boolean,
+    val codegraphCalls: Int? = null,
 )
 
 data class LessonEvidence(
@@ -373,16 +451,37 @@ data class ProjectVitalGateSummary(
     val syncLag: SyncLagDelta?,
     val arcadeDelta: ArcadeMetricsDelta?,
     val gates: List<GateEvaluation>,
+    val extendedGates: List<GateEvaluation> = emptyList(),
+    val customGates: List<GateEvaluation> = emptyList(),
     val passedGateCount: Int,
     val totalGateCount: Int,
     val vitalGatesPassRate: Double,
     val vitalGateCategoriesPassed: Int,
     val allVitalGatesPassed: Boolean,
+    val blockingExtendedAndCustomPassed: Boolean = true,
     val forkAutoMergeEligible: Boolean,
     val requiresOwnerApproval: Boolean,
     val approvalOwner: String,
     val mergePolicyReasons: List<String>,
     val policyDiscrepancies: List<String> = emptyList(),
+    val runtimeManifest: RuntimeManifestSummary? = null,
+    val codegraphReceipt: CodegraphReceiptSummary? = null,
+)
+
+data class DogfoodCoverageSummary(
+    val project: String,
+    val runtimeName: String?,
+    val generation: Int?,
+    val runtimeStatus: String,
+    val installedForkSha: String?,
+    val codegraphReceiptPresent: Boolean,
+    val codegraphPassed: Boolean?,
+    val mcpBinaryVersion: String?,
+    val ingestedNodes: Int?,
+    val ingestedEdges: Int?,
+    val codegraphCalls: Int?,
+    val maxAffectedNodes: Int?,
+    val hubFanoutDelta: Int?,
 )
 
 data class SharedLessonRecord(
@@ -419,6 +518,7 @@ data class CrossFrameworkReport(
     val sharedLessonIndex: List<SharedLessonRecord>,
     val problemCoverageMatrix: Map<String, Map<String, String>>,
     val gateHealthByProject: Map<String, ProjectVitalGateSummary>,
+    val dogfoodCoverageByProject: Map<String, DogfoodCoverageSummary> = emptyMap(),
     val guildFeeds: Map<String, GuildChannelFeed>,
     val validation: ValidationReport,
 )

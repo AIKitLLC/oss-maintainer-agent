@@ -13,3 +13,9 @@ drafts/
 *.key
 .DS_Store
 out/
+.dogfood-venv/
+maintainers/*/target/
+maintainers/**/node_modules/
+maintainers/**/__pycache__/
+maintainers/**/.pytest_cache/
+.runtime-cache/

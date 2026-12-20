@@ -35,6 +35,8 @@ object CrossFrameworkLearningEngine {
         val xrefByProject: Map<String, XrefIndexFile>,
         val metricsByProject: Map<String, List<MetricsRecord>>,
         val parseIssues: List<ValidationIssue>,
+        val runtimeManifestsByProject: Map<String, RuntimeManifestSummary> = emptyMap(),
+        val codegraphReceiptsByProject: Map<String, CodegraphReceiptSummary> = emptyMap(),
     )
 
     fun loadState(repoRoot: Path, projectFilter: String = "all"): LoadedState {
@@ -44,6 +46,8 @@ object CrossFrameworkLearningEngine {
         val lessons = TreeMap<String, LessonsFile>()
         val xrefs = TreeMap<String, XrefIndexFile>()
         val metrics = TreeMap<String, List<MetricsRecord>>()
+        val manifests = TreeMap<String, RuntimeManifestSummary>()
+        val receipts = TreeMap<String, CodegraphReceiptSummary>()
         val parseIssues = mutableListOf<ValidationIssue>()
 
         for (project in targetProjects) {
@@ -104,9 +108,21 @@ object CrossFrameworkLearningEngine {
                     parseIssues,
                 )
             }
+
+            val manifestPath = dir.resolve("runtime-manifest.json")
+            if (Files.isRegularFile(manifestPath)) {
+                parseRuntimeManifestJson(Files.readString(manifestPath, StandardCharsets.UTF_8), project, parseIssues)
+                    ?.let { manifests[project] = it }
+            }
+
+            val receiptPath = dir.resolve("benchmarks").resolve("codegraph-receipt.json")
+            if (Files.isRegularFile(receiptPath)) {
+                parseCodegraphReceiptJson(Files.readString(receiptPath, StandardCharsets.UTF_8), project, parseIssues)
+                    ?.let { receipts[project] = it }
+            }
         }
 
-        return LoadedState(lessons, xrefs, metrics, parseIssues)
+        return LoadedState(lessons, xrefs, metrics, parseIssues, manifests, receipts)
     }
 
     fun generateReport(
@@ -120,6 +136,8 @@ object CrossFrameworkLearningEngine {
             xrefByProject = state.xrefByProject,
             metricsByProject = state.metricsByProject,
             extraValidationIssues = state.parseIssues,
+            runtimeManifestsByProject = state.runtimeManifestsByProject,
+            codegraphReceiptsByProject = state.codegraphReceiptsByProject,
         )
     }
 
@@ -129,6 +147,8 @@ object CrossFrameworkLearningEngine {
         xrefByProject: Map<String, XrefIndexFile>,
         metricsByProject: Map<String, List<MetricsRecord>>,
         extraValidationIssues: List<ValidationIssue> = emptyList(),
+        runtimeManifestsByProject: Map<String, RuntimeManifestSummary> = emptyMap(),
+        codegraphReceiptsByProject: Map<String, CodegraphReceiptSummary> = emptyMap(),
     ): CrossFrameworkReport {
         val targetProjects = resolveTargetProjects(selectedProject)
         val validation = XrefTaxonomyValidator.validate(lessonsByProject, xrefByProject, extraValidationIssues)
@@ -136,10 +156,33 @@ object CrossFrameworkLearningEngine {
         val sharedLessonIndex = buildSharedLessonIndex(lessonsByProject, xrefByProject)
         val problemCoverageMatrix = buildProblemCoverageMatrix(sharedLessonIndex, xrefByProject)
         val gateHealth = TreeMap<String, ProjectVitalGateSummary>()
+        val dogfoodCoverage = TreeMap<String, DogfoodCoverageSummary>()
         for (project in targetProjects) {
-            gateHealth[project] = VitalGateEvaluator.evaluateMetricsSeries(
+            val manifest = runtimeManifestsByProject[project]
+            val receipt = codegraphReceiptsByProject[project]
+            val summary = VitalGateEvaluator.evaluateMetricsSeries(
                 project = project,
                 records = metricsByProject[project].orEmpty(),
+                runtimeManifest = manifest,
+                codegraphReceipt = receipt,
+            )
+            gateHealth[project] = summary
+            dogfoodCoverage[project] = DogfoodCoverageSummary(
+                project = project,
+                runtimeName = manifest?.runtimeName,
+                generation = manifest?.generation,
+                runtimeStatus = manifest?.status ?: "missing",
+                installedForkSha = manifest?.installedForkSha,
+                codegraphReceiptPresent = receipt != null,
+                codegraphPassed = receipt?.passed,
+                mcpBinaryVersion = receipt?.mcpBinaryVersion,
+                ingestedNodes = receipt?.ingestedNodes,
+                ingestedEdges = receipt?.ingestedEdges,
+                codegraphCalls = receipt?.codegraphCalls ?: summary.gates
+                    .firstOrNull { it.gateId == LearningConstants.GATE_RUL_CODEGRAPH }
+                    ?.let { metricsByProject[project]?.lastOrNull()?.codegraphCalls },
+                maxAffectedNodes = receipt?.maxAffectedNodes,
+                hubFanoutDelta = receipt?.hubFanoutDelta,
             )
         }
 
@@ -158,6 +201,7 @@ object CrossFrameworkLearningEngine {
             sharedLessonIndex = sharedLessonIndex,
             problemCoverageMatrix = problemCoverageMatrix,
             gateHealthByProject = gateHealth,
+            dogfoodCoverageByProject = dogfoodCoverage,
             guildFeeds = guildFeeds,
             validation = validation,
         )
@@ -355,6 +399,27 @@ object CrossFrameworkLearningEngine {
                 )
             }
         }
+        root["dogfood_coverage_by_project"] = TreeMap<String, Any?>().apply {
+            for ((project, dogfood) in report.dogfoodCoverageByProject.toSortedMap()) {
+                this[project] = TreeMap<String, Any?>(
+                    mapOf(
+                        "codegraph_calls" to dogfood.codegraphCalls,
+                        "codegraph_passed" to dogfood.codegraphPassed,
+                        "codegraph_receipt_present" to dogfood.codegraphReceiptPresent,
+                        "generation" to dogfood.generation,
+                        "hub_fanout_delta" to dogfood.hubFanoutDelta,
+                        "ingested_edges" to dogfood.ingestedEdges,
+                        "ingested_nodes" to dogfood.ingestedNodes,
+                        "installed_fork_sha" to dogfood.installedForkSha,
+                        "max_affected_nodes" to dogfood.maxAffectedNodes,
+                        "mcp_binary_version" to dogfood.mcpBinaryVersion,
+                        "project" to dogfood.project,
+                        "runtime_name" to dogfood.runtimeName,
+                        "runtime_status" to dogfood.runtimeStatus,
+                    ),
+                )
+            }
+        }
         root["pair_summaries"] = TreeMap<String, Any?>().apply {
             for ((project, pair) in report.pairSummaries.toSortedMap()) {
                 this[project] = TreeMap<String, Any?>(
@@ -474,11 +539,33 @@ object CrossFrameworkLearningEngine {
                 for (gate in summary.gates) {
                     sb.appendLine("| `${gate.gateId}` | `${gate.beforeSummary}` | `${gate.afterSummary}` | `${gate.deltaSummary}` | `${gate.passed}` |")
                 }
+                for (gate in summary.extendedGates) {
+                    sb.appendLine("| `${gate.gateId}` (extended) | `${gate.beforeSummary}` | `${gate.afterSummary}` | `${gate.deltaSummary}` | `${gate.passed}` |")
+                }
+                for (gate in summary.customGates) {
+                    sb.appendLine("| `${gate.gateId}` (`${gate.category}`) | `${gate.beforeSummary}` | `${gate.afterSummary}` | `${gate.deltaSummary}` | `${gate.passed}` |")
+                }
                 sb.appendLine()
             }
         }
 
-        sb.appendLine("## 4. Shared Lesson Index")
+        sb.appendLine("## 4. Dogfood Generation & `rul-codegraph` MCP Coverage")
+        sb.appendLine()
+        sb.appendLine("| Project | Runtime | Gen | Status | Receipt | Codegraph Passed | Calls | Nodes/Edges | Max Blast Radius | Hub Fanout Δ |")
+        sb.appendLine("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+        for ((project, dogfood) in report.dogfoodCoverageByProject.toSortedMap()) {
+            val nodesEdges = if (dogfood.ingestedNodes != null && dogfood.ingestedEdges != null) {
+                "${dogfood.ingestedNodes}/${dogfood.ingestedEdges}"
+            } else {
+                "-"
+            }
+            sb.appendLine(
+                "| `$project` | `${dogfood.runtimeName ?: "-"}` | `${dogfood.generation ?: "-"}` | `${dogfood.runtimeStatus}` | `${dogfood.codegraphReceiptPresent}` | `${dogfood.codegraphPassed ?: "-"}` | `${dogfood.codegraphCalls ?: "-"}` | `$nodesEdges` | `${dogfood.maxAffectedNodes ?: "-"}` | `${dogfood.hubFanoutDelta ?: "-"}` |",
+            )
+        }
+        sb.appendLine()
+
+        sb.appendLine("## 5. Shared Lesson Index")
         sb.appendLine()
         sb.appendLine("| Lesson ID | Problem ID | Scope | Gate IDs | Source Projects | Linked Xrefs |")
         sb.appendLine("| --- | --- | --- | --- | --- | --- |")
@@ -490,7 +577,7 @@ object CrossFrameworkLearningEngine {
         }
         sb.appendLine()
 
-        sb.appendLine("## 5. Guild Channel Digests")
+        sb.appendLine("## 6. Guild Channel Digests")
         sb.appendLine()
         for ((channel, feed) in report.guildFeeds.toSortedMap()) {
             sb.appendLine("### $channel")
@@ -501,7 +588,7 @@ object CrossFrameworkLearningEngine {
             sb.appendLine()
         }
 
-        sb.appendLine("## 6. Validation Findings")
+        sb.appendLine("## 7. Validation Findings")
         sb.appendLine()
         if (report.validation.issues.isEmpty()) {
             sb.appendLine("No errors or warnings.")
@@ -688,13 +775,132 @@ object CrossFrameworkLearningEngine {
                         exceptionContractConsistency = readSimpleGate(defects.path("exception_contract_consistency")),
                         observabilityTrajectoryCapture = readSimpleGate(defects.path("observability_trajectory_capture")),
                     ),
+                    rulCodegraph = readSimpleGate(vg.path("rul_codegraph")),
+                    dogfoodSelfhost = readSimpleGate(vg.path("dogfood_selfhost")),
+                    selfRebuildRerun = readSelfRebuildGate(vg.path("self_rebuild_rerun")),
                 ),
+                extendedGates = readExtendedGates(root.path("extended_gates")),
+                customGates = readCustomGates(root.path("custom_gates")),
                 allVitalGatesPassed = root.path("all_vital_gates_passed").asBoolean(false),
                 forkAutoMergeEligible = root.path("fork_auto_merge_eligible").asBoolean(false),
+                codegraphCalls = if (root.has("codegraph_calls") && !root.path("codegraph_calls").isNull) {
+                    root.path("codegraph_calls").asInt(0)
+                } else {
+                    null
+                },
             )
         }
         return records
     }
+
+    internal fun parseRuntimeManifestJson(
+        rawJson: String,
+        project: String,
+        issues: MutableList<ValidationIssue>,
+    ): RuntimeManifestSummary? {
+        val root = try {
+            mapper.readTree(rawJson)
+        } catch (ex: Exception) {
+            issues += ValidationIssue(
+                ValidationSeverity.ERROR,
+                "INVALID_RUNTIME_MANIFEST_JSON",
+                project,
+                "runtime-manifest.json",
+                "Failed to parse runtime-manifest.json: ${ex.message}",
+            )
+            return null
+        }
+        return RuntimeManifestSummary(
+            schemaVersion = root.path("schema_version").asString(""),
+            project = root.path("project").asString(""),
+            runtimeName = root.path("runtime_name").asString(""),
+            generation = root.path("generation").asInt(0),
+            installedForkSha = readNullableString(root.path("installed_fork_sha")),
+            installedSourceHash = readNullableString(root.path("installed_source_hash")),
+            upstreamHeadSha = readNullableString(root.path("upstream_head_sha")),
+            lastBuiltAt = readNullableString(root.path("last_built_at")),
+            status = root.path("status").asString(""),
+            lastKnownGoodSha = readNullableString(root.path("last_known_good_sha")),
+            lastKnownGoodGeneration = root.path("last_known_good_generation").asInt(0),
+        )
+    }
+
+    internal fun parseCodegraphReceiptJson(
+        rawJson: String,
+        project: String,
+        issues: MutableList<ValidationIssue>,
+    ): CodegraphReceiptSummary? {
+        val root = try {
+            mapper.readTree(rawJson)
+        } catch (ex: Exception) {
+            issues += ValidationIssue(
+                ValidationSeverity.ERROR,
+                "INVALID_CODEGRAPH_RECEIPT_JSON",
+                project,
+                "benchmarks/codegraph-receipt.json",
+                "Failed to parse codegraph-receipt.json: ${ex.message}",
+            )
+            return null
+        }
+        return CodegraphReceiptSummary(
+            schemaVersion = root.path("schema_version").asString(""),
+            project = root.path("project").asString(""),
+            language = root.path("language").asString(""),
+            mcpBinaryVersion = root.path("mcp_binary_version").asString(""),
+            ingestedNodes = root.path("ingested_nodes").asInt(0),
+            ingestedEdges = root.path("ingested_edges").asInt(0),
+            codegraphCalls = root.path("codegraph_calls").asInt(0),
+            blastRadiusCalls = root.path("blast_radius_calls").asInt(0),
+            lookupCalls = root.path("lookup_calls").asInt(0),
+            maxAffectedNodes = root.path("max_affected_nodes").asInt(0),
+            hubFanoutDelta = root.path("hub_fanout_delta").asInt(0),
+            passed = root.path("passed").asBoolean(false),
+            timestamp = root.path("timestamp").asString(""),
+            ingestMode = readNullableString(root.path("ingest_mode")),
+        )
+    }
+
+    private fun readSelfRebuildGate(node: JsonNode): SelfRebuildRerunGate = SelfRebuildRerunGate(
+        generationBefore = if (node.has("generation_before") && !node.path("generation_before").isNull) {
+            node.path("generation_before").asInt(0)
+        } else {
+            null
+        },
+        generationAfter = node.path("generation_after").asInt(0),
+        rebuilt = node.path("rebuilt").asBoolean(false),
+        rerunPassed = node.path("rerun_passed").asBoolean(false),
+        passed = node.path("passed").asBoolean(false),
+        notes = node.path("notes").asString(""),
+    )
+
+    private fun readExtendedGates(node: JsonNode): ExtendedGatesSnapshot? {
+        if (node.isMissingNode || node.isNull || !node.isObject) return null
+        val publicApi = node.path("public_api_compat").takeIf { !it.isMissingNode && !it.isNull }?.let { readSimpleGate(it) }
+        val supplychain = node.path("supplychain_hygiene").takeIf { !it.isMissingNode && !it.isNull }?.let { readSimpleGate(it) }
+        if (publicApi == null && supplychain == null) return null
+        return ExtendedGatesSnapshot(publicApiCompat = publicApi, supplychainHygiene = supplychain)
+    }
+
+    private fun readCustomGates(node: JsonNode): List<CustomGateResult> {
+        if (!node.isArray) return emptyList()
+        val result = mutableListOf<CustomGateResult>()
+        for (item in node) {
+            result += CustomGateResult(
+                id = item.path("id").asString(""),
+                name = item.path("name").asString(""),
+                blocking = if (item.has("blocking") && !item.path("blocking").isNull) item.path("blocking").asBoolean(true) else true,
+                before = readScalar(item.path("before")),
+                after = readScalar(item.path("after")),
+                delta = readScalar(item.path("delta")),
+                passed = item.path("passed").asBoolean(false),
+                notes = item.path("notes").asString(""),
+            )
+        }
+        return result
+    }
+
+    private fun readNullableString(node: JsonNode): String? =
+        if (node.isMissingNode || node.isNull) null else node.asString("").takeIf { it.isNotEmpty() }
 
     private fun readSimpleGate(node: JsonNode): SimpleVitalGate = SimpleVitalGate(
         before = readScalar(node.path("before")),
@@ -762,20 +968,11 @@ object CrossFrameworkLearningEngine {
                     ),
                 )
             },
+            "blocking_extended_and_custom_passed" to summary.blockingExtendedAndCustomPassed,
+            "custom_gates" to summary.customGates.map { g -> gateToMap(g) },
+            "extended_gates" to summary.extendedGates.map { g -> gateToMap(g) },
             "fork_auto_merge_eligible" to summary.forkAutoMergeEligible,
-            "gates" to summary.gates.map { g ->
-                TreeMap<String, Any?>(
-                    mapOf(
-                        "after" to g.afterSummary,
-                        "before" to g.beforeSummary,
-                        "category" to g.category,
-                        "delta" to g.deltaSummary,
-                        "failure_reasons" to g.failureReasons,
-                        "gate_id" to g.gateId,
-                        "passed" to g.passed,
-                    ),
-                )
-            },
+            "gates" to summary.gates.map { g -> gateToMap(g) },
             "latest_branch" to summary.latestBranch,
             "latest_mode" to summary.latestMode,
             "latest_run_id" to summary.latestRunId,
@@ -801,6 +998,18 @@ object CrossFrameworkLearningEngine {
             "total_gate_count" to summary.totalGateCount,
             "vital_gate_categories_passed" to summary.vitalGateCategoriesPassed,
             "vital_gates_pass_rate" to summary.vitalGatesPassRate,
+        ),
+    )
+
+    private fun gateToMap(g: GateEvaluation): Map<String, Any?> = TreeMap<String, Any?>(
+        mapOf(
+            "after" to g.afterSummary,
+            "before" to g.beforeSummary,
+            "category" to g.category,
+            "delta" to g.deltaSummary,
+            "failure_reasons" to g.failureReasons,
+            "gate_id" to g.gateId,
+            "passed" to g.passed,
         ),
     )
 }

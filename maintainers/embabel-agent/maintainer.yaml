@@ -1,0 +1,95 @@
+# Copyright 2026 AI Kit LLC. Apache-2.0.
+schema_version: "1.0"
+project: "embabel-agent"
+language: "jvm-kotlin"
+lang_tag: "JVM"
+upstream_repo: "embabel/embabel-agent"
+fork_repo: "AIKitLLC/embabel-agent"
+
+dogfood:
+  runtime_name: "embabel-agent-api"
+  runtime_artifact: "com.embabel.agent:embabel-agent-api:1.5.6-SNAPSHOT"
+  fork_env_var: "EMBABEL_FORK_DIR"
+  manifest_path: "triage-state/embabel-agent/runtime-manifest.json"
+  drift_detection:
+    check_git_head_sha: true
+    check_source_tree_hash: true
+    check_upstream_lag: true
+    watched_paths:
+      - "embabel-agent-api/src/main/kotlin"
+      - "embabel-agent-api/src/main/java"
+      - "embabel-agent-jdbc/src/main/kotlin"
+      - "embabel-agent-dependencies/pom.xml"
+      - "pom.xml"
+  lifecycle_commands:
+    build_fork_runtime: "bash scripts/install-fork-embabel.sh"
+    link_or_install_runtime: "bash scripts/install-fork-embabel.sh"
+    build_maintainer: "mvn -B -ntp -s .mvn/public-maven-settings.xml test-compile"
+    run_maintainer_selfcheck: "mvn -B -ntp -s .mvn/public-maven-settings.xml -Dtest=DryRunTest,RuliteIntegrationTest,PairRegistryTest test"
+    run_maintainer_improve: "bash scripts/dogfood-jvm-runtime.sh --project embabel-agent --mode codegraph-improve"
+  self_rebuild_policy:
+    auto_rebuild_on_drift: true
+    rerun_after_patch: true
+    max_generations: 3
+    rollback_on_gate_failure: true
+
+rul_codegraph_mcp:
+  enabled: true
+  binary_path: "~/.local/bin/rulite-mcp"
+  bootstrap_script: "scripts/build-rulite-mcp.sh"
+  ingest_lang: "jvm"
+  receipt_path: "triage-state/embabel-agent/benchmarks/codegraph-receipt.json"
+  mandatory_turn1_blast_radius: true
+  blast_radius_k: 5
+  blast_radius_hops: 1
+  max_blast_radius_nodes: 120
+  min_codegraph_calls: 2
+  protected_hub_patterns:
+    - "AgentProcess"
+    - "AgentPlatform"
+    - "JdbcAgentProcessSnapshotStore"
+    - "EarlyTerminationPolicy"
+    - "EmbabelMetricsEventListener"
+    - "AgentBuilder"
+  seed_queries:
+    - "JdbcAgentProcessSnapshotStore snapshot restore budget metrics"
+    - "EarlyTerminationPolicy totalCost childProcesses"
+    - "AgentProcessPersistenceException domain persistence"
+    - "typealias Java interop public API"
+
+gates:
+  vital_required:
+    - "GATE-BUILD-TEST"
+    - "GATE-LINT-FORMAT"
+    - "GATE-ARCADE-L1-L2"
+    - "GATE-ARCADE-ATTEST"
+    - "GATE-REDTEAM-DOCTRINE"
+    - "GATE-DEFECT-PERSISTENCE-SYMMETRY"
+    - "GATE-DEFECT-MULTIPASS-GUARD"
+    - "GATE-DEFECT-EXCEPTION-CONTRACT"
+    - "GATE-DEFECT-OBSERVABILITY-TRAJECTORY"
+    - "GATE-RUL-CODEGRAPH"
+    - "GATE-DOGFOOD-SELFHOST"
+    - "GATE-SELF-REBUILD-RERUN"
+  extended_blocking:
+    - "GATE-PUBLIC-API-COMPAT"
+    - "GATE-SUPPLYCHAIN-HYGIENE"
+  thresholds:
+    max_new_cycles: 0
+    max_new_high_smells: 0
+    min_balanced_architecture_score_delta: 0.0
+    max_changed_files_per_task: 15
+    max_changed_lines_per_task: 400
+    max_sync_lag_hours: 168
+    min_codegraph_calls: 2
+  custom_gates:
+    - id: "GATE-CUSTOM-EMBABEL-JAVA-TYPEALIAS"
+      name: "Embabel Kotlin typealias Java-caller compatibility"
+      blocking: true
+      description: "Verifies Kotlin typealias declarations moved or renamed in embabel-agent-api do not break .java callers in the fork checkout."
+      verify_cmd: "bash scripts/dogfood-jvm-runtime.sh --project embabel-agent --mode selfcheck --check-gate GATE-CUSTOM-EMBABEL-JAVA-TYPEALIAS"
+    - id: "GATE-CUSTOM-EMBABEL-AGENT-BOOT"
+      name: "Embabel @Agent self-host boot smoke test"
+      blocking: true
+      description: "Runs DryRunTest / Embabel AgentProcess self-host smoke checks against the locally installed fork JARs (embabel-agent-api & embabel-agent-jdbc 1.5.6-SNAPSHOT)."
+      verify_cmd: "mvn -B -ntp -s .mvn/public-maven-settings.xml -Dtest=DryRunTest test"
