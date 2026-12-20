@@ -19,7 +19,7 @@ permissions:
 
 concurrency:
   group: osm-dryrun
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   dryrun:
@@ -34,7 +34,7 @@ jobs:
        vars.OSM_KILL != 'yes' &&
        vars.OSM_KILL != 'YES')
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     services:
       postgres:
         # Pinned by digest (postgres:16-alpine). Throwaway container; credentials below exist only for this job.
@@ -108,7 +108,7 @@ jobs:
         run: |
           mkdir -p out
           set -o pipefail
-          mvn -B verify 2>&1 | tee out/osm-dryrun-full.log
+          mvn -B -ntp -T 1C verify 2>&1 | tee out/osm-dryrun-full.log
 
       - name: Dry-run (Postgres service container, no LLM, no GitHub writes)
         if: github.event_name != 'schedule' || steps.kill.outputs.engaged != 'true'

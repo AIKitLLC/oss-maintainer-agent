@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -47,4 +47,127 @@ jobs:
           echo "OSM_RULITE_MODE=auto" >> "$GITHUB_ENV"
           echo "OSM_RULITE_MCP_BIN=$HOME/.local/bin/rulite-mcp" >> "$GITHUB_ENV"
       - name: Build and test
-        run: mvn -B -ntp verify
+        run: mvn -B -ntp -T 1C verify
+
+  schemas-and-config:
+    name: Schemas and config validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Check if multi-repo harness files exist
+        id: check
+        run: |
+          if [ ! -f registry.yaml ] || [ ! -d schemas ]; then
+            echo "Skipping until multi-repo harness lands"
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Set up Python 3.12
+        if: steps.check.outputs.present == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Validate JSON schemas, registry.yaml, and maintainer.yaml files
+        if: steps.check.outputs.present == 'true'
+        run: |
+          pip install --quiet jsonschema pyyaml
+          python3 - <<'PY'
+          import glob, json, yaml
+          from jsonschema import Draft202012Validator
+
+          schema_paths = sorted(glob.glob("schemas/*.schema.json"))
+          assert schema_paths, "No schema files found under schemas/"
+          schemas = {}
+          for path in schema_paths:
+              with open(path, encoding="utf-8") as fh:
+                  doc = json.load(fh)
+              Draft202012Validator.check_schema(doc)
+              schemas[path] = doc
+              print(f"schema ok: {path}")
+
+          reg_schema = schemas.get("schemas/registry.yaml.schema.json")
+          if reg_schema:
+              with open("registry.yaml", encoding="utf-8") as fh:
+                  reg = yaml.safe_load(fh)
+              Draft202012Validator(reg_schema).validate(reg)
+              print("config ok: registry.yaml")
+
+          maint_schema = schemas.get("schemas/maintainer-config.yaml.schema.json")
+          if maint_schema:
+              for path in sorted(glob.glob("maintainers/*/maintainer.yaml")):
+                  with open(path, encoding="utf-8") as fh:
+                      cfg = yaml.safe_load(fh)
+                  Draft202012Validator(maint_schema).validate(cfg)
+                  print(f"config ok: {path}")
+          PY
+
+  dogfood-ts:
+    name: Dogfood TypeScript runtimes (Node 22 + Bun)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Check if TS dogfood harness exists
+        id: check
+        run: |
+          if [ ! -f registry.yaml ] || [ ! -d maintainers ] || [ ! -f scripts/dogfood-ts-runtime.sh ]; then
+            echo "Skipping until multi-repo harness lands"
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Set up Node.js 22
+        if: steps.check.outputs.present == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Set up Bun
+        if: steps.check.outputs.present == 'true'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: Run TypeScript dogfood selfcheck
+        if: steps.check.outputs.present == 'true'
+        run: bash scripts/dogfood-ts-runtime.sh --project all --mode selfcheck
+
+  dogfood-py:
+    name: Dogfood Python runtimes (unittest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Check if Python dogfood harness exists
+        id: check
+        run: |
+          if [ ! -f registry.yaml ] || [ ! -d maintainers/shared_py_codegraph_mcp ]; then
+            echo "Skipping until multi-repo harness lands"
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Set up Python 3.12
+        if: steps.check.outputs.present == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Run Python dogfood unit tests
+        if: steps.check.outputs.present == 'true'
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          set -euo pipefail
+          PYTHONPATH="maintainers/shared_py_codegraph_mcp" \
+            python3 -m unittest discover -s maintainers/shared_py_codegraph_mcp/tests -t maintainers/shared_py_codegraph_mcp -v
+          PYTHONPATH="maintainers/shared_py_codegraph_mcp:maintainers/wayflow" \
+            python3 -m unittest discover -s maintainers/wayflow/tests -t maintainers/wayflow -v
+          PYTHONPATH="maintainers/shared_py_codegraph_mcp:maintainers/agent-spec" \
+            python3 -m unittest discover -s maintainers/agent-spec/tests -t maintainers/agent-spec -v
