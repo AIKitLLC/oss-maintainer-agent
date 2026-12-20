@@ -3,104 +3,104 @@
   "rule" : "Downstream gate missing SNAPSHOT (e.g. netty): mvn install that dependency module (-pl <dep> -am) first; don't repeatedly rebuild target module.",
   "category" : "maven",
   "createdAt" : "2026-12-20T05:24:57.652565446Z",
-  "appliedCount" : 0,
+  "appliedCount" : 1,
   "successCount" : 0
 }, {
   "id" : "L-16463",
   "rule" : "Check git_diff_summary early and keep diff <25 files; prefer minimal cycle-break edits over bulk package moves even if Maven/ARCADE pass.",
   "category" : "strategy",
   "createdAt" : "2026-12-19T21:41:03.054442319Z",
-  "appliedCount" : 13,
+  "appliedCount" : 14,
   "successCount" : 6
 }, {
   "id" : "L-19379",
   "rule" : "Downstream missing SNAPSHOT artifact: local PASS won't clear gate. Don't retry finish; build/install upstream from root (-am -U, purge .lastUpdated) or stop as infra-blocked.",
   "category" : "maven",
   "createdAt" : "2026-12-19T22:29:39.181683177Z",
-  "appliedCount" : 11,
+  "appliedCount" : 12,
   "successCount" : 5
 }, {
   "id" : "L-23090",
   "rule" : "Monitor git diff --stat from start; mass package moves (38 files) fail hard gate—break cycle with minimal 1-2 file move/typealias shim and run Maven/kapt immediately after.",
   "category" : "strategy",
   "createdAt" : "2026-12-19T23:31:30.852633837Z",
-  "appliedCount" : 9,
+  "appliedCount" : 10,
   "successCount" : 4
 }, {
   "id" : "L-28109",
   "rule" : "Downstream SNAPSHOT missing: run_maven only builds assigned module, so rebuilding it won't populate netty etc. - stop looping, verify locally and finish.",
   "category" : "maven",
   "createdAt" : "2026-12-20T00:55:09.647970555Z",
-  "appliedCount" : 7,
+  "appliedCount" : 8,
   "successCount" : 3
 }, {
   "id" : "L-33462",
   "rule" : "On downstream_module_compile_failed from missing SNAPSHOT, don't loop finish; run_maven/install the upstream artifact module first, then re-verify downstream.",
   "category" : "maven",
   "createdAt" : "2026-12-20T02:24:22.200416162Z",
-  "appliedCount" : 5,
+  "appliedCount" : 6,
   "successCount" : 2
 }, {
   "id" : "L-36858",
   "rule" : "Kotlin typealias shims don't fix Java callers: when moving types, search_code all Java imports/tests and update them in same batch before running Maven.",
   "category" : "kotlin",
   "createdAt" : "2026-12-20T03:20:58.257461742Z",
-  "appliedCount" : 3,
+  "appliedCount" : 4,
   "successCount" : 1
 }, {
   "id" : "L-93695",
   "rule" : "Break down large concern-overload refactoring tasks into incremental sub-tasks to avoid exhausting max turns before completion.",
   "category" : "strategy",
   "createdAt" : "2026-12-18T11:34:55.307237703Z",
-  "appliedCount" : 70,
+  "appliedCount" : 71,
   "successCount" : 9
 }, {
   "id" : "L-21466",
   "rule" : "Keep refactoring diffs minimal to avoid diff_too_large rejections by targeting only necessary files and lines.",
   "category" : "strategy",
   "createdAt" : "2026-12-17T15:31:06.132805171Z",
-  "appliedCount" : 82,
+  "appliedCount" : 83,
   "successCount" : 10
 }, {
   "id" : "L-93235",
   "rule" : "Partition large packages early in the run to avoid running out of turns when updating extensive cross-module imports and resolving formatting/test failures.",
   "category" : "strategy",
   "createdAt" : "2026-12-17T07:40:35.124382986Z",
-  "appliedCount" : 100,
+  "appliedCount" : 101,
   "successCount" : 11
 }, {
   "id" : "L-27266",
   "rule" : "Verify all abstract methods are implemented when splitting or moving classes into subpackages to avoid compilation failures.",
   "category" : "kotlin",
   "createdAt" : "2026-12-14T05:47:46.456422674Z",
-  "appliedCount" : 218,
+  "appliedCount" : 219,
   "successCount" : 19
 }, {
   "id" : "L-21284",
   "rule" : "Ensure all downstream modules in the Maven reactor compile successfully after refactoring shared classes to prevent downstream compile failures.",
   "category" : "maven",
   "createdAt" : "2026-12-14T04:08:04.842972335Z",
-  "appliedCount" : 219,
+  "appliedCount" : 220,
   "successCount" : 19
 }, {
   "id" : "L-21081",
   "rule" : "For complex multi-file ARCADE cycle breaking tasks, batch edits earlier or scope down the cycle target to avoid max turn exhaustion.",
   "category" : "arcade",
   "createdAt" : "2026-12-14T04:04:41.489871806Z",
-  "appliedCount" : 220,
+  "appliedCount" : 221,
   "successCount" : 19
 }, {
   "id" : "L-19935",
   "rule" : "Check all Java and Kotlin callers across test and main sources for import updates before moving classes to new packages.",
   "category" : "kotlin",
   "createdAt" : "2026-12-14T03:45:35.727372Z",
-  "appliedCount" : 221,
+  "appliedCount" : 222,
   "successCount" : 19
 }, {
   "id" : "L-18808",
   "rule" : "For cycle breaking tasks, immediately run ARCADE first to inspect cycle edges rather than spending turns reading unrelated files.",
   "category" : "arcade",
   "createdAt" : "2026-12-14T03:26:48.468288685Z",
-  "appliedCount" : 222,
+  "appliedCount" : 223,
   "successCount" : 19
 } ]
