@@ -163,6 +163,19 @@ data class SelfDogfoodPolicy(
     val rollbackOnGateFailure: Boolean,
 )
 
+data class StudioMcpConfig(
+    val studioOrigin: String,
+    val mcpV2Endpoint: String,
+    val mcpV2ReadEndpoint: String,
+    val oauthCloudStartPath: String,
+    val oauthCloudPollPath: String,
+    val nonFriction1ClickOauth: Boolean,
+    val mandatoryOrgProjectScope: Boolean,
+    val inboundServerName: String,
+    val registrationReceipt: String,
+    val exposedTools: List<String>,
+)
+
 data class ForkAutoMergePolicy(
     val enabled: Boolean,
     val targetScope: String,
@@ -223,8 +236,8 @@ data class RepoPair(
 /**
  * Loader and strict validator for `registry.yaml`, the single Source of Truth for the
  * 7 multi-repo upstream/fork pairs, language adapters, 12 Vital Gates, Extended & Custom
- * Gates, `rul-codegraph` MCP config, self-dogfooding policy, Guild channels, state paths,
- * branch patterns, and merge/upstream governance policy.
+ * Gates, `rul-codegraph` MCP config, self-dogfooding policy, AI Kit Studio MCP v2 config,
+ * Guild channels, state paths, branch patterns, and merge/upstream governance policy.
  *
  * Uses SnakeYAML's [SafeConstructor] (transitive compile dependency via `spring-boot-starter`)
  * so no custom classes can ever be instantiated during YAML parsing.
@@ -239,6 +252,7 @@ data class PairRegistry(
     val extendedGates: ExtendedGatesConfig,
     val rulCodegraphMcp: RulCodegraphMcpConfig,
     val selfDogfoodPolicy: SelfDogfoodPolicy,
+    val studioMcp: StudioMcpConfig,
     val mergePolicy: MergePolicy,
     val pairs: List<RepoPair>,
 ) {
@@ -341,6 +355,7 @@ data class PairRegistry(
 
         validateVitalGates(errors)
         validateExtendedAndDogfoodPolicies(errors)
+        validateStudioMcp(errors)
         validateMergePolicy(errors)
         validatePairs(definedGuilds, errors)
 
@@ -461,6 +476,41 @@ data class PairRegistry(
         }
     }
 
+    private fun validateStudioMcp(errors: MutableList<String>) {
+        if (!studioMcp.studioOrigin.startsWith("https://")) {
+            errors += "studio_mcp.studio_origin must use https://, got '${studioMcp.studioOrigin}'"
+        }
+        if (studioMcp.mcpV2Endpoint != "/mcp/v2") {
+            errors += "studio_mcp.mcp_v2_endpoint must be '/mcp/v2', got '${studioMcp.mcpV2Endpoint}'"
+        }
+        if (studioMcp.mcpV2ReadEndpoint != "/mcp/v2/read") {
+            errors += "studio_mcp.mcp_v2_read_endpoint must be '/mcp/v2/read', got '${studioMcp.mcpV2ReadEndpoint}'"
+        }
+        if (studioMcp.oauthCloudStartPath != "/oauth/cloud/start") {
+            errors += "studio_mcp.oauth_cloud_start_path must be '/oauth/cloud/start', got '${studioMcp.oauthCloudStartPath}'"
+        }
+        if (studioMcp.oauthCloudPollPath != "/oauth/cloud/poll") {
+            errors += "studio_mcp.oauth_cloud_poll_path must be '/oauth/cloud/poll', got '${studioMcp.oauthCloudPollPath}'"
+        }
+        if (!studioMcp.nonFriction1ClickOauth) {
+            errors += "studio_mcp.non_friction_1click_oauth must be true (BP-M10)"
+        }
+        if (!studioMcp.mandatoryOrgProjectScope) {
+            errors += "studio_mcp.mandatory_org_project_scope must be true (ADR-025)"
+        }
+        if (studioMcp.inboundServerName != EXPECTED_STUDIO_MCP_SERVER_NAME) {
+            errors += "studio_mcp.inbound_server_name must be '$EXPECTED_STUDIO_MCP_SERVER_NAME', got '${studioMcp.inboundServerName}'"
+        }
+        if (studioMcp.registrationReceipt != EXPECTED_STUDIO_MCP_RECEIPT) {
+            errors += "studio_mcp.registration_receipt must be '$EXPECTED_STUDIO_MCP_RECEIPT', got '${studioMcp.registrationReceipt}'"
+        }
+        if (studioMcp.exposedTools.toSet() != EXPECTED_STUDIO_MCP_TOOLS.toSet() ||
+            studioMcp.exposedTools.size != EXPECTED_STUDIO_MCP_TOOLS.size
+        ) {
+            errors += "studio_mcp.exposed_tools must be $EXPECTED_STUDIO_MCP_TOOLS, got ${studioMcp.exposedTools}"
+        }
+    }
+
     private fun validateMergePolicy(errors: MutableList<String>) {
         val autoMerge = mergePolicy.forkInternalAutoMerge
         if (autoMerge.targetScope != "fork_only") {
@@ -567,7 +617,17 @@ data class PairRegistry(
         const val EXPECTED_GUILD_JVM_CROSS = "OSS/Agent-Harness Guild (JVM+Cross)"
         const val EXPECTED_GUILD_TS_PY_CROSS = "OSS/Agent-Harness Guild (TS+Py+Cross)"
         const val EXPECTED_UPSTREAM_APPROVER = "tuannx"
+        const val EXPECTED_STUDIO_MCP_SERVER_NAME = "oss-maintainer-mcp"
+        const val EXPECTED_STUDIO_MCP_RECEIPT = "triage-state/studio-mcp-registration.json"
 
+        val EXPECTED_STUDIO_MCP_TOOLS = listOf(
+            "osm.list_pairs",
+            "osm.detect_drift",
+            "osm.run_dogfood_selfcheck",
+            "osm.self_rebuild_rerun",
+            "osm.cross_compare",
+            "osm.query_lessons",
+        )
         val CUSTOM_GATE_REGEX = Regex("^GATE-CUSTOM-[A-Z0-9-]+$")
         val EXPECTED_SEVEN_AXES = listOf("WHY", "SKY", "Goals", "Rules", "Gates", "Arch", "Sec")
         val EXPECTED_GUILDS = setOf(EXPECTED_GUILD_JVM_CROSS, EXPECTED_GUILD_TS_PY_CROSS)
@@ -664,6 +724,7 @@ data class PairRegistry(
             val extendedGates = parseExtendedGates(requireMap(root, "extended_gates", "root"))
             val rulCodegraphMcp = parseRulCodegraphMcp(requireMap(root, "rul_codegraph_mcp", "root"))
             val selfDogfoodPolicy = parseSelfDogfoodPolicy(requireMap(root, "self_dogfood_policy", "root"))
+            val studioMcp = parseStudioMcp(requireMap(root, "studio_mcp", "root"))
             val mergePolicy = parseMergePolicy(requireMap(root, "merge_policy", "root"))
 
             val pairs = requireListOfMaps(root, "pairs", "root").mapIndexed { idx, m ->
@@ -721,6 +782,7 @@ data class PairRegistry(
                 extendedGates = extendedGates,
                 rulCodegraphMcp = rulCodegraphMcp,
                 selfDogfoodPolicy = selfDogfoodPolicy,
+                studioMcp = studioMcp,
                 mergePolicy = mergePolicy,
                 pairs = pairs,
             )
@@ -840,6 +902,20 @@ data class PairRegistry(
                 autoRerunOnNewBuild = requireBoolean(m, "auto_rerun_on_new_build", "self_dogfood_policy"),
                 maxGenerations = requireInt(m, "max_generations", "self_dogfood_policy"),
                 rollbackOnGateFailure = requireBoolean(m, "rollback_on_gate_failure", "self_dogfood_policy"),
+            )
+
+        private fun parseStudioMcp(m: Map<String, Any?>): StudioMcpConfig =
+            StudioMcpConfig(
+                studioOrigin = requireString(m, "studio_origin", "studio_mcp"),
+                mcpV2Endpoint = requireString(m, "mcp_v2_endpoint", "studio_mcp"),
+                mcpV2ReadEndpoint = requireString(m, "mcp_v2_read_endpoint", "studio_mcp"),
+                oauthCloudStartPath = requireString(m, "oauth_cloud_start_path", "studio_mcp"),
+                oauthCloudPollPath = requireString(m, "oauth_cloud_poll_path", "studio_mcp"),
+                nonFriction1ClickOauth = requireBoolean(m, "non_friction_1click_oauth", "studio_mcp"),
+                mandatoryOrgProjectScope = requireBoolean(m, "mandatory_org_project_scope", "studio_mcp"),
+                inboundServerName = requireString(m, "inbound_server_name", "studio_mcp"),
+                registrationReceipt = requireString(m, "registration_receipt", "studio_mcp"),
+                exposedTools = requireStringList(m, "exposed_tools", "studio_mcp"),
             )
 
         private fun parseMergePolicy(m: Map<String, Any?>): MergePolicy {

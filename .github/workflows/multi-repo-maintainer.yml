@@ -36,6 +36,7 @@ on:
           - cross-compare
           - dogfood-selfcheck
           - self-rebuild-rerun
+          - register-studio-mcp
       issue_number:
         description: "Upstream issue number for bug-fix-scaffold (read-only lookup, e.g. 7661 for spring-ai)"
         type: string
@@ -67,6 +68,16 @@ on:
         default: true
       codegraph_max_blast_radius:
         description: "Optional override for rul-codegraph MCP max_blast_radius_nodes threshold (blank = maintainer.yaml default)"
+        type: string
+        required: false
+        default: ""
+      studio_org:
+        description: "Optional AI Kit Studio organization slug or ID for register-studio-mcp (ADR-025)"
+        type: string
+        required: false
+        default: "AIKitLLC"
+      studio_project:
+        description: "Optional AI Kit Studio project ID or name for register-studio-mcp (blank = org Default Project)"
         type: string
         required: false
         default: ""
@@ -139,6 +150,8 @@ jobs:
           INPUT_GATE_PROFILE: ${{ inputs.gate_profile }}
           INPUT_AUTO_REBUILD_RERUN: ${{ inputs.auto_rebuild_rerun }}
           INPUT_CODEGRAPH_MAX_BLAST_RADIUS: ${{ inputs.codegraph_max_blast_radius }}
+          INPUT_STUDIO_ORG: ${{ inputs.studio_org }}
+          INPUT_STUDIO_PROJECT: ${{ inputs.studio_project }}
           GH_TOKEN: ${{ github.token }}
           ARCADE_FQN_NAMES: "1"
           ARCADE_RECOVERY_MODE: "maven-modules"
@@ -159,6 +172,12 @@ jobs:
           fi
           if [ -n "${INPUT_CODEGRAPH_MAX_BLAST_RADIUS}" ]; then
             args+=(--codegraph-max-blast-radius "${INPUT_CODEGRAPH_MAX_BLAST_RADIUS}")
+          fi
+          if [ -n "${INPUT_STUDIO_ORG}" ]; then
+            args+=(--studio-org "${INPUT_STUDIO_ORG}")
+          fi
+          if [ -n "${INPUT_STUDIO_PROJECT}" ]; then
+            args+=(--studio-project "${INPUT_STUDIO_PROJECT}")
           fi
           bash scripts/maintainer-pair-runner.sh "${args[@]}"
 

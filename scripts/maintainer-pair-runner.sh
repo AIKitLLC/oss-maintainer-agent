@@ -9,6 +9,7 @@
 #   - cross-compare
 #   - dogfood-selfcheck
 #   - self-rebuild-rerun
+#   - register-studio-mcp
 #
 # Hard safety invariants:
 #   1. Dry-run is true by default.
@@ -35,6 +36,8 @@ ALLOW_CLOSED_ISSUE="false"
 GATE_PROFILE="standard"
 AUTO_REBUILD_RERUN="true"
 CODEGRAPH_MAX_BLAST_RADIUS=""
+STUDIO_ORG="AIKitLLC"
+STUDIO_PROJECT=""
 OUTPUT_DIR=""
 TARGET_DIR=""
 REGISTRY_JSON_CACHE=""
@@ -46,7 +49,7 @@ Usage: scripts/maintainer-pair-runner.sh [OPTIONS]
 Options:
   --repo-root <dir>                  Repository root containing registry.yaml (default: parent of scripts/)
   --project <id|all>                 Target pair ID from registry.yaml or 'all' (default: all)
-  --mode <mode>                      sync-fork | arcade-improve | bug-fix-scaffold | cross-compare | dogfood-selfcheck | self-rebuild-rerun (default: cross-compare)
+  --mode <mode>                      sync-fork | arcade-improve | bug-fix-scaffold | cross-compare | dogfood-selfcheck | self-rebuild-rerun | register-studio-mcp (default: cross-compare)
   --issue-number <n>                 Upstream issue number for bug-fix-scaffold (read-only metadata lookup)
   --dry-run[=true|false]             Report-only mode without mutating remotes or tracked state (default: true)
   --enable-fork-auto-merge[=true|false]
@@ -54,6 +57,8 @@ Options:
   --gate-profile <profile>           standard | strict | all-custom (default: standard)
   --auto-rebuild-rerun[=true|false]  Auto-detect runtime drift, rebuild new runtime version, and re-run on new build (default: true)
   --codegraph-max-blast-radius <n>   Optional override for rul-codegraph MCP max_blast_radius_nodes threshold
+  --studio-org <slug|id>             Optional AI Kit Studio org slug or ID for register-studio-mcp (default: AIKitLLC)
+  --studio-project <id|name>         Optional AI Kit Studio project ID or name for register-studio-mcp
   --allow-closed-issue               Override closed-issue refusal guard in bug-fix-scaffold (default: false)
   --target-dir <dir>                 Local checkout directory of target fork (optional)
   --output-dir <dir>                 Directory for JSON/Markdown report artifacts (default: <repo-root>/out/multi-repo-maintainer)
@@ -148,6 +153,22 @@ parse_args() {
         CODEGRAPH_MAX_BLAST_RADIUS="${1#*=}"
         shift
         ;;
+      --studio-org)
+        STUDIO_ORG="$2"
+        shift 2
+        ;;
+      --studio-org=*)
+        STUDIO_ORG="${1#*=}"
+        shift
+        ;;
+      --studio-project)
+        STUDIO_PROJECT="$2"
+        shift 2
+        ;;
+      --studio-project=*)
+        STUDIO_PROJECT="${1#*=}"
+        shift
+        ;;
       --allow-closed-issue)
         ALLOW_CLOSED_ISSUE="true"
         shift
@@ -201,6 +222,8 @@ parse_args() {
   export OSM_GATE_PROFILE="${GATE_PROFILE}"
   export OSM_AUTO_REBUILD_RERUN="${AUTO_REBUILD_RERUN}"
   export OSM_CODEGRAPH_MAX_BLAST_RADIUS="${CODEGRAPH_MAX_BLAST_RADIUS}"
+  export OSM_STUDIO_ORG="${STUDIO_ORG}"
+  export OSM_STUDIO_PROJECT="${STUDIO_PROJECT}"
   export OSM_RULITE_MCP_BIN="${OSM_RULITE_MCP_BIN:-${HOME}/.local/bin/rulite-mcp}"
 }
 
@@ -465,6 +488,7 @@ optional_wave2_schemas = [
     "schemas/maintainer-config.yaml.schema.json",
     "schemas/runtime-manifest.json.schema.json",
     "schemas/codegraph-receipt.json.schema.json",
+    "schemas/studio-mcp-registration.json.schema.json",
 ]
 for rel in required_schemas:
     p = root / rel
@@ -560,9 +584,14 @@ for pair in pairs:
         validate_obj(cfg_data, "schemas/maintainer-config.yaml.schema.json", str(cfg_path.relative_to(root)))
         wave2_checked += 1
 
+studio_reg_path = root / "triage-state" / "studio-mcp-registration.json"
+if studio_reg_path.is_file():
+    validate_obj(json.loads(studio_reg_path.read_text(encoding="utf-8")), "schemas/studio-mcp-registration.json.schema.json", str(studio_reg_path.relative_to(root)))
+    wave2_checked += 1
+
 schema_count = len(required_schemas) + len(available_wave2)
 mode_note = "Draft 2020-12 jsonschema" if have_jsonschema else "structural JSON/YAML check (install python jsonschema for full Draft 2020-12 validation)"
-print(f"OK: Validated registry.yaml, {schema_count} schemas, 7 pair state directories, and {wave2_checked} Wave 2 artifacts ({mode_note}).")
+print(f"OK: Validated registry.yaml, {schema_count} schemas, 7 pair state directories, and {wave2_checked} Wave 2/3 artifacts ({mode_note}).")
 PY
 }
 
@@ -1004,12 +1033,17 @@ ensure_compiled_classpath() {
   local main_class_file="${REPO_ROOT}/target/classes/net/aikit/ossmaintainer/learning/CrossLearningMainKt.class"
   local dogfood_src="${REPO_ROOT}/src/main/kotlin/net/aikit/ossmaintainer/dogfood/DogfoodMain.kt"
   local dogfood_class="${REPO_ROOT}/target/classes/net/aikit/ossmaintainer/dogfood/DogfoodMainKt.class"
+  local studio_src="${REPO_ROOT}/src/main/kotlin/net/aikit/ossmaintainer/studiomcp/StudioMcpMain.kt"
+  local studio_class="${REPO_ROOT}/target/classes/net/aikit/ossmaintainer/studiomcp/StudioMcpMainKt.class"
   local cp_file="${REPO_ROOT}/target/cp.txt"
   local need_compile="false"
   if [[ ! -f "${main_class_file}" || ! -f "${cp_file}" || "${REPO_ROOT}/pom.xml" -nt "${cp_file}" ]]; then
     need_compile="true"
   fi
   if [[ -f "${dogfood_src}" && ! -f "${dogfood_class}" ]]; then
+    need_compile="true"
+  fi
+  if [[ -f "${studio_src}" && ! -f "${studio_class}" ]]; then
     need_compile="true"
   fi
   if [[ "${need_compile}" == "false" ]]; then
@@ -1187,6 +1221,46 @@ run_cross_compare() {
   echo "==> cross-compare complete: json=${out_json} md=${out_md}"
 }
 
+run_register_studio_mcp() {
+  local reg_script="${REPO_ROOT}/scripts/register-studio-mcp.sh"
+  if [[ ! -f "${reg_script}" ]]; then
+    echo "ERROR: Missing Studio MCP registrar script: ${reg_script}" >&2
+    exit 1
+  fi
+
+  local sub_mode="dry-run-plan"
+  if [[ "${DRY_RUN}" != "true" ]]; then
+    sub_mode="register"
+  fi
+
+  local args=(--mode "${sub_mode}")
+  if [[ -n "${STUDIO_ORG}" ]]; then
+    args+=(--org "${STUDIO_ORG}")
+  fi
+  if [[ -n "${STUDIO_PROJECT}" ]]; then
+    args+=(--studio-project "${STUDIO_PROJECT}")
+  fi
+  if [[ "${DRY_RUN}" != "true" ]]; then
+    args+=(--write-receipt)
+  fi
+
+  echo "==> Dispatching ${reg_script} ${args[*]}"
+  bash "${reg_script}" "${args[@]}"
+
+  local report_md="${OUTPUT_DIR}/register-studio-mcp.md"
+  cat > "${report_md}" <<EOF
+## register-studio-mcp
+
+- **Registrar mode**: \`${sub_mode}\`
+- **Studio org (ADR-025)**: \`${STUDIO_ORG:-unspecified}\`
+- **Studio project (ADR-025)**: \`${STUDIO_PROJECT:-default}\`
+- **Dry-run**: \`${DRY_RUN}\`
+- **Schema validated**: \`schemas/studio-mcp-registration.json.schema.json\`
+- **Upstream write guard**: enforced (upstream repos strictly read-only)
+EOF
+  append_summary "${report_md}"
+}
+
 main() {
   parse_args "$@"
   validate_registry_and_state
@@ -1218,8 +1292,12 @@ main() {
       resolve_pair_ids >/dev/null
       run_self_rebuild_rerun
       ;;
+    register-studio-mcp)
+      resolve_pair_ids >/dev/null
+      run_register_studio_mcp
+      ;;
     *)
-      echo "ERROR: Invalid mode '${MODE}'. Valid modes: sync-fork, arcade-improve, bug-fix-scaffold, cross-compare, dogfood-selfcheck, self-rebuild-rerun" >&2
+      echo "ERROR: Invalid mode '${MODE}'. Valid modes: sync-fork, arcade-improve, bug-fix-scaffold, cross-compare, dogfood-selfcheck, self-rebuild-rerun, register-studio-mcp" >&2
       exit 2
       ;;
   esac

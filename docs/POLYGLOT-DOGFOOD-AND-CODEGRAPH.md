@@ -93,4 +93,12 @@ Validated by `schemas/runtime-manifest.json.schema.json`: `schema_version` (`"1.
 ### CLI & Manual Workflow Dispatch
 - Orchestrator CLI: `net.aikit.ossmaintainer.dogfood.DogfoodMainKt` (`--repo-root <dir> --project <id|all> --mode <detect-drift|selfcheck|rebuild-and-rerun|validate-configs> [--fork-dir <dir>] [--dry-run] [--output-json <path>]`).
 - Language runners: `scripts/dogfood-jvm-runtime.sh`, `scripts/dogfood-ts-runtime.sh`, `scripts/dogfood-py-runtime.sh` (`--project <id|all> --mode <selfcheck|rebuild-and-rerun|codegraph-improve> [--fork-dir <dir>]`).
-- GitHub Actions: `.github/workflows/multi-repo-maintainer.yml` (**`workflow_dispatch` only** — zero `cron`/`schedule` triggers) exposes `dogfood-selfcheck` and `self-rebuild-rerun` alongside `sync-fork`, `arcade-improve`, `bug-fix-scaffold`, and `cross-compare`.
+- GitHub Actions: `.github/workflows/multi-repo-maintainer.yml` (**`workflow_dispatch` only** — zero `cron`/`schedule` triggers) exposes `dogfood-selfcheck`, `self-rebuild-rerun`, and `register-studio-mcp` alongside `sync-fork`, `arcade-improve`, `bug-fix-scaffold`, and `cross-compare`.
+
+## 5. AI Kit Studio MCP v2 & Inbound `oss-maintainer-mcp` Bridge
+
+The same polyglot dogfooding, drift detection, self-rebuild, and cross-learning operations are exposed bidirectionally with AI Kit Studio (full specification in [`ECOSYSTEM.md`](ECOSYSTEM.md) §6):
+
+- **Outbound (`StudioMcpHttpClient.kt` + `StudioCloudOAuthClient.kt`)**: Connects to `https://studio-api.ai-kit.net/mcp/v2` using 1-click Cloud OAuth PKCE (`/oauth/cloud/start` → `/oauth/verify/<id>` → `/oauth/cloud/poll`, `BP-M10` RAM-only token), enforces `studio_get_started` before `studio_search` / `studio_execute`, binds mandatory `(orgId, projectId)` scope (`ADR-025`), and never auto-confirms Fleet two-step `user_confirmation_required` actions.
+- **Inbound (`OssMaintainerMcpServer.kt`)**: Serves `oss-maintainer-mcp` over stdio (`--mode serve-stdio`) or Streamable HTTP (`--mode serve-http`) with 6 tools (`osm.list_pairs`, `osm.detect_drift`, `osm.run_dogfood_selfcheck`, `osm.self_rebuild_rerun`, `osm.cross_compare`, `osm.query_lessons`).
+- **Registration & `.mcp.json` emission**: `scripts/register-studio-mcp.sh` / `StudioMcpMainKt` persists the redacted receipt at `triage-state/studio-mcp-registration.json` (validated by `schemas/studio-mcp-registration.json.schema.json`) and emits `.mcp.json` wiring `oss-maintainer-mcp`, `rul-codegraph-mcp`, and `aikit-studio`.

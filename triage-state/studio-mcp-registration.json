@@ -1,0 +1,99 @@
+{
+  "schema_version": "1.0",
+  "status": "unregistered",
+  "studio_origin": "https://studio-api.ai-kit.net",
+  "protocol_version": "2025-06-18",
+  "auth_flow": "cloud-oauth-1click-pkce",
+  "organization_id": null,
+  "organization_slug": null,
+  "project_id": null,
+  "project_name": null,
+  "inbound_mcp_server": {
+    "name": "oss-maintainer-mcp",
+    "transport": "stdio",
+    "registered_server_id": null,
+    "exposed_tools": [
+      "osm.list_pairs",
+      "osm.detect_drift",
+      "osm.run_dogfood_selfcheck",
+      "osm.self_rebuild_rerun",
+      "osm.cross_compare",
+      "osm.query_lessons"
+    ]
+  },
+  "registered_pairs": [
+    {
+      "pair_id": "embabel-agent",
+      "upstream_repo": "embabel/embabel-agent",
+      "fork_repo": "AIKitLLC/embabel-agent",
+      "guild_channels": [
+        "OSS/Agent-Harness Guild (JVM+Cross)"
+      ],
+      "synced": false,
+      "work_item_ids": []
+    },
+    {
+      "pair_id": "spring-ai",
+      "upstream_repo": "spring-projects/spring-ai",
+      "fork_repo": "AIKitLLC/spring-ai",
+      "guild_channels": [
+        "OSS/Agent-Harness Guild (JVM+Cross)"
+      ],
+      "synced": false,
+      "work_item_ids": []
+    },
+    {
+      "pair_id": "adk-java",
+      "upstream_repo": "google/adk-java",
+      "fork_repo": "tuannx/adk-java",
+      "guild_channels": [
+        "OSS/Agent-Harness Guild (JVM+Cross)"
+      ],
+      "synced": false,
+      "work_item_ids": []
+    },
+    {
+      "pair_id": "cloudflare-agents",
+      "upstream_repo": "cloudflare/agents",
+      "fork_repo": "tuannx/agents",
+      "guild_channels": [
+        "OSS/Agent-Harness Guild (TS+Py+Cross)"
+      ],
+      "synced": false,
+      "work_item_ids": []
+    },
+    {
+      "pair_id": "wayflow",
+      "upstream_repo": "oracle/wayflow",
+      "fork_repo": "tuannx/wayflow",
+      "guild_channels": [
+        "OSS/Agent-Harness Guild (TS+Py+Cross)"
+      ],
+      "synced": false,
+      "work_item_ids": []
+    },
+    {
+      "pair_id": "agent-spec",
+      "upstream_repo": "oracle/agent-spec",
+      "fork_repo": "tuannx/agent-spec",
+      "guild_channels": [
+        "OSS/Agent-Harness Guild (TS+Py+Cross)"
+      ],
+      "synced": false,
+      "work_item_ids": []
+    },
+    {
+      "pair_id": "openbot",
+      "upstream_repo": "openbot-hub/openbot",
+      "fork_repo": "arcade-agent/openbot",
+      "guild_channels": [
+        "OSS/Agent-Harness Guild (TS+Py+Cross)"
+      ],
+      "synced": false,
+      "work_item_ids": []
+    }
+  ],
+  "guild_channels_synced": [],
+  "pending_confirmation": null,
+  "registered_at": null
+}

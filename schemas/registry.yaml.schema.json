@@ -15,6 +15,7 @@
     "extended_gates",
     "rul_codegraph_mcp",
     "self_dogfood_policy",
+    "studio_mcp",
     "merge_policy",
     "pairs"
   ],
@@ -111,6 +112,9 @@
     },
     "self_dogfood_policy": {
       "$ref": "#/$defs/selfDogfoodPolicy"
+    },
+    "studio_mcp": {
+      "$ref": "#/$defs/studioMcpConfig"
     },
     "merge_policy": {
       "$ref": "#/$defs/mergePolicy"
@@ -664,6 +668,70 @@
         },
         "rollback_on_gate_failure": {
           "type": "boolean"
+        }
+      }
+    },
+    "studioMcpConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "studio_origin",
+        "mcp_v2_endpoint",
+        "mcp_v2_read_endpoint",
+        "oauth_cloud_start_path",
+        "oauth_cloud_poll_path",
+        "non_friction_1click_oauth",
+        "mandatory_org_project_scope",
+        "inbound_server_name",
+        "registration_receipt",
+        "exposed_tools"
+      ],
+      "properties": {
+        "studio_origin": {
+          "type": "string",
+          "format": "uri",
+          "minLength": 1
+        },
+        "mcp_v2_endpoint": {
+          "const": "/mcp/v2"
+        },
+        "mcp_v2_read_endpoint": {
+          "const": "/mcp/v2/read"
+        },
+        "oauth_cloud_start_path": {
+          "const": "/oauth/cloud/start"
+        },
+        "oauth_cloud_poll_path": {
+          "const": "/oauth/cloud/poll"
+        },
+        "non_friction_1click_oauth": {
+          "type": "boolean"
+        },
+        "mandatory_org_project_scope": {
+          "type": "boolean"
+        },
+        "inbound_server_name": {
+          "const": "oss-maintainer-mcp"
+        },
+        "registration_receipt": {
+          "const": "triage-state/studio-mcp-registration.json"
+        },
+        "exposed_tools": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "osm.list_pairs",
+              "osm.detect_drift",
+              "osm.run_dogfood_selfcheck",
+              "osm.self_rebuild_rerun",
+              "osm.cross_compare",
+              "osm.query_lessons"
+            ]
+          }
         }
       }
     },

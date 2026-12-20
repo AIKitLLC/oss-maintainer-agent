@@ -185,6 +185,28 @@ class PairRegistryTest {
         assertTrue(registry.selfDogfoodPolicy.autoRerunOnNewBuild)
         assertEquals(3, registry.selfDogfoodPolicy.maxGenerations)
         assertTrue(registry.selfDogfoodPolicy.rollbackOnGateFailure)
+
+        val studioMcp = registry.studioMcp
+        assertEquals("https://studio-api.ai-kit.net", studioMcp.studioOrigin)
+        assertEquals("/mcp/v2", studioMcp.mcpV2Endpoint)
+        assertEquals("/mcp/v2/read", studioMcp.mcpV2ReadEndpoint)
+        assertEquals("/oauth/cloud/start", studioMcp.oauthCloudStartPath)
+        assertEquals("/oauth/cloud/poll", studioMcp.oauthCloudPollPath)
+        assertTrue(studioMcp.nonFriction1ClickOauth)
+        assertTrue(studioMcp.mandatoryOrgProjectScope)
+        assertEquals("oss-maintainer-mcp", studioMcp.inboundServerName)
+        assertEquals("triage-state/studio-mcp-registration.json", studioMcp.registrationReceipt)
+        assertEquals(
+            listOf(
+                "osm.list_pairs",
+                "osm.detect_drift",
+                "osm.run_dogfood_selfcheck",
+                "osm.self_rebuild_rerun",
+                "osm.cross_compare",
+                "osm.query_lessons",
+            ),
+            studioMcp.exposedTools,
+        )
     }
 
     @Test
@@ -223,7 +245,7 @@ class PairRegistryTest {
     }
 
     @Test
-    fun `rejects weakened merge policy, dogfood policy, custom gate prefixes, and closed issue target`() {
+    fun `rejects weakened merge policy, dogfood policy, studio mcp policy, custom gate prefixes, and closed issue target`() {
         val base = loadRepoRegistry()
 
         assertTrue(
@@ -248,6 +270,22 @@ class PairRegistryTest {
         assertTrue(
             base.copy(rulCodegraphMcp = base.rulCodegraphMcp.copy(mandatoryTurn1BlastRadius = false))
                 .validate().any { it.contains("mandatory_turn1_blast_radius") },
+        )
+        assertTrue(
+            base.copy(studioMcp = base.studioMcp.copy(studioOrigin = "http://studio-api.ai-kit.net"))
+                .validate().any { it.contains("studio_origin") },
+        )
+        assertTrue(
+            base.copy(studioMcp = base.studioMcp.copy(nonFriction1ClickOauth = false))
+                .validate().any { it.contains("non_friction_1click_oauth") },
+        )
+        assertTrue(
+            base.copy(studioMcp = base.studioMcp.copy(mandatoryOrgProjectScope = false))
+                .validate().any { it.contains("mandatory_org_project_scope") },
+        )
+        assertTrue(
+            base.copy(studioMcp = base.studioMcp.copy(exposedTools = listOf("osm.list_pairs")))
+                .validate().any { it.contains("exposed_tools") },
         )
         assertTrue(
             base.copy(

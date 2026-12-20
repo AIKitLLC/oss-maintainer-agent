@@ -49,6 +49,7 @@ class MultiRepoWorkflowContractTest {
         "cross-compare",
         "dogfood-selfcheck",
         "self-rebuild-rerun",
+        "register-studio-mcp",
     )
 
     private val expectedGateProfiles = listOf(
@@ -117,6 +118,8 @@ class MultiRepoWorkflowContractTest {
         assertTrue(content.contains("gate_profile:"), "Missing gate_profile input")
         assertTrue(content.contains("auto_rebuild_rerun:"), "Missing auto_rebuild_rerun input")
         assertTrue(content.contains("codegraph_max_blast_radius:"), "Missing codegraph_max_blast_radius input")
+        assertTrue(content.contains("studio_org:"), "Missing studio_org input")
+        assertTrue(content.contains("studio_project:"), "Missing studio_project input")
 
         // rulite-mcp cache and bootstrap wiring.
         assertTrue(content.contains("~/.local/bin/rulite-mcp"), "Workflow must cache ~/.local/bin/rulite-mcp")
@@ -169,9 +172,16 @@ class MultiRepoWorkflowContractTest {
         assertTrue(content.contains("scripts/dogfood-jvm-runtime.sh"), "Missing JVM dogfood runner dispatch")
         assertTrue(content.contains("scripts/dogfood-ts-runtime.sh"), "Missing TS dogfood runner dispatch")
         assertTrue(content.contains("scripts/dogfood-py-runtime.sh"), "Missing Python dogfood runner dispatch")
+        assertTrue(content.contains("scripts/register-studio-mcp.sh"), "Missing Studio MCP registrar dispatch")
+        assertTrue(
+            content.contains("schemas/studio-mcp-registration.json.schema.json"),
+            "Runner script must validate schemas/studio-mcp-registration.json.schema.json",
+        )
         assertTrue(content.contains("--gate-profile"), "Missing --gate-profile flag")
         assertTrue(content.contains("--auto-rebuild-rerun"), "Missing --auto-rebuild-rerun flag")
         assertTrue(content.contains("--codegraph-max-blast-radius"), "Missing --codegraph-max-blast-radius flag")
+        assertTrue(content.contains("--studio-org"), "Missing --studio-org flag")
+        assertTrue(content.contains("--studio-project"), "Missing --studio-project flag")
         assertTrue(content.contains("registry.yaml"), "Runner script must reference registry.yaml")
         assertTrue(content.contains("schemas/"), "Runner script must validate against schemas/")
         assertTrue(content.contains("triage-state/"), "Runner script must reference triage-state/")

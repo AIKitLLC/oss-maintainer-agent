@@ -157,6 +157,24 @@ self_dogfood_policy:
   max_generations: 3
   rollback_on_gate_failure: true
 
+studio_mcp:
+  studio_origin: "https://studio-api.ai-kit.net"
+  mcp_v2_endpoint: "/mcp/v2"
+  mcp_v2_read_endpoint: "/mcp/v2/read"
+  oauth_cloud_start_path: "/oauth/cloud/start"
+  oauth_cloud_poll_path: "/oauth/cloud/poll"
+  non_friction_1click_oauth: true
+  mandatory_org_project_scope: true
+  inbound_server_name: "oss-maintainer-mcp"
+  registration_receipt: "triage-state/studio-mcp-registration.json"
+  exposed_tools:
+    - "osm.list_pairs"
+    - "osm.detect_drift"
+    - "osm.run_dogfood_selfcheck"
+    - "osm.self_rebuild_rerun"
+    - "osm.cross_compare"
+    - "osm.query_lessons"
+
 merge_policy:
   fork_internal_auto_merge:
     enabled: true
