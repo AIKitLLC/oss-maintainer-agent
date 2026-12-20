@@ -454,33 +454,37 @@ class CodingWorkspaceTools(
     }
 
     /**
-     * Compiles all downstream Maven modules that depend on [module] (`-pl <module> -amd test-compile`)
+     * Compiles all downstream Maven modules that depend on [module] (`-T 1C -pl <module> -amd clean test-compile`)
      * to guarantee moving/aliasing Kotlin/Java types breaks ZERO cross-module callers before PR creation.
      */
     fun runDownstreamCompileCheck(module: String): ToolResult {
         val safeMod = allowedModulePrefix.trim().ifEmpty { module.trim() }
         if (!isValidMavenModule(safeMod)) return ToolResult(false, "ERROR: Invalid module '$safeMod'")
         val res = runProcess(
-            mavenBaseCommand() + listOf(
-                "-pl",
-                safeMod,
-                "-amd",
-                "clean",
-                "test-compile",
-                "-Dmaven.gitcommitid.skip=true",
-            ),
+            mavenBaseCommand() + buildDownstreamCompileArgs(safeMod),
             timeoutSec = 420,
         )
         if (res.first == 0) {
-            return ToolResult(true, "PASS: Downstream dependent modules compiled cleanly (-pl $safeMod -amd test-compile)")
+            return ToolResult(true, "PASS: Downstream dependent modules compiled cleanly (-T 1C -pl $safeMod -amd test-compile)")
         }
         val errorLines = extractMavenDiagnostics(res.second).ifBlank { tailLines(res.second, 45) }
         return ToolResult(
             ok = false,
-            output = "FAIL (exit=${res.first}) downstream compile (-pl $safeMod -amd test-compile):\n$errorLines",
+            output = "FAIL (exit=${res.first}) downstream compile (-T 1C -pl $safeMod -amd test-compile):\n$errorLines",
             isCompileError = true,
         )
     }
+
+    internal fun buildDownstreamCompileArgs(safeMod: String): List<String> = listOf(
+        "-T",
+        "1C",
+        "-pl",
+        safeMod,
+        "-amd",
+        "clean",
+        "test-compile",
+        "-Dmaven.gitcommitid.skip=true",
+    )
 
     fun runArcadeCheck(baseline: ArcadeRepoSnapshot, targetModule: String): Pair<ToolResult, ArcadeRepoSnapshot?> = try {
         val snap = ArcadeTaskDiscovery.runArcadeSnapshot(normalizedRoot)

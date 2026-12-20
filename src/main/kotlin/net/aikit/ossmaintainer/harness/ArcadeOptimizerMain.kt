@@ -267,6 +267,20 @@ private val RATE_LIMIT_COOLDOWN_STATUS_CODES = setOf(429)
 private val RATE_LIMIT_COOLDOWN_DURATION: Duration = Duration.ofSeconds(90)
 private const val META_TIMEOUT_SEC = 90L
 private val META_DISABLE_STATUS_CODES = setOf(400, 401, 402, 403, 404)
+private val COLAB_DISABLE_STATUS_CODES = setOf(400, 401, 402, 403, 404)
+
+/**
+ * When Colab is placed ahead of fallback providers, trip the breaker immediately on any error
+ * so subsequent turns skip an unreachable tunnel/VM. When Colab is the sole configured provider
+ * (e.g. zero-tunnel local Colab batch), disable permanently only on non-retryable 4xx errors so
+ * a single slow turn timeout does not terminate the whole run.
+ */
+internal fun colabDisablePredicate(soleProvider: Boolean): (LlmProviderException) -> Boolean =
+    if (soleProvider) {
+        { e -> e.statusCode in COLAB_DISABLE_STATUS_CODES }
+    } else {
+        { true }
+    }
 
 /**
  * Wall-clock deadline for one LLM call. HttpRequest.timeout alone does not interrupt a
@@ -486,6 +500,8 @@ object ArcadeOptimizerMain {
                         gate = gate,
                         dailyBudget = dailyBudget,
                     ),
+                    disableOn = colabDisablePredicate(soleProvider = endpoints.size == 1),
+                    clock = clock,
                 )
 
                 is LlmProviderEndpoint.MetaModelApi -> DisableAfterFailureLlmPort(

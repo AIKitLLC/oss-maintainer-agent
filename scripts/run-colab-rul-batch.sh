@@ -22,6 +22,7 @@ MAX_TURNS="${OSM_OPTIMIZE_MAX_TURNS:-100}"
 MAX_TASKS="${OSM_OPTIMIZE_MAX_TASKS:-1}"
 MODEL_ID="${OSM_RUL_INFERENCE_MODEL:-Qwen/Qwen2.5-Coder-3B-Instruct}"
 MAX_INPUT_TOKENS="${RUL_MAX_INPUT_TOKENS:-6144}"
+MAX_NEW_TOKENS="${RUL_MAX_NEW_TOKENS:-1536}"
 OPEN_PR="${OSM_OPTIMIZE_OPEN_PR:-true}"
 DRY_RUN="${DRY_RUN:-0}"
 
@@ -91,7 +92,7 @@ env["RUL_API_KEY"] = local_key
 env["OSM_COLAB_LLM_URL"] = "http://127.0.0.1:18080/v1/chat/completions"
 env["OSM_COLAB_LLM_API_KEY"] = local_key
 env["OSM_COLAB_LLM_MODEL"] = env.get("RUL_MODEL_ID", "Qwen/Qwen2.5-Coder-3B-Instruct")
-env["OSM_COLAB_LLM_TIMEOUT_SEC"] = "180"
+env["OSM_COLAB_LLM_TIMEOUT_SEC"] = "240"
 
 # 1. Install JDK 21 + Maven + Python deps (local only, ZERO tunnels)
 run("apt-get -qq update && apt-get -qq install -y openjdk-21-jdk-headless maven >/dev/null", env=env)
@@ -120,6 +121,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 API_KEY = os.environ["RUL_API_KEY"]
 MODEL_ID = os.environ["OSM_COLAB_LLM_MODEL"]
 MAX_INPUT_TOKENS = int(os.environ.get("RUL_MAX_INPUT_TOKENS", "6144"))
+MAX_NEW_TOKENS = int(os.environ.get("RUL_MAX_NEW_TOKENS", "1536"))
 has_cuda = torch.cuda.is_available()
 dtype = torch.bfloat16 if (has_cuda and torch.cuda.is_bf16_supported()) else (torch.float16 if has_cuda else torch.float32)
 tok = AutoTokenizer.from_pretrained(MODEL_ID)
@@ -163,7 +165,7 @@ async def chat(request: Request, authorization: str | None = Header(default=None
                     inp = {k: v.to(mod.device) for k, v in inp.items()}
                 pt = int(inp["input_ids"].shape[1])
                 temp = float(req.get("temperature") or 0.2)
-                max_new = max(64, min(int(req.get("max_tokens") or 2048), 4096))
+                max_new = max(64, min(int(req.get("max_tokens") or MAX_NEW_TOKENS), MAX_NEW_TOKENS))
                 kw = {"max_new_tokens": max_new, "pad_token_id": tok.eos_token_id}
                 if temp > 0.05:
                     kw.update({"do_sample": True, "temperature": temp, "top_p": 0.95})
@@ -220,7 +222,7 @@ run("mkdir -p ~/.m2 && cp /content/osm/.mvn/public-maven-settings.xml ~/.m2/sett
 run("bash /content/osm/scripts/install-fork-embabel.sh", env={
     **env,
     "EMBABEL_FORK_DIR": "/content/target-repo",
-    "EMBABEL_FORK_MODULES": "embabel-agent-dependencies,embabel-agent-api,embabel-agent-jdbc,embabel-agent-a2a,embabel-agent-common/embabel-agent-ai,embabel-agent-rag/embabel-agent-rag-core,embabel-agent-rag/embabel-agent-rag-pipeline,embabel-agent-rag/embabel-agent-rag-lucene,embabel-agent-shell,embabel-agent-skills,embabel-agent-mcp/embabel-agent-mcpserver,embabel-agent-observability,embabel-agent-openai,embabel-agent-autoconfigure/models/embabel-agent-byok-autoconfigure,embabel-agent-autoconfigure/models/embabel-agent-oci-genai-autoconfigure",
+    "EMBABEL_FORK_MODULES": "ALL",
 })
 run("mvn -B -ntp -DskipTests package dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs", cwd="/content/osm", env=env)
 
@@ -251,6 +253,7 @@ echo "[colab-batch] Executing zero-tunnel batch inside Colab '${SESSION}'..."
 colab --auth="${COLAB_AUTH}" exec --timeout 4800 -s "${SESSION}" \
   --env "RUL_MODEL_ID=${MODEL_ID}" \
   --env "RUL_MAX_INPUT_TOKENS=${MAX_INPUT_TOKENS}" \
+  --env "RUL_MAX_NEW_TOKENS=${MAX_NEW_TOKENS}" \
   --env "OSM_TARGET_REPO=${TARGET_REPO}" \
   --env "OSM_MAX_TURNS=${MAX_TURNS}" \
   --env "OSM_MAX_TASKS=${MAX_TASKS}" \
