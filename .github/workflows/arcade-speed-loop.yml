@@ -108,6 +108,8 @@ jobs:
               --auto-merge-fork-prs \
               --pr-review-repos=AIKitLLC/embabel-agent \
               --auto-merge-branch-prefixes=auto/arcade-,auto/fix- \
+              --max-rpm=30 \
+              --rate-wait-seconds=60 \
               --llm=auto | tee "${LOG}"
             rc=${PIPESTATUS[0]}
             set -e

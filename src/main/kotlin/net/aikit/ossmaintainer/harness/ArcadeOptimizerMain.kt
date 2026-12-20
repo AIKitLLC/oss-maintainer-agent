@@ -66,6 +66,15 @@ import kotlin.system.exitProcess
 internal fun optimizerLlmBudget(maxTurns: Int, maxTasks: Int): Int =
     (maxTurns * maxTasks + 20).coerceAtMost(DailyBudgetGuard.HARD_MAX_LLM_CALLS_PER_DAY)
 
+/**
+ * Selects at most [maxTasks] eligible tasks targeting DISTINCT Maven modules so one batch
+ * never opens two colliding PRs inside the same module (e.g. #53 + #54 both in rag-core).
+ */
+internal fun selectDistinctModuleTasks(
+    discovered: List<OptimizationTask>,
+    maxTasks: Int,
+): List<OptimizationTask> = discovered.distinctBy { it.module }.take(maxTasks)
+
 data class OptimizerCliOptions(
     val targetDir: Path,
     val targetRepo: RepoRef = RepoRef.FORK,
@@ -595,7 +604,7 @@ object ArcadeOptimizerMain {
             enabled = options.ruliteMode != "off",
         )
         val runResults = mutableListOf<OptimizationRunResult>()
-        val selectedTasks = discovered.take(options.maxTasks)
+        val selectedTasks = selectDistinctModuleTasks(discovered, options.maxTasks)
         try {
             val codeGraphHandle: String? = if (ruliteEngine != null) {
                 try {
