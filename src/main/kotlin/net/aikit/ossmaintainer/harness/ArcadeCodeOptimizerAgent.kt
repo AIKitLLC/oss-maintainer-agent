@@ -22,6 +22,8 @@ import net.aikit.ossmaintainer.guard.KillSwitch
 import net.aikit.ossmaintainer.guard.Redactor
 import net.aikit.ossmaintainer.llm.FreeLlmPort
 import net.aikit.ossmaintainer.llm.LlmCompletionRequest
+import net.aikit.ossmaintainer.llm.LlmCompletionResponse
+import net.aikit.ossmaintainer.llm.LlmProviderException
 import net.aikit.ossmaintainer.rulite.RuliteKnowledgeEngine
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
@@ -82,9 +84,37 @@ class ArcadeCodeOptimizerAgent(
     private val reflectorLlm: FreeLlmPort = llm,
     private val killSwitch: KillSwitch,
     private val clock: Clock = Clock.systemUTC(),
+    private val transientLlmRetryBackoffMs: Long = 3_000L,
 ) {
     private val mapper: JsonMapper = JsonMapper.builder().build()
     private val codegraphToolNames = setOf("graph_lookup", "graph_blast_radius", "semantic_search")
+
+    internal fun isTransientLlmFailure(e: LlmProviderException): Boolean {
+        val code = e.statusCode
+        return code == null || code >= 500 || code == 429
+    }
+
+    internal fun completeWithSingleTransientRetry(
+        request: LlmCompletionRequest,
+        onCall: () -> Unit,
+    ): LlmCompletionResponse {
+        onCall()
+        return try {
+            llm.complete(request)
+        } catch (e: LlmProviderException) {
+            if (!isTransientLlmFailure(e)) throw e
+            if (transientLlmRetryBackoffMs > 0L) {
+                try {
+                    Thread.sleep(transientLlmRetryBackoffMs)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw e
+                }
+            }
+            onCall()
+            llm.complete(request)
+        }
+    }
 
     @Action
     @AchievesGoal(description = "Run a bounded tool-using refactor loop, enforce Maven + ARCADE hard gates, and distill a self-improvement lesson.")
@@ -159,14 +189,14 @@ class ArcadeCodeOptimizerAgent(
             )
 
             val response = try {
-                llmCalls++
-                llm.complete(
+                completeWithSingleTransientRetry(
                     LlmCompletionRequest(
                         systemPrompt = systemPrompt,
                         userPrompt = userPrompt,
                         maxOutputTokens = 8192,
                         temperature = 0.0,
                     ),
+                    onCall = { llmCalls++ },
                 )
             } catch (e: Exception) {
                 failureCategory = "llm_error:${Redactor.excerpt(e.message ?: e.javaClass.simpleName, 80)}"

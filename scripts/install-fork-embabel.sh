@@ -80,13 +80,24 @@ else
 fi
 
 echo "Installing fork embabel-agent (${TARGET_SHA:0:9}) modules: ${EMBABEL_FORK_MODULES}"
-mvn -B -ntp -T 1C "${MVN_SETTINGS_ARGS[@]}" "${MVN_HTTP_ARGS[@]}" "-Dmaven.repo.local=${M2_REPO}" \
-  -f "${WORK_DIR}/pom.xml" \
-  -Dmaven.test.skip=true \
-  -Dspotless.check.skip=true \
-  -Dmaven.javadoc.skip=true \
-  -Dmaven.source.skip=true \
-  -Dmaven.gitcommitid.skip=true \
-  -pl "${EMBABEL_FORK_MODULES}" -am install
+if [[ "${EMBABEL_FORK_MODULES}" == "ALL" ]]; then
+  mvn -B -ntp -T 1C "${MVN_SETTINGS_ARGS[@]}" "${MVN_HTTP_ARGS[@]}" "-Dmaven.repo.local=${M2_REPO}" \
+    -f "${WORK_DIR}/pom.xml" \
+    -DskipTests -Dmaven.test.skip=false \
+    -Dspotless.check.skip=true \
+    -Dmaven.javadoc.skip=true \
+    -Dmaven.source.skip=true \
+    -Dmaven.gitcommitid.skip=true \
+    install
+else
+  mvn -B -ntp -T 1C "${MVN_SETTINGS_ARGS[@]}" "${MVN_HTTP_ARGS[@]}" "-Dmaven.repo.local=${M2_REPO}" \
+    -f "${WORK_DIR}/pom.xml" \
+    -Dmaven.test.skip=true \
+    -Dspotless.check.skip=true \
+    -Dmaven.javadoc.skip=true \
+    -Dmaven.source.skip=true \
+    -Dmaven.gitcommitid.skip=true \
+    -pl "${EMBABEL_FORK_MODULES}" -am install
+fi
 mkdir -p "$(dirname "${STAMP_FILE}")"
 printf '%s\n' "${TARGET_SHA}" > "${STAMP_FILE}"

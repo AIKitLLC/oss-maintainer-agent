@@ -15,9 +15,14 @@
  */
 package net.aikit.ossmaintainer
 
-import net.aikit.ossmaintainer.harness.OptimizerCliOptions
+import net.aikit.ossmaintainer.config.OssMaintainerSettings
+import net.aikit.ossmaintainer.guard.KillSwitch
+import net.aikit.ossmaintainer.harness.ArcadeCodeOptimizerAgent
+import net.aikit.ossmaintainer.harness.CodingWorkspaceTools
 import net.aikit.ossmaintainer.harness.DeadlineFreeLlmPort
 import net.aikit.ossmaintainer.harness.DisableAfterFailureLlmPort
+import net.aikit.ossmaintainer.harness.OptimizerCliOptions
+import net.aikit.ossmaintainer.harness.colabDisablePredicate
 import net.aikit.ossmaintainer.harness.resolveArcadeOptimizerEndpoints
 import net.aikit.ossmaintainer.harness.resolveColabTimeoutSec
 import net.aikit.ossmaintainer.llm.LlmProviderEndpoint
@@ -142,5 +147,83 @@ class ArcadeOptimizerColabProviderTest {
         val second = assertThrows(LlmProviderException::class.java) { port.complete(LlmCompletionRequest("s", "u")) }
         assertEquals(1, calls)
         assertTrue(second.message.orEmpty().contains("disabled after an earlier failure"), second.message)
+    }
+
+    @Test
+    fun `colab disable predicate keeps sole provider alive on timeouts but trips on 4xx`() {
+        val sole = colabDisablePredicate(soleProvider = true)
+        assertFalse(sole(LlmProviderException("colab-ninfer", null, "timed out after 240s")))
+        assertFalse(sole(LlmProviderException("colab-ninfer", 503, "busy")))
+        assertTrue(sole(LlmProviderException("colab-ninfer", 401, "unauthorized")))
+        assertTrue(sole(LlmProviderException("colab-ninfer", 404, "not found")))
+
+        val withFallback = colabDisablePredicate(soleProvider = false)
+        assertTrue(withFallback(LlmProviderException("colab-ninfer", null, "timed out")))
+        assertTrue(withFallback(LlmProviderException("colab-ninfer", 503, "down")))
+    }
+
+    @Test
+    fun `downstream compile args parallelize reactor with -T 1C`() {
+        val tools = CodingWorkspaceTools(Path.of("."), "embabel-agent-common/embabel-agent-ai")
+        val args = tools.buildDownstreamCompileArgs("embabel-agent-common/embabel-agent-ai")
+        assertEquals(
+            listOf(
+                "-T",
+                "1C",
+                "-pl",
+                "embabel-agent-common/embabel-agent-ai",
+                "-amd",
+                "clean",
+                "test-compile",
+                "-Dmaven.gitcommitid.skip=true",
+            ),
+            args,
+        )
+    }
+
+    @Test
+    fun `optimizer retries once on transient LLM timeout and fails fast on 401`() {
+        var transientCalls = 0
+        val flaky = object : FreeLlmPort {
+            override val providerName: String = "meta-model-api"
+            override val modelName: String = "muse-ember-1.1"
+            override fun complete(request: LlmCompletionRequest): LlmCompletionResponse {
+                transientCalls++
+                if (transientCalls == 1) {
+                    throw LlmProviderException(providerName, null, "meta-model-api timed out after 90s")
+                }
+                return LlmCompletionResponse(text = "{}", provider = providerName, model = modelName)
+            }
+        }
+        val killSwitch = KillSwitch(OssMaintainerSettings())
+        val agent = ArcadeCodeOptimizerAgent(
+            llm = flaky,
+            killSwitch = killSwitch,
+            transientLlmRetryBackoffMs = 0L,
+        )
+        var tracked = 0
+        val resp = agent.completeWithSingleTransientRetry(LlmCompletionRequest("s", "u")) { tracked++ }
+        assertEquals("{}", resp.text)
+        assertEquals(2, transientCalls)
+        assertEquals(2, tracked)
+
+        var permCalls = 0
+        val authFail = object : FreeLlmPort {
+            override val providerName: String = "meta-model-api"
+            override val modelName: String = "muse-ember-1.1"
+            override fun complete(request: LlmCompletionRequest): LlmCompletionResponse {
+                permCalls++
+                throw LlmProviderException(providerName, 401, "unauthorized")
+            }
+        }
+        val permAgent = ArcadeCodeOptimizerAgent(
+            llm = authFail,
+            killSwitch = killSwitch,
+            transientLlmRetryBackoffMs = 0L,
+        )
+        assertThrows(LlmProviderException::class.java) {
+            permAgent.completeWithSingleTransientRetry(LlmCompletionRequest("s", "u")) {}
+        }
+        assertEquals(1, permCalls)
     }
 }
