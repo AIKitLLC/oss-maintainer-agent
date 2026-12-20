@@ -1,106 +1,106 @@
 [ {
-  "id" : "L-93863",
-  "rule" : "After extracting functions, re-read file tail and delete orphan remnants in small chunks, then prune unused imports before Spotless/Maven.",
+  "id" : "L-95462",
+  "rule" : "Check diff size early; moving a >600-line file blows 650-line gate. Revert large moves, extract only small classes to subpackage for minimal diff.",
   "category" : "strategy",
-  "createdAt" : "2026-12-20T19:11:03.779594153Z",
+  "createdAt" : "2026-12-20T19:37:42.615716089Z",
   "appliedCount" : 0,
   "successCount" : 0
+}, {
+  "id" : "L-94976",
+  "rule" : "Check git_diff_summary early and cap touched files; moving a type to spi cascades imports—grep old package for unqualified uses before Maven.",
+  "category" : "strategy",
+  "createdAt" : "2026-12-20T19:29:36.689913668Z",
+  "appliedCount" : 1,
+  "successCount" : 1
 }, {
   "id" : "L-93716",
   "rule" : "Moving Kotlin types: add typealias shims in old package to avoid mass-editing Kotlin callers/tests; Java needs real imports/FQCN updates—typealias invisible to Java.",
   "category" : "kotlin",
   "createdAt" : "2026-12-20T19:08:36.007250442Z",
-  "appliedCount" : 1,
-  "successCount" : 1
+  "appliedCount" : 3,
+  "successCount" : 2
 }, {
   "id" : "L-92462",
   "rule" : "Grep Java FQCN usage before moving Kotlin types: keep Java-used types (e.g. ClassificationResult) in original package; typealias breaks Java/tests.",
   "category" : "kotlin",
   "createdAt" : "2026-12-20T18:47:42.183046841Z",
-  "appliedCount" : 3,
-  "successCount" : 2
+  "appliedCount" : 5,
+  "successCount" : 3
 }, {
   "id" : "L-90466",
   "rule" : "Check git_diff_summary early; keep moves minimal (<15 files) to break cycle. Avoid typealias shims for nested/Java/supertype types - they crash kapt and bloat diff.",
   "category" : "strategy",
   "createdAt" : "2026-12-20T18:14:26.191449623Z",
-  "appliedCount" : 5,
-  "successCount" : 3
+  "appliedCount" : 7,
+  "successCount" : 4
 }, {
   "id" : "L-87187",
   "rule" : "When moving Kotlin types/DSL functions, pre-add test shims: typealias (internal if needed) + wrapper functions; fix Java imports directly - Java can't see typealiases.",
   "category" : "kotlin",
   "createdAt" : "2026-12-20T17:19:47.905423321Z",
-  "appliedCount" : 7,
-  "successCount" : 4
+  "appliedCount" : 9,
+  "successCount" : 5
 }, {
   "id" : "L-84066",
   "rule" : "Before deleting/moving a Kotlin typealias, search_code all usages incl. Java/same-package tests; keep a typealias shim in old package if needed.",
   "category" : "kotlin",
   "createdAt" : "2026-12-20T16:27:46.957303002Z",
-  "appliedCount" : 10,
-  "successCount" : 5
+  "appliedCount" : 12,
+  "successCount" : 6
 }, {
   "id" : "L-82880",
   "rule" : "Check git diff --stat early: keep <25 files and <650 lines; avoid moving large files (counts all lines), prefer small in-place edits or revert large moves.",
   "category" : "strategy",
   "createdAt" : "2026-12-20T16:08:00.647250513Z",
-  "appliedCount" : 12,
-  "successCount" : 6
+  "appliedCount" : 14,
+  "successCount" : 7
 }, {
   "id" : "L-77175",
   "rule" : "Keep public spi types in original package for Java/downstream compat; break cycle via ServiceLoader provider, not moving types/typealias. Grep old FQCN strings.",
   "category" : "arcade",
   "createdAt" : "2026-12-20T14:32:55.771855069Z",
-  "appliedCount" : 17,
-  "successCount" : 8
+  "appliedCount" : 19,
+  "successCount" : 9
 }, {
   "id" : "L-79764",
   "rule" : "If downstream gate fails on missing SNAPSHOT artifact, mvn install the exact upstream module providing it, not rebuild target module repeatedly.",
   "category" : "maven",
   "createdAt" : "2026-12-20T15:16:04.250468363Z",
-  "appliedCount" : 15,
-  "successCount" : 7
+  "appliedCount" : 17,
+  "successCount" : 8
 }, {
   "id" : "L-16463",
   "rule" : "Check git_diff_summary early and keep diff <25 files; prefer minimal cycle-break edits over bulk package moves even if Maven/ARCADE pass.",
   "category" : "strategy",
   "createdAt" : "2026-12-19T21:41:03.054442319Z",
-  "appliedCount" : 36,
-  "successCount" : 16
+  "appliedCount" : 38,
+  "successCount" : 17
 }, {
   "id" : "L-19379",
   "rule" : "Downstream missing SNAPSHOT artifact: local PASS won't clear gate. Don't retry finish; build/install upstream from root (-am -U, purge .lastUpdated) or stop as infra-blocked.",
   "category" : "maven",
   "createdAt" : "2026-12-19T22:29:39.181683177Z",
-  "appliedCount" : 34,
-  "successCount" : 15
+  "appliedCount" : 36,
+  "successCount" : 16
 }, {
   "id" : "L-23090",
   "rule" : "Monitor git diff --stat from start; mass package moves (38 files) fail hard gate—break cycle with minimal 1-2 file move/typealias shim and run Maven/kapt immediately after.",
   "category" : "strategy",
   "createdAt" : "2026-12-19T23:31:30.852633837Z",
-  "appliedCount" : 32,
-  "successCount" : 14
+  "appliedCount" : 34,
+  "successCount" : 15
 }, {
   "id" : "L-44297",
   "rule" : "Downstream gate missing SNAPSHOT (e.g. netty): mvn install that dependency module (-pl <dep> -am) first; don't repeatedly rebuild target module.",
   "category" : "maven",
   "createdAt" : "2026-12-20T05:24:57.652565446Z",
-  "appliedCount" : 23,
-  "successCount" : 10
+  "appliedCount" : 25,
+  "successCount" : 11
 }, {
   "id" : "L-28109",
   "rule" : "Downstream SNAPSHOT missing: run_maven only builds assigned module, so rebuilding it won't populate netty etc. - stop looping, verify locally and finish.",
   "category" : "maven",
   "createdAt" : "2026-12-20T00:55:09.647970555Z",
-  "appliedCount" : 30,
-  "successCount" : 13
-}, {
-  "id" : "L-69245",
-  "rule" : "When moving Kotlin types to a subpackage, add root-package typealias shims so external same-package callers (e.g. tika) keep compiling without mass edits.",
-  "category" : "kotlin",
-  "createdAt" : "2026-12-20T12:20:45.813055451Z",
-  "appliedCount" : 21,
-  "successCount" : 9
+  "appliedCount" : 32,
+  "successCount" : 14
 } ]
