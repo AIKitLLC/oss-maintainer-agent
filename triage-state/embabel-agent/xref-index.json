@@ -1,0 +1,177 @@
+{
+  "schema_version": "1.0",
+  "project": "embabel-agent",
+  "upstream_repo": "embabel/embabel-agent",
+  "fork_repo": "AIKitLLC/embabel-agent",
+  "entries": [
+    {
+      "xref_id": "XREF-EMBABEL-PERSISTENCE-SYMMETRY",
+      "upstream_issue": null,
+      "issue_state": "n/a",
+      "fork_prs": [],
+      "arcade_prs": [],
+      "problem_ids": [
+        "PROB-ALL-PERSISTENCE-ASYMMETRY"
+      ],
+      "gate_ids": [
+        "GATE-DEFECT-PERSISTENCE-SYMMETRY"
+      ],
+      "lesson_ids": [
+        "LESSON-EMBABEL-PERSISTENCE-SYMMETRY"
+      ],
+      "status": "tracked",
+      "title": "Persistence/restore sibling field symmetry invariant",
+      "notes": "Cross-framework invariant derived from AGENTS.md defect review guidelines (AIKitLLC/embabel-agent#20).",
+      "sources": [
+        "AGENTS.md#defect-detection--review-invariants",
+        "AIKitLLC/embabel-agent#20"
+      ]
+    },
+    {
+      "xref_id": "XREF-EMBABEL-MULTIPASS-NPLUS1",
+      "upstream_issue": null,
+      "issue_state": "n/a",
+      "fork_prs": [],
+      "arcade_prs": [],
+      "problem_ids": [
+        "PROB-ALL-MULTIPASS-NPLUS1"
+      ],
+      "gate_ids": [
+        "GATE-DEFECT-MULTIPASS-GUARD"
+      ],
+      "lesson_ids": [
+        "LESSON-EMBABEL-MULTIPASS-NPLUS1"
+      ],
+      "status": "tracked",
+      "title": "Multi-pass / N+1 subtree query guard invariant",
+      "notes": "Cross-framework invariant derived from AGENTS.md defect review guidelines (AIKitLLC/embabel-agent#20).",
+      "sources": [
+        "AGENTS.md#defect-detection--review-invariants",
+        "AIKitLLC/embabel-agent#20"
+      ]
+    },
+    {
+      "xref_id": "XREF-EMBABEL-EXCEPTION-CONTRACT",
+      "upstream_issue": null,
+      "issue_state": "n/a",
+      "fork_prs": [],
+      "arcade_prs": [],
+      "problem_ids": [
+        "PROB-ALL-EXCEPTION-DRIFT"
+      ],
+      "gate_ids": [
+        "GATE-DEFECT-EXCEPTION-CONTRACT"
+      ],
+      "lesson_ids": [
+        "LESSON-EMBABEL-EXCEPTION-CONTRACT"
+      ],
+      "status": "tracked",
+      "title": "Typed domain exception contract consistency invariant",
+      "notes": "Cross-framework invariant derived from AGENTS.md defect review guidelines (AIKitLLC/embabel-agent#20).",
+      "sources": [
+        "AGENTS.md#defect-detection--review-invariants",
+        "AIKitLLC/embabel-agent#20"
+      ]
+    },
+    {
+      "xref_id": "XREF-EMBABEL-TRAJECTORY-CAPTURE",
+      "upstream_issue": null,
+      "issue_state": "n/a",
+      "fork_prs": [],
+      "arcade_prs": [],
+      "problem_ids": [
+        "PROB-ALL-TRAJECTORY-GAP"
+      ],
+      "gate_ids": [
+        "GATE-DEFECT-OBSERVABILITY-TRAJECTORY"
+      ],
+      "lesson_ids": [
+        "LESSON-EMBABEL-TRAJECTORY-CAPTURE"
+      ],
+      "status": "tracked",
+      "title": "Observability and PII-redacted trajectory capture invariant",
+      "notes": "Cross-framework invariant derived from AGENTS.md defect review guidelines.",
+      "sources": [
+        "AGENTS.md#defect-detection--review-invariants",
+        "deploy/colab/eval_maintainer_replay.py"
+      ]
+    },
+    {
+      "xref_id": "XREF-EMBABEL-ARCADE-BATCH-COLLISION",
+      "upstream_issue": null,
+      "issue_state": "n/a",
+      "fork_prs": [],
+      "arcade_prs": [
+        "AIKitLLC/embabel-agent#53",
+        "AIKitLLC/embabel-agent#54"
+      ],
+      "problem_ids": [
+        "PROB-JVM-BATCH-COLLISION"
+      ],
+      "gate_ids": [
+        "GATE-ARCADE-L1-L2",
+        "GATE-BUILD-TEST"
+      ],
+      "lesson_ids": [
+        "LESSON-EMBABEL-ARCADE-DISTINCT-MODULES"
+      ],
+      "status": "tracked",
+      "title": "Distinct-module task selection prevents intra-batch collisions",
+      "notes": "Documented in docs/ARCADE-LOOP.md for run 50623835295.",
+      "sources": [
+        "docs/ARCADE-LOOP.md#2026-12-20--measured-speed-throughput--collision-fixes-with-proof"
+      ]
+    },
+    {
+      "xref_id": "XREF-EMBABEL-OPTIMIZER-TURN-TAIL",
+      "upstream_issue": null,
+      "issue_state": "n/a",
+      "fork_prs": [],
+      "arcade_prs": [
+        "AIKitLLC/embabel-agent#46"
+      ],
+      "problem_ids": [
+        "PROB-JVM-OPTIMIZER-TURN-TAIL"
+      ],
+      "gate_ids": [
+        "GATE-ARCADE-L1-L2"
+      ],
+      "lesson_ids": [
+        "LESSON-EMBABEL-TURN-BUDGET-CAP"
+      ],
+      "status": "tracked",
+      "title": "Optimizer turn cap bounded to 65 turns based on empirical wins",
+      "notes": "Documented in docs/ARCADE-LOOP.md (p50=19t, max win=56t).",
+      "sources": [
+        "docs/ARCADE-LOOP.md#2026-12-20--measured-speed-throughput--collision-fixes-with-proof"
+      ]
+    },
+    {
+      "xref_id": "XREF-EMBABEL-SPEEDLOOP-RATECAP",
+      "upstream_issue": null,
+      "issue_state": "n/a",
+      "fork_prs": [],
+      "arcade_prs": [
+        "AIKitLLC/embabel-agent#53",
+        "AIKitLLC/embabel-agent#54"
+      ],
+      "problem_ids": [
+        "PROB-JVM-SPEEDLOOP-RATECAP"
+      ],
+      "gate_ids": [
+        "GATE-BUILD-TEST",
+        "GATE-ARCADE-ATTEST",
+        "GATE-REDTEAM-DOCTRINE"
+      ],
+      "lesson_ids": [
+        "LESSON-EMBABEL-SPEEDLOOP-RATE-WAIT"
+      ],
+      "status": "tracked",
+      "title": "Speed loop rate-cap wait prevents dropping approved fork merges",
+      "notes": "Documented in docs/ARCADE-LOOP.md for run 50625578854.",
+      "sources": [
+        "docs/ARCADE-LOOP.md#2026-12-20--measured-speed-throughput--collision-fixes-with-proof"
+      ]
+    }
+  ]
+}

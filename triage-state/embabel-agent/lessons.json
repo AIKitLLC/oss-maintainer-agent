@@ -1,0 +1,212 @@
+{
+  "schema_version": "1.0",
+  "project": "embabel-agent",
+  "language_family": "JVM",
+  "guild_channels": [
+    "OSS/Agent-Harness Guild (JVM+Cross)"
+  ],
+  "lessons": [
+    {
+      "lesson_id": "LESSON-EMBABEL-PERSISTENCE-SYMMETRY",
+      "problem_id": "PROB-ALL-PERSISTENCE-ASYMMETRY",
+      "gate_ids": [
+        "GATE-DEFECT-PERSISTENCE-SYMMETRY"
+      ],
+      "scope": "cross-framework",
+      "title": "Maintain snapshot/restore symmetry across sibling budgets and metrics",
+      "invariant": "Any change to snapshot or restore state must audit sibling fields and downstream consumers (cost, embeddingCost, tokens/usage, timestamp, activeProcessIds, EmbabelMetricsEventListener, EarlyTerminationPolicy) so suspend/resume never silently resets a sibling budget or metric.",
+      "detection_signal": "Diff modifies snapshot serialization, checkpoint DTOs, or restore/resume paths without symmetric read/write coverage for all sibling state fields.",
+      "fix_pattern": "Round-trip every persisted sibling field explicitly and assert field-by-field parity plus downstream listener/policy behavior across suspend and resume.",
+      "applicable_projects": [
+        "adk-java",
+        "agent-spec",
+        "cloudflare-agents",
+        "embabel-agent",
+        "openbot",
+        "spring-ai",
+        "wayflow"
+      ],
+      "evidence": {
+        "upstream_issues": [],
+        "fork_prs": [],
+        "arcade_prs": [],
+        "sources": [
+          "AGENTS.md#defect-detection--review-invariants",
+          "AIKitLLC/embabel-agent#20"
+        ]
+      }
+    },
+    {
+      "lesson_id": "LESSON-EMBABEL-MULTIPASS-NPLUS1",
+      "problem_id": "PROB-ALL-MULTIPASS-NPLUS1",
+      "gate_ids": [
+        "GATE-DEFECT-MULTIPASS-GUARD"
+      ],
+      "scope": "cross-framework",
+      "title": "Eliminate repeated subtree and repository N+1 walks per evaluation pass",
+      "invariant": "Avoid invoking childProcesses(), findByParentId(), or equivalent repository queries multiple times within a single cost or termination evaluation pass.",
+      "detection_signal": "Repeated recursive child/subtree repository lookups across totalCost(), EarlyTerminationPolicy.shouldTerminate(), or sibling evaluator calls within one turn.",
+      "fix_pattern": "Traverse or prefetch the subtree once per evaluation pass and pass the aggregated snapshot to downstream cost and termination checks.",
+      "applicable_projects": [
+        "adk-java",
+        "agent-spec",
+        "cloudflare-agents",
+        "embabel-agent",
+        "openbot",
+        "spring-ai",
+        "wayflow"
+      ],
+      "evidence": {
+        "upstream_issues": [],
+        "fork_prs": [],
+        "arcade_prs": [],
+        "sources": [
+          "AGENTS.md#defect-detection--review-invariants",
+          "AIKitLLC/embabel-agent#20"
+        ]
+      }
+    },
+    {
+      "lesson_id": "LESSON-EMBABEL-EXCEPTION-CONTRACT",
+      "problem_id": "PROB-ALL-EXCEPTION-DRIFT",
+      "gate_ids": [
+        "GATE-DEFECT-EXCEPTION-CONTRACT"
+      ],
+      "scope": "cross-framework",
+      "title": "Throw typed domain persistence exceptions instead of raw IllegalArgumentException",
+      "invariant": "Domain persistence and state-validation failures must throw typed domain exceptions (e.g. AgentProcessPersistenceException) so caller error handlers never miss corrupted state.",
+      "detection_signal": "Persistence, checkpoint, or deserialization boundary throws IllegalArgumentException or untyped runtime exceptions on corrupted state.",
+      "fix_pattern": "Wrap or raise the module's typed domain exception carrying structured non-secret context so recovery and retry handlers classify failures deterministically.",
+      "applicable_projects": [
+        "adk-java",
+        "agent-spec",
+        "cloudflare-agents",
+        "embabel-agent",
+        "openbot",
+        "spring-ai",
+        "wayflow"
+      ],
+      "evidence": {
+        "upstream_issues": [],
+        "fork_prs": [],
+        "arcade_prs": [],
+        "sources": [
+          "AGENTS.md#defect-detection--review-invariants",
+          "AIKitLLC/embabel-agent#20"
+        ]
+      }
+    },
+    {
+      "lesson_id": "LESSON-EMBABEL-TRAJECTORY-CAPTURE",
+      "problem_id": "PROB-ALL-TRAJECTORY-GAP",
+      "gate_ids": [
+        "GATE-DEFECT-OBSERVABILITY-TRAJECTORY"
+      ],
+      "scope": "cross-framework",
+      "title": "Emit structured checkpoint/restore events with PII-redacted trajectory fields",
+      "invariant": "Checkpoint, restore, and failure paths must emit structured logs/events plus opt-in PII-redacted trajectory fields (trace_id, process_id, checkpoint_version, turn_index, prompt_hash, parse_status, retry_of, reward) for replay evaluation.",
+      "detection_signal": "Silent catch/fallback or unstructured log lines on checkpoint, restore, or turn-failure paths missing trajectory correlation identifiers.",
+      "fix_pattern": "Emit structured events with redacted correlation fields without logging secrets or raw sensitive prompt payloads.",
+      "applicable_projects": [
+        "adk-java",
+        "agent-spec",
+        "cloudflare-agents",
+        "embabel-agent",
+        "openbot",
+        "spring-ai",
+        "wayflow"
+      ],
+      "evidence": {
+        "upstream_issues": [],
+        "fork_prs": [],
+        "arcade_prs": [],
+        "sources": [
+          "AGENTS.md#defect-detection--review-invariants",
+          "deploy/colab/eval_maintainer_replay.py"
+        ]
+      }
+    },
+    {
+      "lesson_id": "LESSON-EMBABEL-ARCADE-DISTINCT-MODULES",
+      "problem_id": "PROB-JVM-BATCH-COLLISION",
+      "gate_ids": [
+        "GATE-ARCADE-L1-L2",
+        "GATE-BUILD-TEST"
+      ],
+      "scope": "lang",
+      "title": "Enforce distinct-module task selection in multi-task ARCADE batches",
+      "invariant": "Each autonomous optimization PR in a batch targets a distinct Maven module to prevent intra-batch rebase churn and merge conflicts.",
+      "detection_signal": "Batch planner selects multiple tasks from the same module (e.g. rag-core/ingestion and rag-core/model in run 50623835295).",
+      "fix_pattern": "Deduplicate discovered tasks by module before capping at maxTasks (selectDistinctModuleTasks: distinctBy { it.module }.take(maxTasks)).",
+      "applicable_projects": [
+        "adk-java",
+        "embabel-agent",
+        "spring-ai"
+      ],
+      "evidence": {
+        "upstream_issues": [],
+        "fork_prs": [],
+        "arcade_prs": [
+          "AIKitLLC/embabel-agent#53",
+          "AIKitLLC/embabel-agent#54"
+        ],
+        "sources": [
+          "docs/ARCADE-LOOP.md#2026-12-20--measured-speed-throughput--collision-fixes-with-proof"
+        ]
+      }
+    },
+    {
+      "lesson_id": "LESSON-EMBABEL-TURN-BUDGET-CAP",
+      "problem_id": "PROB-JVM-OPTIMIZER-TURN-TAIL",
+      "gate_ids": [
+        "GATE-ARCADE-L1-L2"
+      ],
+      "scope": "project",
+      "title": "Cap autonomous ARCADE optimizer turns near empirical max-win headroom",
+      "invariant": "Keep optimizer turn caps bounded above the empirical maximum winning turn count rather than letting failing tasks burn unbounded tail turns.",
+      "detection_signal": "Measured tail runs burn 100 turns across repeated failures while all 21 PR_OPENED wins complete within 56 turns (p50=19t).",
+      "fix_pattern": "Set default max_turns to 65 (+16% headroom above the historic max win of 56 turns) and abort stalled loops deterministically.",
+      "applicable_projects": [
+        "embabel-agent"
+      ],
+      "evidence": {
+        "upstream_issues": [],
+        "fork_prs": [],
+        "arcade_prs": [
+          "AIKitLLC/embabel-agent#46"
+        ],
+        "sources": [
+          "docs/ARCADE-LOOP.md#2026-12-20--measured-speed-throughput--collision-fixes-with-proof"
+        ]
+      }
+    },
+    {
+      "lesson_id": "LESSON-EMBABEL-SPEEDLOOP-RATE-WAIT",
+      "problem_id": "PROB-JVM-SPEEDLOOP-RATECAP",
+      "gate_ids": [
+        "GATE-BUILD-TEST",
+        "GATE-ARCADE-ATTEST",
+        "GATE-REDTEAM-DOCTRINE"
+      ],
+      "scope": "project",
+      "title": "Wait for sliding-window API rate slots before dropping approved fork merges",
+      "invariant": "When a fork PR passes all required Vital Gates, transient GitHub rate-cap limits must wait within configured bounds instead of dropping the approved merge.",
+      "detection_signal": "Speed loop logs APPROVED -> ERROR (GITHUB call blocked: rate cap reached) under default 20 rpm / 0s wait (run 50625578854).",
+      "fix_pattern": "Configure --max-rpm=30 --rate-wait-seconds=60 within OssMaintainerSettings hard caps so approved merges wait for the rate-limit slot.",
+      "applicable_projects": [
+        "embabel-agent"
+      ],
+      "evidence": {
+        "upstream_issues": [],
+        "fork_prs": [],
+        "arcade_prs": [
+          "AIKitLLC/embabel-agent#53",
+          "AIKitLLC/embabel-agent#54"
+        ],
+        "sources": [
+          "docs/ARCADE-LOOP.md#2026-12-20--measured-speed-throughput--collision-fixes-with-proof"
+        ]
+      }
+    }
+  ]
+}

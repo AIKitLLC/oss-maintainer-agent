@@ -1,0 +1,9 @@
+{
+  "schema_version": "1.0",
+  "project": "adk-java",
+  "language_family": "JVM",
+  "guild_channels": [
+    "OSS/Agent-Harness Guild (JVM+Cross)"
+  ],
+  "lessons": []
+}

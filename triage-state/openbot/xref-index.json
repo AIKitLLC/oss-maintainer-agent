@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "project": "openbot",
+  "upstream_repo": "openbot-hub/openbot",
+  "fork_repo": "arcade-agent/openbot",
+  "entries": []
+}

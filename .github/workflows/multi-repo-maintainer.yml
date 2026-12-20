@@ -1,0 +1,128 @@
+name: Multi-Repo Maintainer Harness
+
+# Manual dispatch only — zero automatic timer triggers.
+# Supports all 7 registered upstream/fork pairs defined in registry.yaml.
+# Upstream PRs, issues, and comments are NEVER automated (owner tuannx approval required).
+# Fork auto-merge is restricted to auto/arcade-* and auto/fix-* branches when 100% of Vital Gates pass.
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: "Target pair ID from registry.yaml (or 'all' for all 7 pairs)"
+        type: choice
+        required: true
+        default: all
+        options:
+          - all
+          - embabel-agent
+          - spring-ai
+          - adk-java
+          - cloudflare-agents
+          - wayflow
+          - agent-spec
+          - openbot
+      mode:
+        description: "Maintenance workflow mode"
+        type: choice
+        required: true
+        default: cross-compare
+        options:
+          - sync-fork
+          - arcade-improve
+          - bug-fix-scaffold
+          - cross-compare
+      issue_number:
+        description: "Upstream issue number for bug-fix-scaffold (read-only lookup, e.g. 7661 for spring-ai)"
+        type: string
+        required: false
+        default: ""
+      dry_run:
+        description: "Dry-run mode (report only; do not mutate remotes, branches, or tracked triage-state)"
+        type: boolean
+        required: false
+        default: true
+      enable_fork_auto_merge:
+        description: "Allow fork-only auto-merge on auto/arcade-* or auto/fix-* when 100% Vital Gates pass (never upstream)"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: read
+
+concurrency:
+  group: multi-repo-maintainer-${{ inputs.project }}-${{ inputs.mode }}
+  cancel-in-progress: false
+
+jobs:
+  run-maintainer:
+    name: "Run ${{ inputs.mode }} (${{ inputs.project }})"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: read
+    steps:
+      - name: Checkout oss-maintainer-agent
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Set up JDK 21 (Maven cache)
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install schema validation dependencies
+        run: python3 -m pip install --quiet pyyaml jsonschema
+
+      - name: Configure public Maven Central settings & fork artifacts
+        run: |
+          mkdir -p ~/.m2
+          cp .mvn/public-maven-settings.xml ~/.m2/settings.xml
+          bash scripts/install-fork-embabel.sh
+
+      - name: Run multi-repo maintainer runner
+        env:
+          INPUT_PROJECT: ${{ inputs.project }}
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_ISSUE_NUMBER: ${{ inputs.issue_number }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_ENABLE_FORK_AUTO_MERGE: ${{ inputs.enable_fork_auto_merge }}
+          GH_TOKEN: ${{ github.token }}
+          ARCADE_FQN_NAMES: "1"
+          ARCADE_RECOVERY_MODE: "maven-modules"
+          OSM_OUTPUT_DIR: "out/multi-repo-maintainer"
+        run: |
+          args=(
+            --repo-root "."
+            --project "${INPUT_PROJECT}"
+            --mode "${INPUT_MODE}"
+            --dry-run="${INPUT_DRY_RUN}"
+            --enable-fork-auto-merge="${INPUT_ENABLE_FORK_AUTO_MERGE}"
+            --output-dir "${OSM_OUTPUT_DIR}"
+          )
+          if [ -n "${INPUT_ISSUE_NUMBER}" ]; then
+            args+=(--issue-number "${INPUT_ISSUE_NUMBER}")
+          fi
+          bash scripts/maintainer-pair-runner.sh "${args[@]}"
+
+      - name: Upload multi-repo maintainer report artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: multi-repo-maintainer-${{ inputs.project }}-${{ inputs.mode }}-${{ github.run_id }}
+          path: out/multi-repo-maintainer/
+          if-no-files-found: ignore
+          retention-days: 14

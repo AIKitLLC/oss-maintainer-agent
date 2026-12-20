@@ -1,26 +1,54 @@
 # Agents
 
-This repository is a maintainer agent for open-source forks, built on Embabel (Apache-2.0).
+This repository is a multi-repo maintainer agent and cross-framework learning harness for open-source agent forks, built on Embabel (Apache-2.0).
 
-## Review doctrine
+## Source of Truth (SSOT)
 
-Pull-request review follows the public ArcadeAttest review loop (https://github.com/arcade-red-team/arcade-attest, MIT License, Copyright (c) 2026 Tony Nguyen), pinned at commit `1ee3049faa6b3b6dfc5f5cf1cab5ad0d32006964`. The analyzer is arcade-agent (https://github.com/arcade-agent/arcade-agent, MIT License, Copyright (c) 2026 Duc Le). This repository does not run that Action today; the newest released version is v0.5.0 (`21e8bec92e5dfd4320bf429d6a6b8e82816f72b9`).
+1. **`registry.yaml`** — single source of truth for all 7 registered upstream/fork pairs (`embabel-agent`, `spring-ai`, `adk-java`, `cloudflare-agents`, `wayflow`, `agent-spec`, `openbot`), language adapters, Guild channels, branch patterns, 6 Vital Gates, and merge policy.
+2. **`triage-state/<project>/`** — per-pair state (`metrics.jsonl`, `lessons.json`, `xref-index.json`, `benchmarks/`). Never commit fabricated PR numbers, SHAs, or benchmark scores (`unmappedClaims == 0`).
+3. **`schemas/`** — Draft 2020-12 JSON Schemas validating state and registry (`schemas/metrics.jsonl.schema.json`, `schemas/lessons.json.schema.json`, `schemas/xref-index.json.schema.json`, `schemas/registry.yaml.schema.json`).
+4. **Per-fork `AGENTS.md`** — target repository-specific rules win on local implementation details inside that fork.
+5. **Governance & taxonomy docs** — [`docs/SEVEN-AXES-AND-VITAL-GATES.md`](docs/SEVEN-AXES-AND-VITAL-GATES.md), [`docs/CROSS-LEARNING-TAXONOMY.md`](docs/CROSS-LEARNING-TAXONOMY.md), and [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md).
 
-The verdict is `pass`, `warn`, or `block`. Every claim must map to evidence: a test name, an artifact field, or a commit SHA. No LLM judge. Agents may open pull requests; they never merge. The owner merges. This repository does not run a blocking doctrine workflow and does not use ArcadeAttest's on-chain or EAS features.
+## Merge, Upstream & Trigger Governance
+
+This section explicitly reconciles fork automation (`.github/workflows/arcade-speed-loop.yml` and `ForkPrReviewMergeAgent`) with strict upstream read-only safety:
+
+1. **Fork Internal Policy (`auto/arcade-*`, `auto/fix-*`)**: Auto-merge on a registered **fork** repository is allowed **ONLY** when **100% of the 6 Vital Gates pass** (`all_vital_gates_passed == true` and `fork_auto_merge_eligible == true`), all checks pass on the exact head SHA, and the `ForkPrReviewMergeAgent` policy gates pass (same-repo fork PR, allowed author, diff limits, Apache-2.0 header on new Kotlin files, no secrets, no deleted tests). Fork `sync/upstream-*` and `fix/issue-<n>-<slug>` PRs require human review and merge on the fork.
+2. **Upstream Policy**: Upstream PRs, issues, and comments are **NEVER automated**. Every upstream write or proposal requires explicit project-owner (**`tuannx`**) approval (plus named human DCO sign-off where required). Agents never push to, comment on, label, close, or merge upstream repositories.
+3. **Workflow Trigger Policy**: New and multi-repo workflows (including `.github/workflows/multi-repo-maintainer.yml`) must use **manual `workflow_dispatch` only**. `cron` / `schedule` triggers are disabled unless explicitly requested by `tuannx`. Existing legacy `embabel-agent` workflows remain intact as documented in [`docs/ARCADE-LOOP.md`](docs/ARCADE-LOOP.md) and [`docs/HOSTED-DRYRUN.md`](docs/HOSTED-DRYRUN.md).
+
+## Review Doctrine, 7 Axes & 6 Vital Gates
+
+Pull-request review follows the public ArcadeAttest review loop (https://github.com/arcade-red-team/arcade-attest, MIT License, Copyright (c) 2026 Tony Nguyen), pinned at commit `1ee3049faa6b3b6dfc5f5cf1cab5ad0d32006964`. The analyzer is arcade-agent (https://github.com/arcade-agent/arcade-agent, MIT License, Copyright (c) 2026 Duc Le); `.github/workflows/arcade-agent-analysis.yml` pins `v0.4.2` (`2d26423c085b1e9e7cc678bdbc393c31a64b6240`), and the newest cited upstream release is `v0.5.0` (`21e8bec92e5dfd4320bf429d2a6b8e82816f72b9`).
+
+The verdict is `pass`, `warn`, or `block`. Every claim must map to evidence: a test name, an artifact field, or a commit SHA. No LLM judge. This repository does not use ArcadeAttest's on-chain or EAS features.
 
 The organization-wide wording for the same review doctrine is kept in the public AIKitLLC/.github repository (https://github.com/AIKitLLC/.github). Prefer `AGENTS.md` on that repository's default branch when the file is present. This file adds repository-specific rules and wins on conflict.
 
-## Score optimization across target forks
+Every PR and review must complete:
+
+- **7 Mandatory Axes**: `WHY`, `SKY`, `Goals`, `Rules`, `Gates`, `Arch`, `Sec` (see [`docs/SEVEN-AXES-AND-VITAL-GATES.md`](docs/SEVEN-AXES-AND-VITAL-GATES.md) and [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md)).
+- **6 Vital Gates** (before → after delta recorded in `triage-state/<project>/metrics.jsonl`):
+  1. `GATE-BUILD-TEST` — Build & test pass via language adapter.
+  2. `GATE-LINT-FORMAT` — Lint/format pass via language adapter (JVM: Maven/Spotless; TypeScript: pnpm/eslint/prettier; Python: pytest/ruff).
+  3. `GATE-ARCADE-L1-L2` — Arcade 2-level analysis (L1 inter-module + 5-layer spec; L2 per-module FQN: cycles, high smells, `BalancedArchitectureScore`).
+  4. `GATE-ARCADE-ATTEST` — ArcadeAttest (`decision-record.json`, verdict `pass`).
+  5. `GATE-REDTEAM-DOCTRINE` — Redteam Doctrine (`0 unresolvedSymbols`, `0 secretsFound`, `0 unmappedClaims`, `0 newSmells`).
+  6. **4 Defect Invariants** (`4/4` required): `GATE-DEFECT-PERSISTENCE-SYMMETRY`, `GATE-DEFECT-MULTIPASS-GUARD`, `GATE-DEFECT-EXCEPTION-CONTRACT`, `GATE-DEFECT-OBSERVABILITY-TRAJECTORY`.
+- **Cross-Learning Taxonomy & Guilds**: Use `PROB-<JVM|TS|PY|ALL>-<PATTERN>`, `GATE-<NAME>`, `LESSON-<NAME>`, `scope: project | lang | cross-framework`, and bidirectional `xref-index.json` links across `OSS/Agent-Harness Guild (JVM+Cross)` and `OSS/Agent-Harness Guild (TS+Py+Cross)` (see [`docs/CROSS-LEARNING-TAXONOMY.md`](docs/CROSS-LEARNING-TAXONOMY.md)).
+
+## Score Optimization Across Target Forks
 
 Every fix plan or fork PR proposed by this agent must follow the target fork's deterministic score gates (no LLM judge) and leave the repository strictly equal or healthier than baseline:
 
-1. **Zero regression on Level 1 (Inter-Module)**: keep `0` inter-module cycles, `0` layer/forbid/unmapped conformance errors across all real Maven modules (`ARCADE_RECOVERY_MODE=maven-modules`).
+1. **Zero regression on Level 1 (Inter-Module)**: keep `0` inter-module cycles, `0` layer/forbid/unmapped conformance errors across all real modules (`ARCADE_RECOVERY_MODE=maven-modules` for Maven/JVM).
 2. **Optimize Level 2 (Per-Module FQN)**: avoid adding any new intra-module FQN package cycle or `high`-severity smell; prefer one-way `api`/`spi` -> `support`/`internal` package dependencies and opportunistically reduce smells in touched modules without breaking binary compatibility.
-3. **Deterministic evidence in every PR**: record before/after ARCADE 2-level FQN deltas, Redteam Doctrine verdict (`AIKitLLC/redteam-doctrine`), and exact Maven test results.
+3. **Deterministic evidence in every PR**: record before/after ARCADE 2-level FQN deltas, Redteam Doctrine verdict (`AIKitLLC/redteam-doctrine`), `M-SYNC-LAG` (when syncing), and exact language-adapter test results.
 
 ## WHY & Proactive Growth Mandate
 
-Beyond defensive fork hygiene, `oss-maintainer-agent` actively accelerates open-source project momentum on owned/org repositories (`AIKitLLC/*`, `tuannx/*`) while keeping third-party upstream repositories strictly read-only until explicit owner approval:
+Beyond defensive fork hygiene, `oss-maintainer-agent` actively accelerates open-source project momentum on owned/org repositories (`AIKitLLC/*`, `tuannx/*`) while keeping third-party upstream repositories strictly read-only until explicit `tuannx` approval:
 
 1. **Proactive Issue Generation & Contributor Welcoming**: Proactively create clear, well-scoped, evidence-backed issues (labeled `good first issue`, `help wanted`, `agent-welcome` as appropriate) with concrete reproduction/test commands and acceptance criteria, and warmly welcome both human and AI contributors to grow the project community.
 2. **Proactive Benchmarks & Competitive ARCADE Measurement**: Proactively design, run, and publish reproducible performance benchmarks and deterministic **ARCADE 2-level FQN** architectural health scores (`Level 1` inter-module + `Level 2` per-module FQN) comparing longitudinal improvement over time and against peer/competing repositories. Every number must cite exact commit SHAs, workloads, and reproducible commands (no LLM judge).
@@ -30,7 +58,7 @@ Beyond defensive fork hygiene, `oss-maintainer-agent` actively accelerates open-
 
 Every fix plan, PR review, and replay evaluation MUST check these concrete defect invariants (derived from real production audits such as `AIKitLLC/embabel-agent#20`):
 
-1. **Persistence / Restore Symmetry**: Any change to snapshot/restore state must audit sibling fields and downstream consumers (`cost`, `embeddingCost`, `tokens/usage`, `timestamp`, `activeProcessIds`, `EmbabelMetricsEventListener`, `EarlyTerminationPolicy`) so suspend/resume never silently resets a sibling budget or metric.
-2. **Multi-Pass / N+1 Query Guard**: Flag methods invoking `childProcesses()` / `findByParentId()` or repository queries multiple times per evaluation (e.g., 3x/6x subtree DB queries across `totalCost()` and `EarlyTerminationPolicy.shouldTerminate()`).
-3. **Exception Contract Consistency**: Domain persistence and validation failures must throw typed domain exceptions (e.g., `AgentProcessPersistenceException`), not raw `IllegalArgumentException`, so callers' persistence error handlers never miss corrupted state.
-4. **Observability & Trajectory Capture**: Require structured logs/events on checkpoint/restore/failure paths plus opt-in, PII-redacted trajectory fields (`trace_id`, `process_id`, `checkpoint_version`, `turn_index`, `prompt_hash`, `parse_status`, `retry_of`, `reward`) to power replay evaluations (`deploy/colab/eval_maintainer_replay.py`) and continuous fine-tuning.
+1. **Persistence / Restore Symmetry (`GATE-DEFECT-PERSISTENCE-SYMMETRY`)**: Any change to snapshot/restore state must audit sibling fields and downstream consumers (`cost`, `embeddingCost`, `tokens/usage`, `timestamp`, `activeProcessIds`, `EmbabelMetricsEventListener`, `EarlyTerminationPolicy`) so suspend/resume never silently resets a sibling budget or metric.
+2. **Multi-Pass / N+1 Query Guard (`GATE-DEFECT-MULTIPASS-GUARD`)**: Flag methods invoking `childProcesses()` / `findByParentId()` or repository queries multiple times per evaluation (e.g., 3x/6x subtree DB queries across `totalCost()` and `EarlyTerminationPolicy.shouldTerminate()`).
+3. **Exception Contract Consistency (`GATE-DEFECT-EXCEPTION-CONTRACT`)**: Domain persistence and validation failures must throw typed domain exceptions (e.g., `AgentProcessPersistenceException`), not raw `IllegalArgumentException`, so callers' persistence error handlers never miss corrupted state.
+4. **Observability & Trajectory Capture (`GATE-DEFECT-OBSERVABILITY-TRAJECTORY`)**: Require structured logs/events on checkpoint/restore/failure paths plus opt-in, PII-redacted trajectory fields (`trace_id`, `process_id`, `checkpoint_version`, `turn_index`, `prompt_hash`, `parse_status`, `retry_of`, `reward`) to power replay evaluations (`deploy/colab/eval_maintainer_replay.py`) and continuous fine-tuning.

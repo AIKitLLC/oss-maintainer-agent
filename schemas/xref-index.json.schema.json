@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aikit.net/schemas/oss-maintainer-agent/xref-index.json.schema.json",
+  "title": "OSS Maintainer Agent Bidirectional Cross-Reference Index",
+  "description": "Schema for triage-state/<project>/xref-index.json linking upstream issues, fork PRs, ARCADE PRs, PROB-*, GATE-*, and LESSON-* records.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "project",
+    "upstream_repo",
+    "fork_repo",
+    "entries"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Cross-reference index schema version."
+    },
+    "project": {
+      "$ref": "#/$defs/projectId"
+    },
+    "upstream_repo": {
+      "$ref": "#/$defs/repoSlug"
+    },
+    "fork_repo": {
+      "$ref": "#/$defs/repoSlug"
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/xrefEntry"
+      }
+    }
+  },
+  "$defs": {
+    "projectId": {
+      "type": "string",
+      "enum": [
+        "embabel-agent",
+        "spring-ai",
+        "adk-java",
+        "cloudflare-agents",
+        "wayflow",
+        "agent-spec",
+        "openbot"
+      ]
+    },
+    "repoSlug": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    },
+    "xrefEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "xref_id",
+        "upstream_issue",
+        "issue_state",
+        "fork_prs",
+        "arcade_prs",
+        "problem_ids",
+        "gate_ids",
+        "lesson_ids",
+        "status"
+      ],
+      "properties": {
+        "xref_id": {
+          "type": "string",
+          "pattern": "^XREF-[A-Z0-9-]+$"
+        },
+        "upstream_issue": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "issue_state": {
+          "type": "string",
+          "enum": [
+            "open",
+            "closed",
+            "n/a"
+          ]
+        },
+        "fork_prs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "arcade_prs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "problem_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^PROB-(JVM|TS|PY|ALL)-[A-Z0-9-]+$"
+          }
+        },
+        "gate_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^GATE-[A-Z0-9-]+$"
+          }
+        },
+        "lesson_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^LESSON-[A-Z0-9-]+$"
+          }
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "tracked",
+            "repro-ready",
+            "fork-pr-open",
+            "fork-merged",
+            "awaiting-tuannx-upstream-approval",
+            "historical"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "sources": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "upstream_issue": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "issue_state": {
+                "const": "n/a"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "issue_state": {
+                "const": "closed"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "historical",
+                  "fork-merged"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

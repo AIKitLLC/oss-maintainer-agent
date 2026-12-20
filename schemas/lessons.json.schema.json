@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aikit.net/schemas/oss-maintainer-agent/lessons.json.schema.json",
+  "title": "OSS Maintainer Agent Lessons Catalog",
+  "description": "Schema for triage-state/<project>/lessons.json capturing reusable project-, language-, and cross-framework lessons tied to canonical PROB-*, GATE-*, and LESSON-* IDs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "project",
+    "language_family",
+    "guild_channels",
+    "lessons"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Lessons catalog schema version."
+    },
+    "project": {
+      "$ref": "#/$defs/projectId"
+    },
+    "language_family": {
+      "type": "string",
+      "enum": [
+        "JVM",
+        "TS",
+        "PY"
+      ]
+    },
+    "guild_channels": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "OSS/Agent-Harness Guild (JVM+Cross)",
+          "OSS/Agent-Harness Guild (TS+Py+Cross)"
+        ]
+      }
+    },
+    "lessons": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/lesson"
+      }
+    }
+  },
+  "$defs": {
+    "projectId": {
+      "type": "string",
+      "enum": [
+        "embabel-agent",
+        "spring-ai",
+        "adk-java",
+        "cloudflare-agents",
+        "wayflow",
+        "agent-spec",
+        "openbot"
+      ]
+    },
+    "lesson": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lesson_id",
+        "problem_id",
+        "gate_ids",
+        "scope",
+        "title",
+        "invariant",
+        "detection_signal",
+        "fix_pattern",
+        "applicable_projects",
+        "evidence"
+      ],
+      "properties": {
+        "lesson_id": {
+          "type": "string",
+          "pattern": "^LESSON-[A-Z0-9-]+$"
+        },
+        "problem_id": {
+          "type": "string",
+          "pattern": "^PROB-(JVM|TS|PY|ALL)-[A-Z0-9-]+$"
+        },
+        "gate_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^GATE-[A-Z0-9-]+$"
+          }
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "project",
+            "lang",
+            "cross-framework"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "invariant": {
+          "type": "string",
+          "minLength": 1
+        },
+        "detection_signal": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fix_pattern": {
+          "type": "string",
+          "minLength": 1
+        },
+        "applicable_projects": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/projectId"
+          }
+        },
+        "evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "upstream_issues",
+            "fork_prs",
+            "arcade_prs"
+          ],
+          "properties": {
+            "upstream_issues": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+$"
+              }
+            },
+            "fork_prs": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "arcade_prs": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "sources": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "Optional non-PR SSOT provenance pointers (docs paths, commit SHAs, workflow run IDs)."
+            }
+          }
+        }
+      }
+    }
+  }
+}

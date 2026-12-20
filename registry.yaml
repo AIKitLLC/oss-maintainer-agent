@@ -1,0 +1,318 @@
+# Single Source of Truth for OSS Maintainer Agent multi-repo pairs, language adapters,
+# Vital Gates, branch conventions, state paths, Guild channels, and merge governance.
+# Validated by schemas/registry.yaml.schema.json and PairRegistry.kt.
+#
+# Copyright 2026 AI Kit LLC. Licensed under the Apache License, Version 2.0.
+
+schema_version: "1.0"
+
+seven_axes:
+  - "WHY"
+  - "SKY"
+  - "Goals"
+  - "Rules"
+  - "Gates"
+  - "Arch"
+  - "Sec"
+
+guild_channels:
+  - name: "OSS/Agent-Harness Guild (JVM+Cross)"
+    language_tags:
+      - "JVM"
+      - "ALL"
+    includes_cross_framework_lessons: true
+    description: "JVM pairs (embabel-agent, spring-ai, adk-java) plus all PROB-ALL-* / cross-framework lessons."
+  - name: "OSS/Agent-Harness Guild (TS+Py+Cross)"
+    language_tags:
+      - "TS"
+      - "PY"
+      - "ALL"
+    includes_cross_framework_lessons: true
+    description: "TypeScript and Python pairs (cloudflare-agents, wayflow, agent-spec, openbot) plus all PROB-ALL-* / cross-framework lessons."
+
+branch_patterns:
+  sync: "sync/upstream-*"
+  arcade: "auto/arcade-*"
+  auto_fix: "auto/fix-*"
+  issue_fix: "fix/issue-<n>-<slug>"
+
+language_adapters:
+  jvm-kotlin:
+    lang_tag: "JVM"
+    build_test_cmd: "mvn -B -ntp verify"
+    lint_format_cmd: "mvn -B -ntp spotless:check"
+    arcade_language: "kotlin"
+    arcade_levels:
+      L1: "Inter-module dependency graph + 5-layer architecture spec (ARCADE_RECOVERY_MODE=maven-modules)"
+      L2: "Per-module FQN package cycle and smell analysis (ARCADE_FQN_NAMES=1)"
+  jvm-java:
+    lang_tag: "JVM"
+    build_test_cmd: "mvn -B -ntp verify"
+    lint_format_cmd: "mvn -B -ntp spotless:check"
+    arcade_language: "java"
+    arcade_levels:
+      L1: "Inter-module dependency graph + 5-layer architecture spec (ARCADE_RECOVERY_MODE=maven-modules)"
+      L2: "Per-module FQN package cycle and smell analysis (ARCADE_FQN_NAMES=1)"
+  typescript:
+    lang_tag: "TS"
+    build_test_cmd: "pnpm test"
+    lint_format_cmd: "pnpm exec eslint . && pnpm exec prettier --check ."
+    arcade_language: "typescript"
+    arcade_levels:
+      L1: "Inter-module/package dependency graph + 5-layer architecture spec"
+      L2: "Per-module FQN/file cycle and smell analysis"
+  python:
+    lang_tag: "PY"
+    build_test_cmd: "pytest"
+    lint_format_cmd: "ruff check . && ruff format --check ."
+    arcade_language: "python"
+    arcade_levels:
+      L1: "Inter-package dependency graph + 5-layer architecture spec"
+      L2: "Per-module FQN cycle and smell analysis"
+
+vital_gates:
+  build_test:
+    id: "GATE-BUILD-TEST"
+    description: "Build and test suite pass via language adapter (or pair adapter_overrides)."
+    pass_required: true
+  lint_format:
+    id: "GATE-LINT-FORMAT"
+    description: "Lint and formatting pass via language adapter (Maven/Spotless, pnpm/eslint/prettier or repo-native override, pytest/ruff)."
+    pass_required: true
+  arcade_l1_l2:
+    id: "GATE-ARCADE-L1-L2"
+    description: "Deterministic ARCADE 2-level analysis (L1 inter-module + 5-layer spec, L2 per-module FQN)."
+    max_new_cycles: 0
+    max_new_high_smells: 0
+    min_balanced_architecture_score_delta: 0.0
+  arcade_attest:
+    id: "GATE-ARCADE-ATTEST"
+    description: "Deterministic ArcadeAttest decision record verification (no LLM judge)."
+    decision_record: "decision-record.json"
+    allowed_verdicts:
+      - "pass"
+  redteam_doctrine:
+    id: "GATE-REDTEAM-DOCTRINE"
+    description: "Redteam Doctrine deterministic PR verification gates."
+    unresolvedSymbols: 0
+    secretsFound: 0
+    unmappedClaims: 0
+    newSmells: 0
+  defect_invariants:
+    persistence_restore_symmetry:
+      id: "GATE-DEFECT-PERSISTENCE-SYMMETRY"
+      description: "Audit sibling fields and downstream consumers across snapshot/restore so suspend/resume never silently resets budgets or metrics."
+      pass_required: true
+    multi_pass_n_plus_1_guard:
+      id: "GATE-DEFECT-MULTIPASS-GUARD"
+      description: "Prevent repeated subtree/repository queries per evaluation pass (no 3x/6x N+1 scans)."
+      pass_required: true
+    exception_contract_consistency:
+      id: "GATE-DEFECT-EXCEPTION-CONTRACT"
+      description: "Throw typed domain exceptions on persistence/validation failures rather than raw IllegalArgumentException."
+      pass_required: true
+    observability_trajectory_capture:
+      id: "GATE-DEFECT-OBSERVABILITY-TRAJECTORY"
+      description: "Require structured checkpoint/restore/failure events and opt-in PII-redacted trajectory capture fields."
+      pass_required: true
+
+merge_policy:
+  fork_internal_auto_merge:
+    enabled: true
+    target_scope: "fork_only"
+    allowed_branch_patterns:
+      - "auto/arcade-*"
+      - "auto/fix-*"
+    required_vital_gates_pass_rate: 1.0
+  upstream_automation: false
+  upstream_approver: "tuannx"
+  workflow_triggers:
+    - "workflow_dispatch"
+  allow_cron_schedule: false
+
+pairs:
+  - id: "embabel-agent"
+    language: "jvm-kotlin"
+    lang_tag: "JVM"
+    upstream_repo: "embabel/embabel-agent"
+    upstream_default_branch: "main"
+    fork_repo: "AIKitLLC/embabel-agent"
+    fork_default_branch: "main"
+    reference_pair: true
+    guild:
+      - "OSS/Agent-Harness Guild (JVM+Cross)"
+    target_issues: []
+    excluded_closed_issues: []
+    state_paths:
+      metrics: "triage-state/embabel-agent/metrics.jsonl"
+      lessons: "triage-state/embabel-agent/lessons.json"
+      xref_index: "triage-state/embabel-agent/xref-index.json"
+      benchmarks_dir: "triage-state/embabel-agent/benchmarks"
+    build_files:
+      - "pom.xml"
+      - "spotbugs-concurrency.xml"
+      - "architecture.spec.json"
+    notes: "Gold reference pair; fork adds architecture.spec.json, .arcade-attest, .redteam, scripts/, and AGENTS.md."
+
+  - id: "spring-ai"
+    language: "jvm-java"
+    lang_tag: "JVM"
+    upstream_repo: "spring-projects/spring-ai"
+    upstream_default_branch: "main"
+    fork_repo: "AIKitLLC/spring-ai"
+    fork_default_branch: "main"
+    reference_pair: false
+    guild:
+      - "OSS/Agent-Harness Guild (JVM+Cross)"
+    target_issues:
+      - 7661
+    excluded_closed_issues:
+      - number: 7510
+        state: "closed"
+        closed_at: "2026-12-02T12:12:08Z"
+        title: "Missing session ID during streaming completion: possible empty-stream context loss in SessionMemoryAdvisor"
+        reason: "Already closed upstream on 2026-12-02; retained as historical reference only and excluded from active targets."
+    state_paths:
+      metrics: "triage-state/spring-ai/metrics.jsonl"
+      lessons: "triage-state/spring-ai/lessons.json"
+      xref_index: "triage-state/spring-ai/xref-index.json"
+      benchmarks_dir: "triage-state/spring-ai/benchmarks"
+    build_files:
+      - "pom.xml"
+      - "mvnw"
+      - ".editorconfig"
+    adapter_overrides:
+      build_test_cmd: "./mvnw -B -ntp verify"
+      lint_format_cmd: "./mvnw -B -ntp spring-javaformat:validate"
+    notes: "Active open upstream target #7661 (ToolCallingAdvisor forwards only the first SystemMessage when internal conversation history is disabled). GitHub Issues are disabled on AIKitLLC/spring-ai."
+
+  - id: "adk-java"
+    language: "jvm-java"
+    lang_tag: "JVM"
+    upstream_repo: "google/adk-java"
+    upstream_default_branch: "main"
+    fork_repo: "tuannx/adk-java"
+    fork_default_branch: "main"
+    reference_pair: false
+    guild:
+      - "OSS/Agent-Harness Guild (JVM+Cross)"
+    target_issues: []
+    excluded_closed_issues: []
+    state_paths:
+      metrics: "triage-state/adk-java/metrics.jsonl"
+      lessons: "triage-state/adk-java/lessons.json"
+      xref_index: "triage-state/adk-java/xref-index.json"
+      benchmarks_dir: "triage-state/adk-java/benchmarks"
+    build_files:
+      - "pom.xml"
+      - "mvnw"
+      - "license-checks.xml"
+      - "java.header"
+    adapter_overrides:
+      build_test_cmd: "./mvnw -B -ntp verify"
+    notes: "Upstream also includes integrations/. License headers checked via license-checks.xml and java.header."
+
+  - id: "cloudflare-agents"
+    language: "typescript"
+    lang_tag: "TS"
+    upstream_repo: "cloudflare/agents"
+    upstream_default_branch: "main"
+    fork_repo: "tuannx/agents"
+    fork_default_branch: "main"
+    reference_pair: false
+    guild:
+      - "OSS/Agent-Harness Guild (TS+Py+Cross)"
+    target_issues: []
+    excluded_closed_issues: []
+    state_paths:
+      metrics: "triage-state/cloudflare-agents/metrics.jsonl"
+      lessons: "triage-state/cloudflare-agents/lessons.json"
+      xref_index: "triage-state/cloudflare-agents/xref-index.json"
+      benchmarks_dir: "triage-state/cloudflare-agents/benchmarks"
+    build_files:
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "nx.json"
+      - ".oxlintrc.json"
+      - ".oxfmtrc.json"
+    adapter_overrides:
+      lint_format_cmd: "pnpm exec oxlint && pnpm exec oxfmt --check"
+    notes: "pnpm workspace managed with nx; lint/format configured via .oxlintrc.json and .oxfmtrc.json."
+
+  - id: "wayflow"
+    language: "python"
+    lang_tag: "PY"
+    upstream_repo: "oracle/wayflow"
+    upstream_default_branch: "main"
+    fork_repo: "tuannx/wayflow"
+    fork_default_branch: "main"
+    reference_pair: false
+    guild:
+      - "OSS/Agent-Harness Guild (TS+Py+Cross)"
+    target_issues: []
+    excluded_closed_issues: []
+    state_paths:
+      metrics: "triage-state/wayflow/metrics.jsonl"
+      lessons: "triage-state/wayflow/lessons.json"
+      xref_index: "triage-state/wayflow/xref-index.json"
+      benchmarks_dir: "triage-state/wayflow/benchmarks"
+    build_files:
+      - "pyproject.toml"
+      - "requirements-dev.txt"
+      - ".pre-commit-config.yaml"
+    notes: "No .github/ or AGENTS.md present at repository root."
+
+  - id: "agent-spec"
+    language: "python"
+    lang_tag: "PY"
+    upstream_repo: "oracle/agent-spec"
+    upstream_default_branch: "main"
+    fork_repo: "tuannx/agent-spec"
+    fork_default_branch: "main"
+    reference_pair: false
+    guild:
+      - "OSS/Agent-Harness Guild (TS+Py+Cross)"
+    target_issues: []
+    excluded_closed_issues: []
+    state_paths:
+      metrics: "triage-state/agent-spec/metrics.jsonl"
+      lessons: "triage-state/agent-spec/lessons.json"
+      xref_index: "triage-state/agent-spec/xref-index.json"
+      benchmarks_dir: "triage-state/agent-spec/benchmarks"
+    build_files:
+      - "pyproject.toml"
+      - "setup.cfg"
+      - ".pre-commit-config.yaml"
+      - "bandit.yaml"
+    notes: "Multi-language spec repo containing pyagentspec/ and tsagentspec/; security rules in bandit.yaml."
+
+  - id: "openbot"
+    language: "typescript"
+    lang_tag: "TS"
+    upstream_repo: "openbot-hub/openbot"
+    upstream_default_branch: "main"
+    fork_repo: "arcade-agent/openbot"
+    fork_default_branch: "main"
+    reference_pair: false
+    guild:
+      - "OSS/Agent-Harness Guild (TS+Py+Cross)"
+    target_issues: []
+    excluded_closed_issues: []
+    state_paths:
+      metrics: "triage-state/openbot/metrics.jsonl"
+      lessons: "triage-state/openbot/lessons.json"
+      xref_index: "triage-state/openbot/xref-index.json"
+      benchmarks_dir: "triage-state/openbot/benchmarks"
+    build_files:
+      - "package.json"
+      - "bun.lock"
+      - "bunfig.toml"
+      - "biome.json"
+      - "tsconfig.json"
+      - "vitest.config.ts"
+      - "knip.config.ts"
+    adapter_overrides:
+      build_test_cmd: "bun test"
+      lint_format_cmd: "bun x biome check ."
+    notes: "Uses bun (bun.lock, no pnpm-lock.yaml) and biome (biome.json) rather than pnpm/eslint/prettier."

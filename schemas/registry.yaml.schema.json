@@ -1,0 +1,696 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aikit.net/schemas/oss-maintainer-agent/registry.yaml.schema.json",
+  "title": "OSS Maintainer Agent Multi-Repo Pair Registry",
+  "description": "Schema validating registry.yaml, the single source of truth for the 7 registered upstream/fork pairs, language adapters, Vital Gates, Guild channels, state paths, and merge governance.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "seven_axes",
+    "guild_channels",
+    "branch_patterns",
+    "language_adapters",
+    "vital_gates",
+    "merge_policy",
+    "pairs"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "seven_axes": {
+      "type": "array",
+      "minItems": 7,
+      "maxItems": 7,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "WHY",
+          "SKY",
+          "Goals",
+          "Rules",
+          "Gates",
+          "Arch",
+          "Sec"
+        ]
+      }
+    },
+    "guild_channels": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "$ref": "#/$defs/guildChannel"
+      }
+    },
+    "branch_patterns": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sync",
+        "arcade",
+        "auto_fix",
+        "issue_fix"
+      ],
+      "properties": {
+        "sync": {
+          "type": "string",
+          "minLength": 1
+        },
+        "arcade": {
+          "type": "string",
+          "minLength": 1
+        },
+        "auto_fix": {
+          "type": "string",
+          "minLength": 1
+        },
+        "issue_fix": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "language_adapters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "jvm-kotlin",
+        "jvm-java",
+        "typescript",
+        "python"
+      ],
+      "properties": {
+        "jvm-kotlin": {
+          "$ref": "#/$defs/languageAdapter"
+        },
+        "jvm-java": {
+          "$ref": "#/$defs/languageAdapter"
+        },
+        "typescript": {
+          "$ref": "#/$defs/languageAdapter"
+        },
+        "python": {
+          "$ref": "#/$defs/languageAdapter"
+        }
+      }
+    },
+    "vital_gates": {
+      "$ref": "#/$defs/vitalGatesConfig"
+    },
+    "merge_policy": {
+      "$ref": "#/$defs/mergePolicy"
+    },
+    "pairs": {
+      "type": "array",
+      "minItems": 7,
+      "maxItems": 7,
+      "items": {
+        "$ref": "#/$defs/pairEntry"
+      }
+    }
+  },
+  "$defs": {
+    "projectId": {
+      "type": "string",
+      "enum": [
+        "embabel-agent",
+        "spring-ai",
+        "adk-java",
+        "cloudflare-agents",
+        "wayflow",
+        "agent-spec",
+        "openbot"
+      ]
+    },
+    "guildName": {
+      "type": "string",
+      "enum": [
+        "OSS/Agent-Harness Guild (JVM+Cross)",
+        "OSS/Agent-Harness Guild (TS+Py+Cross)"
+      ]
+    },
+    "repoSlug": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    },
+    "guildChannel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "language_tags",
+        "includes_cross_framework_lessons",
+        "description"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/guildName"
+        },
+        "language_tags": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "JVM",
+              "TS",
+              "PY",
+              "ALL"
+            ]
+          }
+        },
+        "includes_cross_framework_lessons": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "languageAdapter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lang_tag",
+        "build_test_cmd",
+        "lint_format_cmd",
+        "arcade_language",
+        "arcade_levels"
+      ],
+      "properties": {
+        "lang_tag": {
+          "type": "string",
+          "enum": [
+            "JVM",
+            "TS",
+            "PY"
+          ]
+        },
+        "build_test_cmd": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lint_format_cmd": {
+          "type": "string",
+          "minLength": 1
+        },
+        "arcade_language": {
+          "type": "string",
+          "enum": [
+            "kotlin",
+            "java",
+            "typescript",
+            "python"
+          ]
+        },
+        "arcade_levels": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "L1",
+            "L2"
+          ],
+          "properties": {
+            "L1": {
+              "type": "string",
+              "minLength": 1
+            },
+            "L2": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "requiredGate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "description",
+        "pass_required"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^GATE-[A-Z0-9-]+$"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pass_required": {
+          "const": true
+        }
+      }
+    },
+    "vitalGatesConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "build_test",
+        "lint_format",
+        "arcade_l1_l2",
+        "arcade_attest",
+        "redteam_doctrine",
+        "defect_invariants"
+      ],
+      "properties": {
+        "build_test": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/requiredGate"
+            },
+            {
+              "properties": {
+                "id": {
+                  "const": "GATE-BUILD-TEST"
+                }
+              }
+            }
+          ]
+        },
+        "lint_format": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/requiredGate"
+            },
+            {
+              "properties": {
+                "id": {
+                  "const": "GATE-LINT-FORMAT"
+                }
+              }
+            }
+          ]
+        },
+        "arcade_l1_l2": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "description",
+            "max_new_cycles",
+            "max_new_high_smells",
+            "min_balanced_architecture_score_delta"
+          ],
+          "properties": {
+            "id": {
+              "const": "GATE-ARCADE-L1-L2"
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1
+            },
+            "max_new_cycles": {
+              "const": 0
+            },
+            "max_new_high_smells": {
+              "const": 0
+            },
+            "min_balanced_architecture_score_delta": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "arcade_attest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "description",
+            "decision_record",
+            "allowed_verdicts"
+          ],
+          "properties": {
+            "id": {
+              "const": "GATE-ARCADE-ATTEST"
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1
+            },
+            "decision_record": {
+              "type": "string",
+              "minLength": 1
+            },
+            "allowed_verdicts": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "const": "pass"
+              }
+            }
+          }
+        },
+        "redteam_doctrine": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "description",
+            "unresolvedSymbols",
+            "secretsFound",
+            "unmappedClaims",
+            "newSmells"
+          ],
+          "properties": {
+            "id": {
+              "const": "GATE-REDTEAM-DOCTRINE"
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1
+            },
+            "unresolvedSymbols": {
+              "const": 0
+            },
+            "secretsFound": {
+              "const": 0
+            },
+            "unmappedClaims": {
+              "const": 0
+            },
+            "newSmells": {
+              "const": 0
+            }
+          }
+        },
+        "defect_invariants": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "persistence_restore_symmetry",
+            "multi_pass_n_plus_1_guard",
+            "exception_contract_consistency",
+            "observability_trajectory_capture"
+          ],
+          "properties": {
+            "persistence_restore_symmetry": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/requiredGate"
+                },
+                {
+                  "properties": {
+                    "id": {
+                      "const": "GATE-DEFECT-PERSISTENCE-SYMMETRY"
+                    }
+                  }
+                }
+              ]
+            },
+            "multi_pass_n_plus_1_guard": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/requiredGate"
+                },
+                {
+                  "properties": {
+                    "id": {
+                      "const": "GATE-DEFECT-MULTIPASS-GUARD"
+                    }
+                  }
+                }
+              ]
+            },
+            "exception_contract_consistency": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/requiredGate"
+                },
+                {
+                  "properties": {
+                    "id": {
+                      "const": "GATE-DEFECT-EXCEPTION-CONTRACT"
+                    }
+                  }
+                }
+              ]
+            },
+            "observability_trajectory_capture": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/requiredGate"
+                },
+                {
+                  "properties": {
+                    "id": {
+                      "const": "GATE-DEFECT-OBSERVABILITY-TRAJECTORY"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "mergePolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fork_internal_auto_merge",
+        "upstream_automation",
+        "upstream_approver",
+        "workflow_triggers",
+        "allow_cron_schedule"
+      ],
+      "properties": {
+        "fork_internal_auto_merge": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "target_scope",
+            "allowed_branch_patterns",
+            "required_vital_gates_pass_rate"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "target_scope": {
+              "const": "fork_only"
+            },
+            "allowed_branch_patterns": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "auto/arcade-*",
+                  "auto/fix-*"
+                ]
+              }
+            },
+            "required_vital_gates_pass_rate": {
+              "const": 1.0
+            }
+          }
+        },
+        "upstream_automation": {
+          "const": false
+        },
+        "upstream_approver": {
+          "const": "tuannx"
+        },
+        "workflow_triggers": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "const": "workflow_dispatch"
+          }
+        },
+        "allow_cron_schedule": {
+          "const": false
+        }
+      }
+    },
+    "excludedClosedIssue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "state",
+        "closed_at",
+        "title",
+        "reason"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "state": {
+          "const": "closed"
+        },
+        "closed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "statePaths": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "metrics",
+        "lessons",
+        "xref_index",
+        "benchmarks_dir"
+      ],
+      "properties": {
+        "metrics": {
+          "type": "string",
+          "pattern": "^triage-state/[a-z0-9-]+/metrics\\.jsonl$"
+        },
+        "lessons": {
+          "type": "string",
+          "pattern": "^triage-state/[a-z0-9-]+/lessons\\.json$"
+        },
+        "xref_index": {
+          "type": "string",
+          "pattern": "^triage-state/[a-z0-9-]+/xref-index\\.json$"
+        },
+        "benchmarks_dir": {
+          "type": "string",
+          "pattern": "^triage-state/[a-z0-9-]+/benchmarks$"
+        }
+      }
+    },
+    "adapterOverrides": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "build_test_cmd": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lint_format_cmd": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "pairEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "language",
+        "lang_tag",
+        "upstream_repo",
+        "upstream_default_branch",
+        "fork_repo",
+        "fork_default_branch",
+        "reference_pair",
+        "guild",
+        "target_issues",
+        "excluded_closed_issues",
+        "state_paths",
+        "build_files",
+        "notes"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/projectId"
+        },
+        "language": {
+          "type": "string",
+          "enum": [
+            "jvm-kotlin",
+            "jvm-java",
+            "typescript",
+            "python"
+          ]
+        },
+        "lang_tag": {
+          "type": "string",
+          "enum": [
+            "JVM",
+            "TS",
+            "PY"
+          ]
+        },
+        "upstream_repo": {
+          "$ref": "#/$defs/repoSlug"
+        },
+        "upstream_default_branch": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fork_repo": {
+          "$ref": "#/$defs/repoSlug"
+        },
+        "fork_default_branch": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reference_pair": {
+          "type": "boolean"
+        },
+        "guild": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/guildName"
+          }
+        },
+        "target_issues": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "excluded_closed_issues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/excludedClosedIssue"
+          }
+        },
+        "state_paths": {
+          "$ref": "#/$defs/statePaths"
+        },
+        "build_files": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "adapter_overrides": {
+          "$ref": "#/$defs/adapterOverrides"
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}
