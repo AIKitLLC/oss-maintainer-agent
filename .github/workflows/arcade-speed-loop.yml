@@ -2,7 +2,7 @@ name: ARCADE Speed Loop (auto-review -> merge -> re-dispatch)
 
 # Fast lane for the Embabel Agent improvement loop.
 #
-# It runs when an ARCADE optimizer run completes (workflow_run), on the 10-minute schedule,
+# It runs when an ARCADE optimizer run completes (workflow_run), on the 5-minute lightweight schedule,
 # on repository_dispatch(`arcade-speed-loop`), and via workflow_dispatch. It runs the existing
 # ForkPrReviewMergeAgent over open auto/arcade-* PRs:
 #   - requires the 4/4 CI checks to be green on the exact head SHA, the deterministic diff
@@ -15,8 +15,8 @@ name: ARCADE Speed Loop (auto-review -> merge -> re-dispatch)
 # group), so this workflow is an additive fast path. Disable it in the Actions tab to roll back.
 on:
   schedule:
-    # Lightweight 2-hour fallback (exits in ~2s via precheck when no open auto/* PRs exist).
-    - cron: "0 */2 * * *"
+    # Lightweight 5-minute precheck (exits in ~3s with no checkout/JDK when no auto/* PR is ready).
+    - cron: "*/5 * * * *"
   workflow_dispatch:
   repository_dispatch:
     types: [arcade-speed-loop]
@@ -43,6 +43,7 @@ jobs:
         id: check
         env:
           EVENT_NAME: ${{ github.event_name }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
@@ -50,8 +51,36 @@ jobs:
             echo "has_ready_pr=true" >> "${GITHUB_OUTPUT}"
             exit 0
           fi
-          PRS_JSON="$(curl -sfL -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/AIKitLLC/embabel-agent/pulls?state=open&per_page=30")"
+          gh_curl() {
+            local url="$1"
+            if [ -n "${GITHUB_TOKEN:-}" ]; then
+              local body http_code
+              body="$(mktemp)"
+              http_code="$(curl -sSL --retry 3 --retry-delay 2 --retry-all-errors \
+                --connect-timeout 10 --max-time 20 \
+                -H "Accept: application/vnd.github+json" \
+                -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+                -o "${body}" -w "%{http_code}" "${url}")" || {
+                rm -f "${body}"
+                return 1
+              }
+              if [ "${http_code}" -ge 200 ] && [ "${http_code}" -lt 300 ]; then
+                cat "${body}"
+                rm -f "${body}"
+                return 0
+              fi
+              rm -f "${body}"
+              if [ "${http_code}" != "401" ] && [ "${http_code}" != "403" ]; then
+                echo "GitHub API request failed with HTTP ${http_code}: ${url}" >&2
+                return 1
+              fi
+              echo "Token got HTTP ${http_code} on cross-repo public GET; retrying unauthenticated: ${url}" >&2
+            fi
+            curl -sfL --retry 3 --retry-delay 2 --retry-all-errors \
+              --connect-timeout 10 --max-time 20 \
+              -H "Accept: application/vnd.github+json" "${url}"
+          }
+          PRS_JSON="$(gh_curl "https://api.github.com/repos/AIKitLLC/embabel-agent/pulls?state=open&per_page=30")"
           MATCHING="$(printf '%s' "${PRS_JSON}" | jq -r '.[] | select(.head.ref | startswith("auto/arcade-") or startswith("auto/fix-")) | "\(.number) \(.head.sha)"')"
           if [ -z "${MATCHING}" ]; then
             echo "Open matching PRs on AIKitLLC/embabel-agent: 0"
@@ -63,11 +92,11 @@ jobs:
           while read -r pr_num head_sha; do
             [ -z "${pr_num}" ] && continue
             total_count=$((total_count + 1))
-            RUNS_JSON="$(curl -sfL -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/AIKitLLC/embabel-agent/commits/${head_sha}/check-runs?per_page=100")"
+            RUNS_JSON="$(gh_curl "https://api.github.com/repos/AIKitLLC/embabel-agent/commits/${head_sha}/check-runs?per_page=100")"
+            TOTAL="$(printf '%s' "${RUNS_JSON}" | jq '[(.check_runs // [])[]] | length')"
             PENDING="$(printf '%s' "${RUNS_JSON}" | jq '[(.check_runs // [])[] | select(.status == "queued" or .status == "in_progress")] | length')"
-            echo "PR #${pr_num} (${head_sha:0:9}): pending_check_runs=${PENDING}"
-            if [ "${PENDING}" -eq 0 ]; then
+            echo "PR #${pr_num} (${head_sha:0:9}): total_check_runs=${TOTAL} pending_check_runs=${PENDING}"
+            if [ "${TOTAL}" -gt 0 ] && [ "${PENDING}" -eq 0 ]; then
               ready_count=$((ready_count + 1))
             fi
           done <<< "${MATCHING}"

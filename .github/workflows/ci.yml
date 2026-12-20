@@ -166,8 +166,40 @@ jobs:
         run: |
           set -euo pipefail
           PYTHONPATH="maintainers/shared_py_codegraph_mcp" \
-            python3 -m unittest discover -s maintainers/shared_py_codegraph_mcp/tests -t maintainers/shared_py_codegraph_mcp -v
+            python3 -m unittest discover -s maintainers/shared_py_codegraph_mcp/tests -v
           PYTHONPATH="maintainers/shared_py_codegraph_mcp:maintainers/wayflow" \
-            python3 -m unittest discover -s maintainers/wayflow/tests -t maintainers/wayflow -v
+            python3 -m unittest discover -s maintainers/wayflow/tests -v
           PYTHONPATH="maintainers/shared_py_codegraph_mcp:maintainers/agent-spec" \
-            python3 -m unittest discover -s maintainers/agent-spec/tests -t maintainers/agent-spec -v
+            python3 -m unittest discover -s maintainers/agent-spec/tests -v
+
+  dogfood-jvm:
+    name: Dogfood JVM runtimes (spring-ai + adk-java)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Check if JVM dogfood harness exists
+        id: check
+        run: |
+          if [ ! -f registry.yaml ] || [ ! -f maintainers/spring-ai/pom.xml ] || [ ! -f maintainers/adk-java/pom.xml ]; then
+            echo "Skipping until multi-repo harness lands"
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Set up JDK 21 (Maven cache)
+        if: steps.check.outputs.present == 'true'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Run spring-ai and adk-java dogfood Maven tests
+        if: steps.check.outputs.present == 'true'
+        run: |
+          set -euo pipefail
+          mvn -B -ntp -T 1C -s .mvn/public-maven-settings.xml -f maintainers/spring-ai/pom.xml test
+          mvn -B -ntp -T 1C -s .mvn/public-maven-settings.xml -f maintainers/adk-java/pom.xml test
