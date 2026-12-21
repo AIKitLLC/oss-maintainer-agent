@@ -612,4 +612,136 @@ class ArcadeOptimizerHarnessTest {
             tmpDir.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun `blocks relocating or deleting classes registered in META-INF spring factories imports and services`() {
+        val tmpDir = Files.createTempDirectory("osm-meta-inf-guard-")
+        try {
+            val mod = "embabel-agent-autoconfigure/embabel-agent-platform-autoconfigure"
+            val modRoot = tmpDir.resolve(mod)
+
+            // 1. META-INF/spring.factories with multiline backslash continuation + third-party external class
+            val springFactories = modRoot.resolve("src/main/resources/META-INF/spring.factories")
+            Files.createDirectories(springFactories.parent)
+            Files.writeString(
+                springFactories,
+                """
+                # Spring Boot reflective factories
+                org.springframework.boot.env.EnvironmentPostProcessor=\
+                  com.embabel.agent.config.spi.EnvPostProcessor,\
+                  org.springframework.boot.env.SystemEnvironmentPropertySourceEnvironmentPostProcessor
+                org.springframework.boot.autoconfigure.AutoConfigurationImportFilter=com.embabel.agent.autoconfigure.platform.AgentPlatformAutoConfigurationFilter
+                """.trimIndent() + "\n",
+            )
+
+            // 2. META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
+            val autoImports = modRoot.resolve(
+                "src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports",
+            )
+            Files.createDirectories(autoImports.parent)
+            Files.writeString(
+                autoImports,
+                "com.embabel.agent.autoconfigure.platform.DecisionServiceRegistryAutoConfiguration\n",
+            )
+
+            // 3. META-INF/services/com.example.SpiContract
+            val serviceSpi = modRoot.resolve("src/main/resources/META-INF/services/com.example.SpiContract")
+            Files.createDirectories(serviceSpi.parent)
+            Files.writeString(serviceSpi, "com.embabel.agent.autoconfigure.platform.CustomSpiImpl # inline comment\n")
+
+            // Populate corresponding Java & Kotlin sources plus an unregistered helper
+            val filterJava = modRoot.resolve(
+                "src/main/java/com/embabel/agent/autoconfigure/platform/AgentPlatformAutoConfigurationFilter.java",
+            )
+            val envJava = modRoot.resolve("src/main/java/com/embabel/agent/config/spi/EnvPostProcessor.java")
+            val autoKt = modRoot.resolve(
+                "src/main/kotlin/com/embabel/agent/autoconfigure/platform/DecisionServiceRegistryAutoConfiguration.kt",
+            )
+            val spiKt = modRoot.resolve(
+                "src/main/kotlin/com/embabel/agent/autoconfigure/platform/SpiProviders.kt",
+            )
+            val helperJava = modRoot.resolve(
+                "src/main/java/com/embabel/agent/autoconfigure/platform/InternalHelper.java",
+            )
+            Files.createDirectories(filterJava.parent)
+            Files.createDirectories(envJava.parent)
+            Files.createDirectories(autoKt.parent)
+            Files.writeString(
+                filterJava,
+                "package com.embabel.agent.autoconfigure.platform;\npublic class AgentPlatformAutoConfigurationFilter {}\n",
+            )
+            Files.writeString(
+                envJava,
+                "package com.embabel.agent.config.spi;\npublic final class EnvPostProcessor {}\n",
+            )
+            Files.writeString(
+                autoKt,
+                "/* Apache License, Version 2.0 */\npackage com.embabel.agent.autoconfigure.platform\nclass DecisionServiceRegistryAutoConfiguration\n",
+            )
+            Files.writeString(
+                spiKt,
+                "/* Apache License, Version 2.0 */\npackage com.embabel.agent.autoconfigure.platform\nclass CustomSpiImpl\n",
+            )
+            Files.writeString(
+                helperJava,
+                "package com.embabel.agent.autoconfigure.platform;\nclass InternalHelper {}\n",
+            )
+
+            val tools = CodingWorkspaceTools(tmpDir, allowedModulePrefix = mod)
+
+            // Exact embabel-agent#71 failure mode: moving Java AutoConfigurationImportFilter to .mcp subpackage is rejected
+            val movedFilter = tools.moveFile(
+                "$mod/src/main/java/com/embabel/agent/autoconfigure/platform/AgentPlatformAutoConfigurationFilter.java",
+                "$mod/src/main/java/com/embabel/agent/autoconfigure/platform/mcp/AgentPlatformAutoConfigurationFilter.java",
+            )
+            assertFalse(movedFilter.ok, "Expected META-INF spring.factories class move to be blocked: ${movedFilter.output}")
+            assertTrue(movedFilter.output.contains("spring.factories"), movedFilter.output)
+            assertTrue(Files.isRegularFile(filterJava), "Original Java source must remain untouched")
+
+            // Moving Kotlin AutoConfiguration.imports class or multi-class file declaring ServiceLoader SPI is rejected
+            val movedAuto = tools.moveFile(
+                "$mod/src/main/kotlin/com/embabel/agent/autoconfigure/platform/DecisionServiceRegistryAutoConfiguration.kt",
+                "$mod/src/main/kotlin/com/embabel/agent/autoconfigure/platform/sub/DecisionServiceRegistryAutoConfiguration.kt",
+            )
+            assertFalse(movedAuto.ok)
+            assertTrue(movedAuto.output.contains("AutoConfiguration.imports"), movedAuto.output)
+
+            val deletedSpi = tools.deleteFile(
+                "$mod/src/main/kotlin/com/embabel/agent/autoconfigure/platform/SpiProviders.kt",
+            )
+            assertFalse(deletedSpi.ok)
+            assertTrue(deletedSpi.output.contains("META-INF/services/com.example.SpiContract"), deletedSpi.output)
+
+            // Moving an unregistered internal helper in the same module still succeeds
+            val movedHelper = tools.moveFile(
+                "$mod/src/main/java/com/embabel/agent/autoconfigure/platform/InternalHelper.java",
+                "$mod/src/main/java/com/embabel/agent/autoconfigure/platform/mcp/InternalHelper.java",
+            )
+            assertTrue(movedHelper.ok, movedHelper.output)
+
+            // Post-compile .class check ignores external Spring Boot classes in spring.factories
+            // while failing closed if any in-module registered .class is missing from target/classes
+            val classesDir = modRoot.resolve("target/classes")
+            val expectedClasses = listOf(
+                "com/embabel/agent/config/spi/EnvPostProcessor.class",
+                "com/embabel/agent/autoconfigure/platform/AgentPlatformAutoConfigurationFilter.class",
+                "com/embabel/agent/autoconfigure/platform/DecisionServiceRegistryAutoConfiguration.class",
+                "com/embabel/agent/autoconfigure/platform/CustomSpiImpl.class",
+            )
+            for (relCls in expectedClasses) {
+                val p = classesDir.resolve(relCls)
+                Files.createDirectories(p.parent)
+                Files.write(p, byteArrayOf(0xCA.toByte(), 0xFE.toByte(), 0xBA.toByte(), 0xBE.toByte()))
+            }
+            assertEquals(null, tools.verifyMetaInfCompiledClasses(mod))
+
+            // Simulate editFile renaming class / replacing with Kotlin typealias so .class is missing
+            Files.delete(classesDir.resolve("com/embabel/agent/autoconfigure/platform/CustomSpiImpl.class"))
+            val brokenVerify = tools.verifyMetaInfCompiledClasses(mod)
+            assertFalse(brokenVerify == null || brokenVerify.ok)
+            assertTrue(brokenVerify!!.output.contains("CustomSpiImpl"), brokenVerify.output)
+        } finally {
+            tmpDir.toFile().deleteRecursively()
+        }
+    }
 }
