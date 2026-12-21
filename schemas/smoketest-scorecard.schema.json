@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/AIKitLLC/oss-maintainer-agent/schemas/smoketest-scorecard.schema.json",
+  "title": "Read-Only 20-Repo Smoke-Test Scorecard",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "cohort",
+    "mode",
+    "mutation_policy",
+    "timestamp",
+    "rulite_mcp_version",
+    "summary",
+    "repos"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "cohort": { "type": "string", "minLength": 1 },
+    "mode": { "type": "string", "enum": ["live-read-only", "offline-smoke"] },
+    "mutation_policy": { "const": "read-only" },
+    "timestamp": { "type": "string", "minLength": 1 },
+    "rulite_mcp_version": { "type": "string", "minLength": 1 },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "ok", "errors", "ready_for_dogfood", "monorepo_scoped", "needs_tuning", "avg_readiness_score"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 1 },
+        "ok": { "type": "integer", "minimum": 0 },
+        "errors": { "type": "integer", "minimum": 0 },
+        "ready_for_dogfood": { "type": "integer", "minimum": 0 },
+        "monorepo_scoped": { "type": "integer", "minimum": 0 },
+        "needs_tuning": { "type": "integer", "minimum": 0 },
+        "avg_readiness_score": { "type": "number", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "repos": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "repo",
+          "rulite_lang",
+          "status",
+          "readiness_tier",
+          "readiness_score",
+          "stars",
+          "head_sha",
+          "files",
+          "nodes",
+          "edges",
+          "ingest_ms",
+          "arcade_ms",
+          "explore_ms",
+          "scc_count",
+          "largest_scc_size",
+          "largest_scc_pct",
+          "has_build_manifest",
+          "has_ci_workflows",
+          "has_lock_or_lint"
+        ],
+        "properties": {
+          "id": { "type": "string" },
+          "repo": { "type": "string" },
+          "rulite_lang": { "type": "string", "enum": ["python", "ts", "jvm", "rust"] },
+          "subpath": { "type": ["string", "null"] },
+          "status": { "type": "string", "enum": ["ok", "error", "offline-smoke"] },
+          "readiness_tier": { "type": "string", "enum": ["READY_FOR_DOGFOOD", "MONOREPO_SCOPED", "NEEDS_TUNING", "INGEST_ERROR", "OFFLINE_SMOKE"] },
+          "readiness_score": { "type": "number", "minimum": 0, "maximum": 100 },
+          "stars": { "type": "integer", "minimum": 0 },
+          "head_sha": { "type": "string" },
+          "files": { "type": "integer", "minimum": 0 },
+          "nodes": { "type": "integer", "minimum": 0 },
+          "edges": { "type": "integer", "minimum": 0 },
+          "ingest_ms": { "type": "number", "minimum": 0 },
+          "arcade_ms": { "type": "number", "minimum": 0 },
+          "explore_ms": { "type": "number", "minimum": 0 },
+          "scc_count": { "type": "integer", "minimum": 0 },
+          "largest_scc_size": { "type": "integer", "minimum": 0 },
+          "largest_scc_pct": { "type": "number", "minimum": 0, "maximum": 100 },
+          "has_build_manifest": { "type": "boolean" },
+          "has_ci_workflows": { "type": "boolean" },
+          "has_lock_or_lint": { "type": "boolean" },
+          "error": { "type": ["string", "null"] }
+        }
+      }
+    }
+  }
+}

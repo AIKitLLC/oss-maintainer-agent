@@ -1,16 +1,16 @@
 {
   "schema_version" : "1.0",
-  "run_label" : "wave5-95pct-cache-sim",
-  "commit_sha" : "369cb40e13da42fc6807006e24145494a6f4a7ee",
-  "timestamp" : "2026-12-21T20:05:24.940888331Z",
-  "composite_score" : 84.66,
-  "kv_prefix_cache_hit_rate_pct" : 96.06,
+  "run_label" : "pair-live:wayflow",
+  "commit_sha" : "pending-push",
+  "timestamp" : "2026-12-21T21:12:07.787875+00:00",
+  "composite_score" : 86.67,
+  "kv_prefix_cache_hit_rate_pct" : 96.65,
   "axis_scores" : [ {
     "key" : "ARCH",
     "label" : "Arch",
     "weight" : 0.2,
-    "score" : 73.72,
-    "weighted_contribution" : 14.74
+    "score" : 77.62,
+    "weighted_contribution" : 15.52
   }, {
     "key" : "GOALS",
     "label" : "Goals",
@@ -21,8 +21,8 @@
     "key" : "SKY",
     "label" : "SKY",
     "weight" : 0.1,
-    "score" : 95.64,
-    "weighted_contribution" : 9.56
+    "score" : 95.99,
+    "weighted_contribution" : 9.6
   }, {
     "key" : "GATES",
     "label" : "Gates",
@@ -45,21 +45,21 @@
     "key" : "WHY",
     "label" : "WHY",
     "weight" : 0.15,
-    "score" : 85.87,
-    "weighted_contribution" : 12.88
+    "score" : 93.87,
+    "weighted_contribution" : 14.08
   } ],
   "level_scores" : [ {
     "key" : "L1_ARCHITECTURE",
     "label" : "L1 Architecture & Code Quality",
     "weight" : 0.2,
-    "score" : 73.72,
-    "weighted_contribution" : 14.74
+    "score" : 77.62,
+    "weighted_contribution" : 15.52
   }, {
     "key" : "L2_EXECUTION_LLM",
     "label" : "L2 Execution, Delivery & LLM Cache",
     "weight" : 0.25,
-    "score" : 71.65,
-    "weighted_contribution" : 17.91
+    "score" : 71.8,
+    "weighted_contribution" : 17.95
   }, {
     "key" : "L3_CICD_CACHE",
     "label" : "L3 CI/CD Stability, Speed & Policy",
@@ -70,8 +70,8 @@
     "key" : "L4_SAFETY_LEARNING",
     "label" : "L4 Security, Self-Rebuild & Learning",
     "weight" : 0.3,
-    "score" : 92.0,
-    "weighted_contribution" : 27.6
+    "score" : 96.0,
+    "weighted_contribution" : 28.8
   } ],
   "vitals" : [ {
     "id" : "V01",
@@ -89,50 +89,50 @@
     "level" : "L1_ARCHITECTURE",
     "axis" : "ARCH",
     "weight" : 0.05,
-    "raw" : "1.0000 (Hub), 2 cycles (embabel)",
-    "score" : 90.0,
-    "weighted_contribution" : 4.5,
-    "source" : "Live ARCADE"
+    "raw" : "Hub nodes=1350 sccs=2 (largest 0.22%); embabel cycle PRs merged=3 (latest: #85, #70, #42)",
+    "score" : 95.0,
+    "weighted_contribution" : 4.75,
+    "source" : "Live ARCADE + PRs"
   }, {
     "id" : "V03",
     "name" : "Smell Reduction Rate",
     "level" : "L1_ARCHITECTURE",
     "axis" : "ARCH",
     "weight" : 0.05,
-    "raw" : "85 -> 82 (-3 smells)",
-    "score" : 75.0,
-    "weighted_contribution" : 3.75,
-    "source" : "Live ARCADE"
+    "raw" : "embabel auto merged=41/44 recent; cycle-break PRs=3",
+    "score" : 84.0,
+    "weighted_contribution" : 4.2,
+    "source" : "Live PRs"
   }, {
     "id" : "V04",
     "name" : "Codegraph MCP Coverage",
     "level" : "L1_ARCHITECTURE",
     "axis" : "ARCH",
     "weight" : 0.04,
-    "raw" : "rulite-mcp 0.2.0 live (7/7 repos)",
-    "score" : 95.0,
-    "weighted_contribution" : 3.8,
-    "source" : "Live MCP"
+    "raw" : "rulite-mcp 0.2.0+7e9bfc6a live (7/7 pairs + 20 smoketest repos; Hub 1350 nodes)",
+    "score" : 97.0,
+    "weighted_contribution" : 3.88,
+    "source" : "Live MCP 7e9bfc6a"
   }, {
     "id" : "V05",
     "name" : "LLM Prompt Cache Hit Rate",
     "level" : "L2_EXECUTION_LLM",
     "axis" : "SKY",
     "weight" : 0.06,
-    "raw" : "40-turn buildTurnPrompt sim=96.06%; usage_parse=true",
-    "score" : 96.06,
-    "weighted_contribution" : 5.76,
-    "source" : "VitalsSimulationRunner"
+    "raw" : "standalone AIKitLLC/wayflow-maintainer-agent sim=96.65% (live runs=0)",
+    "score" : 96.65,
+    "weighted_contribution" : 5.8,
+    "source" : "Standalone AIKitLLC/wayflow-maintainer-agent"
   }, {
     "id" : "V06",
     "name" : "Task Completion Rate",
     "level" : "L2_EXECUTION_LLM",
     "axis" : "GOALS",
     "weight" : 0.06,
-    "raw" : "2/5 recent tasks opened PR",
+    "raw" : "1/5 recent optimizer runs opened PR; 41 total recent auto PRs merged on embabel",
     "score" : 40.0,
     "weighted_contribution" : 2.4,
-    "source" : "Live Optimizer"
+    "source" : "Live Optimizer (#91)"
   }, {
     "id" : "V07",
     "name" : "Turn Efficiency Score",
@@ -219,9 +219,9 @@
     "level" : "L4_SAFETY_LEARNING",
     "axis" : "WHY",
     "weight" : 0.03,
-    "raw" : "wayflow/agent-spec=0, spring-ai=-2, cf=-13",
-    "score" : 68.0,
-    "weighted_contribution" : 2.04,
+    "raw" : "tuannx/wayflow ahead=0 behind=0 (identical)",
+    "score" : 100.0,
+    "weighted_contribution" : 3.0,
     "source" : "Live Compare"
   }, {
     "id" : "V16",
@@ -229,9 +229,9 @@
     "level" : "L4_SAFETY_LEARNING",
     "axis" : "WHY",
     "weight" : 0.04,
-    "raw" : "Hub #85..#90 + embabel #76,#82 merged",
-    "score" : 82.0,
-    "weighted_contribution" : 3.28,
+    "raw" : "embabel 41 merged auto PRs (incl. #85, #83, #82)",
+    "score" : 88.0,
+    "weighted_contribution" : 3.52,
     "source" : "Live PRs"
   }, {
     "id" : "V17",
