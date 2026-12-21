@@ -6,11 +6,11 @@
     "ahead" : 80,
     "behind" : 5,
     "inSync" : false,
-    "checkedAt" : "2026-12-21T03:00:48.273851627Z"
+    "checkedAt" : "2026-12-21T03:20:46.588674075Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-21T03:00:49.164666403Z",
+    "checkedAt" : "2026-12-21T03:20:47.556056233Z",
     "recentCiRuns" : [ {
       "id" : 50718070834,
       "workflowName" : "Deploy Snapshots",
@@ -28,8 +28,8 @@
     }, {
       "id" : 50718063776,
       "workflowName" : "Publish AIKitLLC Fork Packages (GitHub Packages)",
-      "status" : "in_progress",
-      "conclusion" : null,
+      "status" : "completed",
+      "conclusion" : "success",
       "createdAt" : "2026-12-21T03:00:15Z",
       "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50718063776"
     }, {
@@ -42,15 +42,15 @@
     }, {
       "id" : 50718063351,
       "workflowName" : "Arcade Architecture Analysis",
-      "status" : "in_progress",
-      "conclusion" : null,
+      "status" : "completed",
+      "conclusion" : "success",
       "createdAt" : "2026-12-21T03:00:15Z",
       "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50718063351"
     }, {
       "id" : 50718063295,
       "workflowName" : "CI (full)",
-      "status" : "in_progress",
-      "conclusion" : null,
+      "status" : "completed",
+      "conclusion" : "success",
       "createdAt" : "2026-12-21T03:00:15Z",
       "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50718063295"
     }, {
@@ -647,17 +647,6 @@
   "triagedCount" : 60,
   "items" : [ {
     "rank" : 1,
-    "number" : 2349,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2349",
-    "kind" : "BUG",
-    "score" : 0.9875,
-    "commentCount" : 5,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Lucene: chunks read back from the index get their own id as parentId",
-    "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=1.00: Issue describes incorrect parentId assignment and data leaks during deletion in Luce", "updated 2 day(s) ago" ]
-  }, {
-    "rank" : 2,
     "number" : 1813,
     "url" : "https://github.com/embabel/embabel-agent/issues/1813",
     "kind" : "BUG",
@@ -668,7 +657,7 @@
     "titleExcerpt" : "createObject with Google GenAI thinking fails: answer JSON never selected from multi-part response",
     "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 3 day(s) ago" ]
   }, {
-    "rank" : 3,
+    "rank" : 2,
     "number" : 2346,
     "url" : "https://github.com/embabel/embabel-agent/issues/2346",
     "kind" : "BUG",
@@ -678,6 +667,17 @@
     "coveredByForkPr" : null,
     "titleExcerpt" : "Async Tool as a vehicle to control slow tools (a.k.a LLM call timeout covers the whole tool loop, so slow tools trigger ",
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Timeout covers the entire tool loop instead of per-request, causing unintended retri", "updated 3 day(s) ago" ]
+  }, {
+    "rank" : 3,
+    "number" : 2349,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2349",
+    "kind" : "BUG",
+    "score" : 0.9818181818181819,
+    "commentCount" : 5,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "Lucene: chunks read back from the index get their own id as parentId",
+    "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=1.00: Issue describes incorrect parentId assignment and data leaks during deletion in Luce", "updated 3 day(s) ago" ]
   }, {
     "rank" : 4,
     "number" : 2315,
@@ -1307,39 +1307,39 @@
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago", "untrusted text contains agent-directed instructions; human review required" ]
   } ],
   "nextFixPlan" : {
-    "issueNumber" : 2349,
-    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2349",
+    "issueNumber" : 1813,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/1813",
     "targetRepo" : "AIKitLLC/embabel-agent",
-    "proposedBranch" : "fix/issue-2349-lucene-chunks-read-back-from-the-ind",
-    "summary" : "Reproduce and fix upstream #2349 (BUG) inside fork AIKitLLC/embabel-agent with regression tests first.",
-    "suspectedScope" : "Search fork for symbols: Lucene",
-    "testFirstSteps" : [ "Write a focused failing unit test reproducing the behavior described in #2349.", "Implement the minimal, type-safe fix on branch `fix/issue-2349-lucene-chunks-read-back-from-the-ind` in `AIKitLLC/embabel-agent` using one-way FQN package dependencies (no new intra-module cycles or smells).", "Run targeted module tests, formatting checks, and 2-level ARCADE FQN + Redteam Doctrine gates; include before/after score deltas in the PR body." ],
-    "riskNotes" : [ "Target fork `AIKitLLC/embabel-agent` only; upstream PR remains HOLD until owner approval.", "Enforce 0 Level-1 inter-module cycles, 0 new Level-2 per-module FQN smells, and reduce touched-module smells where safe without breaking public API.", "Check defect invariants: persistence/restore sibling symmetry (cost, embeddingCost, tokens/usage, timestamp, metrics listeners), single-pass repo queries (no N+1/3x childProcesses() walks), typed domain exceptions, and structured observability/trajectory hooks." ],
-    "generatedBy" : "deterministic-tdd-template",
+    "proposedBranch" : "fix/issue-1813-createobject-with-google-genai-think",
+    "summary" : "Fix SpringAiLlmMessageSender to select non-thought text generations for multi-part Google GenAI thinking responses instead of defaulting to the first generation (thought prose).",
+    "suspectedScope" : "embabel-agent-connectors/embabel-agent-spring-ai/src/main/kotlin/com/embabel/agent/springai/SpringAiLlmMessageSender.kt",
+    "testFirstSteps" : [ "Add a unit test in SpringAiLlmMessageSenderTest simulating multi-generation ChatResponse with thought generation first and JSON answer second.", "Update SpringAiLlmMessageSender to iterate over response.results, filtering out generations where metadata['isThought'] is true or picking the non-thought text ", "Verify the integration test GoogleGenAiChatIntegrationIT passes and architecture score remains unaffected." ],
+    "riskNotes" : [ "Ensure backward compatibility for existing multi-generation tool calls in Bedrock and other providers.", "Check observation and parse_status tracking invariants during structured output conversions." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite",
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-21T03:01:49.095711232Z",
-    "durationMs" : 67081,
+    "completedAt" : "2026-12-21T03:21:47.471267715Z",
+    "durationMs" : 66919,
     "cacheHits" : 43,
     "cacheMisses" : 12,
     "cacheHitRate" : 0.7818181818181819,
     "cacheEntries" : 144,
-    "llmCallsUsed" : 13,
+    "llmCallsUsed" : 12,
     "maxLlmCallsPerDay" : 100,
     "authMode" : "github-app",
     "stateBranch" : "triage-state",
-    "fixPlanCacheHit" : false,
+    "fixPlanCacheHit" : true,
     "installationScope" : "all",
     "runtimeEmbabelVersion" : "embabel-agent-api 1.5.6-SNAPSHOT (fork AIKitLLC/embabel-agent@d0c5cbc5e)",
     "rolling30d" : {
       "windowDays" : 30,
       "runCount" : 501,
       "p50DurationMs" : 8965,
-      "p95DurationMs" : 65639,
-      "avgCacheHitRate" : 0.9477627399530452,
-      "totalLlmCallsUsed" : 1672,
-      "totalLlmCallsSaved" : 27800,
+      "p95DurationMs" : 65708,
+      "avgCacheHitRate" : 0.947344796630067,
+      "totalLlmCallsUsed" : 1684,
+      "totalLlmCallsSaved" : 27786,
       "projectedRunsPerMonth" : 2160,
       "projectedMonthlyVcpuSeconds" : 38804.4,
       "projectedMonthlyGibSeconds" : 19402.2,
@@ -1350,10 +1350,10 @@
   },
   "arcadeHealth" : {
     "repo" : "AIKitLLC/embabel-agent",
-    "commitSha" : "b51db2814ae97fe9524a5ff2314ae1dd698a199c",
-    "workflowRunId" : 50716666251,
-    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50716666251",
-    "analyzedAt" : "2026-12-21T02:47:47.200844Z",
+    "commitSha" : "c1fbb3fb4b3c629ed6c3ed7693b8ddb7c6a5ff1b",
+    "workflowRunId" : 50718063351,
+    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50718063351",
+    "analyzedAt" : "2026-12-21T03:00:47.455668Z",
     "components" : 52,
     "entities" : 7233,
     "edges" : 44318,
@@ -1377,7 +1377,7 @@
     "level2CleanModules" : 39,
     "delta" : {
       "baselineCommitSha" : "7ec616a16272d5930683bafa90fe9faf3a425b90",
-      "snapshotCount" : 76,
+      "snapshotCount" : 77,
       "balancedScoreDelta" : 0.028600000000000014,
       "principleAlignmentDelta" : 1.0000000000010001E-4,
       "totalSmellsDelta" : -8,
@@ -1397,7 +1397,7 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-21T03:01:46.677389957Z",
+    "checkedAt" : "2026-12-21T03:21:44.735338241Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-,auto/fix-",
     "scannedOpenPrs" : 6,
