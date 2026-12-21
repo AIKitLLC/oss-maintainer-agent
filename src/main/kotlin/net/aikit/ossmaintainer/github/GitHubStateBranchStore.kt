@@ -65,6 +65,7 @@ class GitHubStateBranchStore(
     private val requestTimeout: Duration = Duration.ofSeconds(15),
     private val readTokenProvider: (() -> String?)? = null,
     private val writeTokenProvider: ((RepoRef) -> String?)? = null,
+    private val sleepFn: (Long) -> Unit = Thread::sleep,
 ) {
     private val mapper: JsonMapper = JsonMapper.builder().build()
     private val normalizedBaseUrl: String = baseUrl.trimEnd('/')
@@ -96,7 +97,12 @@ class GitHubStateBranchStore(
                 builder.header("Authorization", "Bearer $token")
             }
             val response = try {
-                httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                sendWithTransient5xxRetry(
+                    statusOf = { it.statusCode() },
+                    sleepFn = sleepFn,
+                ) {
+                    httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                }
             } catch (e: Exception) {
                 throw GitHubStateBranchException(
                     "GitHub GET ${uri.path} failed: ${Redactor.redact(e.message ?: e.javaClass.simpleName)}",

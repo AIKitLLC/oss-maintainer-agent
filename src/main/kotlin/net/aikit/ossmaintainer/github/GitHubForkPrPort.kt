@@ -107,6 +107,7 @@ class GitHubRestForkPrPort(
         .followRedirects(HttpClient.Redirect.NEVER)
         .build(),
     private val requestTimeout: Duration = Duration.ofSeconds(20),
+    private val sleepFn: (Long) -> Unit = Thread::sleep,
 ) : GitHubForkPrPort {
 
     private val mapper: JsonMapper = JsonMapper.builder().build()
@@ -357,7 +358,12 @@ class GitHubRestForkPrPort(
             builder.header("Authorization", "Bearer $token")
         }
         val response = try {
-            httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+            sendWithTransient5xxRetry(
+                statusOf = { it.statusCode() },
+                sleepFn = sleepFn,
+            ) {
+                httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+            }
         } catch (e: Exception) {
             throw GitHubForkPrException(
                 "GitHub GET ${uri.path} failed: ${Redactor.redact(e.message ?: e.javaClass.simpleName)}",

@@ -57,6 +57,7 @@ class GitHubRestReadPort(
     private val maxResponseBytes: Int = DEFAULT_MAX_RESPONSE_BYTES,
     private val defaultBranch: String = "main",
     private val tokenProvider: (() -> String?)? = null,
+    private val sleepFn: (Long) -> Unit = Thread::sleep,
 ) : GitHubReadPort {
 
     private val mapper: JsonMapper = JsonMapper.builder().build()
@@ -308,7 +309,13 @@ class GitHubRestReadPort(
         }
 
         val response = try {
-            httpClient.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofInputStream())
+            sendWithTransient5xxRetry(
+                statusOf = { it.statusCode() },
+                onRetry = { it.body().close() },
+                sleepFn = sleepFn,
+            ) {
+                httpClient.send(requestBuilder.build(), HttpResponse.BodyHandlers.ofInputStream())
+            }
         } catch (e: Exception) {
             throw GitHubReadException(
                 "GitHub GET failed for ${uri.path}: ${Redactor.redact(e.message ?: e.javaClass.simpleName)}",

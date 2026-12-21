@@ -67,3 +67,31 @@ class GuardedGitHubReadPort(private val delegate: GitHubReadPort, private val ga
         delegate.downloadWorkflowArtifactJson(repo, workflowRunId, artifactNames, jsonEntryNames)
     }
 }
+
+internal val TRANSIENT_GITHUB_HTTP_STATUSES: Set<Int> = setOf(500, 502, 503, 504)
+internal val TRANSIENT_GITHUB_BACKOFF_MS: List<Long> = listOf(500L, 1_500L)
+
+/**
+ * Retries strictly idempotent GitHub HTTP calls on transient 5xx responses (500, 502, 503, 504)
+ * with bounded backoff (1 initial + 2 retries). Never retries 4xx or swallows safety-stop exceptions.
+ */
+internal fun <T> sendWithTransient5xxRetry(
+    statusOf: (T) -> Int,
+    onRetry: (T) -> Unit = {},
+    backoffMs: List<Long> = TRANSIENT_GITHUB_BACKOFF_MS,
+    sleepFn: (Long) -> Unit = Thread::sleep,
+    attempt: () -> T,
+): T {
+    val maxAttempts = backoffMs.size + 1
+    var last: T? = null
+    for (idx in 0 until maxAttempts) {
+        val response = attempt()
+        last = response
+        if (statusOf(response) !in TRANSIENT_GITHUB_HTTP_STATUSES || idx >= backoffMs.size) {
+            return response
+        }
+        onRetry(response)
+        sleepFn(backoffMs[idx])
+    }
+    return checkNotNull(last)
+}

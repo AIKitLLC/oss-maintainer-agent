@@ -63,6 +63,7 @@ class GitHubAppTokenProvider(
         .followRedirects(HttpClient.Redirect.NEVER)
         .build(),
     private val requestTimeout: Duration = Duration.ofSeconds(15),
+    private val sleepFn: (Long) -> Unit = Thread::sleep,
 ) {
     private val mapper: JsonMapper = JsonMapper.builder().build()
     private val normalizedBaseUrl: String = baseUrl.trimEnd('/')
@@ -202,7 +203,12 @@ class GitHubAppTokenProvider(
                 .build()
 
             val response = try {
-                httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                sendWithTransient5xxRetry(
+                    statusOf = { it.statusCode() },
+                    sleepFn = sleepFn,
+                ) {
+                    httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                }
             } catch (e: Exception) {
                 throw GitHubAppAuthException(
                     "GitHub App token exchange failed: ${Redactor.redact(e.message ?: e.javaClass.simpleName)}",
