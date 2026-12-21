@@ -43,6 +43,7 @@ data class LlmCompletionRequest(
     val maxOutputTokens: Int = 256,
     val temperature: Double = 0.0,
     val reasoningEffort: String? = null,
+    val cacheRoutingKey: String? = null,
 ) {
     init {
         require(systemPrompt.isNotBlank()) { "systemPrompt must not be blank" }
@@ -51,6 +52,9 @@ data class LlmCompletionRequest(
         require(temperature in 0.0..1.0) { "temperature must be 0.0..1.0" }
         require(reasoningEffort == null || reasoningEffort in ALLOWED_REASONING_EFFORTS) {
             "reasoningEffort must be one of $ALLOWED_REASONING_EFFORTS (got '$reasoningEffort')"
+        }
+        require(cacheRoutingKey == null || (cacheRoutingKey.isNotBlank() && cacheRoutingKey.length <= 128)) {
+            "cacheRoutingKey must be non-blank and <= 128 chars"
         }
     }
 
@@ -571,8 +575,13 @@ class OpenAiCompatibleFreeLlmPort(
         if (supportsJsonObjectResponseFormat) {
             payload["response_format"] = mapOf("type" to "json_object")
         }
-        if (endpoint is LlmProviderEndpoint.DeepSeekApi && request.reasoningEffort != null) {
-            payload["reasoning_effort"] = request.reasoningEffort
+        if (endpoint is LlmProviderEndpoint.DeepSeekApi) {
+            if (request.reasoningEffort != null) {
+                payload["reasoning_effort"] = request.reasoningEffort
+            }
+            if (!request.cacheRoutingKey.isNullOrBlank()) {
+                payload["user_id"] = request.cacheRoutingKey
+            }
         }
         if (endpoint is LlmProviderEndpoint.OpenRouterFree) {
             payload["provider"] = mapOf("sort" to "throughput", "allow_fallbacks" to true)

@@ -202,6 +202,8 @@ class ArcadeCodeOptimizerAgent(
             taskHeader
         }
 
+        val readCache = mutableMapOf<String, Pair<Int, String>>()
+        val cacheRoutingKey = "osm-${request.targetRepoSlug.substringAfterLast('/')}"
         var totalPromptTokens = 0
         var totalCompletionTokens = 0
         var totalPromptCacheHitTokens = 0
@@ -229,6 +231,7 @@ class ArcadeCodeOptimizerAgent(
                         maxOutputTokens = 8192,
                         temperature = 0.0,
                         reasoningEffort = deepSeekReasoningEffort,
+                        cacheRoutingKey = cacheRoutingKey,
                     ),
                     onCall = { llmCalls++ },
                 )
@@ -318,7 +321,28 @@ class ArcadeCodeOptimizerAgent(
                 if (toolOutcome.result.isCompileError) compileFailures++
                 if (toolOutcome.result.isSpotlessError) spotlessFailures++
 
-                val boundedObs = compactObservation(toolName, toolOutcome.result.output)
+                val boundedObs = when {
+                    toolName == "read_file" && toolOutcome.result.ok -> {
+                        val relPath = args.path("path").asString("").trim()
+                        val startLine = args.path("startLine").asInt(1)
+                        val endLine = args.path("endLine").asInt(CodingWorkspaceTools.DEFAULT_READ_LINES)
+                        deduplicateReadObservation(
+                            readCache = readCache,
+                            cacheKey = "$relPath:$startLine-$endLine",
+                            relPath = relPath,
+                            turn = turn,
+                            content = compactObservation(toolName, toolOutcome.result.output),
+                        )
+                    }
+                    toolName in FILE_MUTATING_TOOLS && toolOutcome.result.ok -> {
+                        val p = args.path("path").asString("").trim()
+                        val src = args.path("src").asString("").trim()
+                        val dst = args.path("dst").asString("").trim()
+                        invalidateReadCache(readCache, listOf(p, src, dst))
+                        compactObservation(toolName, toolOutcome.result.output)
+                    }
+                    else -> compactObservation(toolName, toolOutcome.result.output)
+                }
                 turnObsParts += "[$toolName -> ${if (toolOutcome.result.ok) "OK" else "FAIL"}]\n$boundedObs"
                 // Stop batch early if an edit/maven step fails so the model sees the exact error immediately
                 if (!toolOutcome.result.ok && toolName in setOf("edit_file", "create_file", "run_maven")) {
@@ -674,12 +698,42 @@ class ArcadeCodeOptimizerAgent(
                 rawEntry.take(MAX_HISTORY_ENTRY_CHARS - 24) + "\n...[entry truncated]"
             }
 
+        internal val FILE_MUTATING_TOOLS: Set<String> = setOf("edit_file", "create_file", "delete_file", "move_file", "revert_file")
+
+        internal fun sha256Hex(text: String): String {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(text.toByteArray(java.nio.charset.StandardCharsets.UTF_8))
+            return digest.joinToString("") { "%02x".format(it) }
+        }
+
+        internal fun deduplicateReadObservation(
+            readCache: MutableMap<String, Pair<Int, String>>,
+            cacheKey: String,
+            relPath: String,
+            turn: Int,
+            content: String,
+        ): String {
+            val hash = sha256Hex(content)
+            val prev = readCache[cacheKey]
+            if (prev != null && prev.second == hash) {
+                return "[cache-ref: $relPath unchanged since Turn ${prev.first}]"
+            }
+            readCache[cacheKey] = turn to hash
+            return content
+        }
+
+        internal fun invalidateReadCache(readCache: MutableMap<String, Pair<Int, String>>, paths: List<String>) {
+            val prefixes = paths.filter { it.isNotBlank() }.map { "$it:" }
+            if (prefixes.isEmpty()) return
+            readCache.keys.removeIf { key -> prefixes.any { key.startsWith(it) } }
+        }
+
         /**
-         * KV-cache-stable turn prompt builder:
-         * 1. Static prefix (`taskHeader` + codegraph sidecar instructions) is 100% byte-identical across ALL turns.
+         * KV-cache-stable turn prompt builder targeting >= 95% DeepSeek prefix cache hits:
+         * 1. Static prefix (`taskHeader` + codegraph sidecar + JSON output contract) is 100% byte-identical across ALL turns.
          * 2. History header is constant (`## Execution History`) — never embeds `history.size`.
          * 3. History entries are strictly append-only (capped once at append time, never retroactively truncated).
-         * 4. Turn-specific reminders (including the Turn-1 requirement) live strictly in the dynamic tail.
+         * 4. Dynamic tail is an ultra-compact 1-line cursor (+ conditional flags only when triggered).
          */
         internal fun renderTurnPrompt(
             taskHeader: String,
@@ -700,6 +754,8 @@ class ArcadeCodeOptimizerAgent(
                 appendLine("- `semantic_search` (query, k=8)")
                 appendLine("These return affected symbols, fan-in hubs and related files in milliseconds; then read only the files they point to.")
             }
+            appendLine()
+            appendLine("Return strictly ONE raw JSON object: {\"thought\": \"...\", \"actions\": [{\"tool\": \"...\", \"args\": {...}}]} (1..10 actions per turn).")
             if (history.isNotEmpty()) {
                 appendLine()
                 appendLine("## Execution History")
@@ -708,20 +764,20 @@ class ArcadeCodeOptimizerAgent(
                 }
             }
             appendLine()
-            appendLine("## Turn $turn of $maxTurns (files edited so far: $editsAppliedSoFar / $maxFiles)")
+            append("Turn $turn/$maxTurns | edits=$editsAppliedSoFar/$maxFiles")
             if (hasCodeGraph && turn == 1) {
-                appendLine("FIRST TURN REQUIREMENT: begin your actions array with `graph_blast_radius` (plus optional graph_lookup/semantic_search). Do NOT start with five read_file calls.")
+                append(" | FIRST_TURN: start with graph_blast_radius")
             }
             if (editsAppliedSoFar > maxFiles) {
-                appendLine("BUDGET EXCEEDED: $editsAppliedSoFar changed files exceeds maxFiles=$maxFiles! Call `git_diff_summary` and `revert_file` on non-essential files to bring changed files <= $maxFiles before calling `finish`.")
+                append(" | BUDGET_EXCEEDED: revert non-essential files to <=$maxFiles")
             }
             if (turn >= 4 && editsAppliedSoFar == 0) {
-                appendLine("ACTION REQUIRED: You have made 0 file edits so far. Stop reading and start applying concrete `create_file` / `edit_file` refactoring actions NOW!")
+                append(" | EDIT_NOW: 0 edits so far")
             }
             if (turn >= maxTurns - 2) {
-                appendLine("URGENT: You are near the turn limit. Run `run_spotless_apply`, `run_maven`, `run_arcade`, and call `finish` if green!")
+                append(" | URGENT: run spotless/maven/arcade & finish")
             }
-            appendLine("Return strictly ONE raw JSON object: {\"thought\": \"...\", \"actions\": [{\"tool\": \"...\", \"args\": {...}}]} (1..10 actions per turn).")
+            appendLine()
         }
     }
 

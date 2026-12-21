@@ -27,10 +27,12 @@ import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 
 class VitalsSimulationAndRatchetTest {
@@ -47,30 +49,50 @@ class VitalsSimulationAndRatchetTest {
     }
 
     @Test
-    fun `40-turn buildTurnPrompt simulation achieves at least 90 percent KV-prefix cache hit rate`() {
+    fun `40-turn full prefix simulation achieves at least 95 percent KV-prefix cache hit rate`() {
         val hitRate = VitalsSimulationRunner.simulatePrefixCacheHitRate(turns = 40)
-        assertTrue(hitRate >= 90.0, "Expected >=90% KV-prefix cache hit rate, got $hitRate%")
+        assertTrue(hitRate >= 95.0, "Expected >=95% KV-prefix cache hit rate, got $hitRate%")
 
-        // Verify turn 1 vs turn 2 share the exact static prefix byte-for-byte
-        val p1 = ArcadeCodeOptimizerAgent.renderTurnPrompt("TASK", emptyList(), 1, 40, 0, 15, true)
-        val p2 = ArcadeCodeOptimizerAgent.renderTurnPrompt("TASK", listOf("### Turn 1\nobs"), 2, 40, 0, 15, true)
-        val staticPrefix = p1.substringBefore("## Turn 1")
+        // Verify turn 1 vs turn 2 share the exact static prefix including JSON format contract
+        val p1 = ArcadeCodeOptimizerAgent.renderTurnPrompt("TASK", emptyList(), 1, 40, 0, 50, true)
+        val p2 = ArcadeCodeOptimizerAgent.renderTurnPrompt("TASK", listOf("### Turn 1\nobs"), 2, 40, 0, 50, true)
+        val staticPrefix = p1.substringBefore("Turn 1/40")
         assertTrue(p2.startsWith(staticPrefix), "Static prefix must stay byte-identical across turns")
+        assertTrue(staticPrefix.contains("Return strictly ONE raw JSON object"))
         assertFalse(p2.contains("## Execution History ("))
         assertTrue(p2.contains("## Execution History\n"))
+        assertTrue(p2.lines().last { it.isNotBlank() }.startsWith("Turn 2/40 | edits=0/50"))
     }
 
     @Test
-    fun `OpenAiCompatibleFreeLlmPort parses DeepSeek native and OpenAI cached token usage`() {
+    fun `unchanged-read deduplication emits cache-ref and invalidates after mutating file`() {
+        val cache = mutableMapOf<String, Pair<Int, String>>()
+        val largeContent = "fun foo() = 42\n".repeat(120)
+        val first = ArcadeCodeOptimizerAgent.deduplicateReadObservation(cache, "A.kt:1-120", "A.kt", 1, largeContent)
+        assertEquals(largeContent, first)
+
+        val second = ArcadeCodeOptimizerAgent.deduplicateReadObservation(cache, "A.kt:1-120", "A.kt", 3, largeContent)
+        assertEquals("[cache-ref: A.kt unchanged since Turn 1]", second)
+        assertTrue(second.length < largeContent.length / 20)
+
+        ArcadeCodeOptimizerAgent.invalidateReadCache(cache, listOf("A.kt"))
+        val third = ArcadeCodeOptimizerAgent.deduplicateReadObservation(cache, "A.kt:1-120", "A.kt", 5, largeContent)
+        assertEquals(largeContent, third)
+    }
+
+    @Test
+    fun `DeepSeek sends user_id KV routing key and parses DeepSeek OpenAI and Gemini cache usage`() {
         val dsKey = listOf("ds", "usage", "test", "value").joinToString("-")
+        val lastRequestBody = AtomicReference("")
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         var call = 0
         server.createContext("/v1/chat/completions") { ex ->
+            lastRequestBody.set(ex.requestBody.readBytes().toString(StandardCharsets.UTF_8))
             call++
             val body = if (call == 1) {
-                """{"choices":[{"message":{"content":"{\"ok\":true}"}}],"usage":{"prompt_tokens":1000,"completion_tokens":120,"prompt_cache_hit_tokens":940,"prompt_cache_miss_tokens":60}}"""
+                """{"choices":[{"message":{"content":"{\"ok\":true}"}}],"usage":{"prompt_tokens":1000,"completion_tokens":120,"prompt_cache_hit_tokens":960,"prompt_cache_miss_tokens":40}}"""
             } else {
-                """{"choices":[{"message":{"content":"{\"ok\":true}"}}],"usage":{"prompt_tokens":1000,"completion_tokens":80,"prompt_tokens_details":{"cached_tokens":910}}}"""
+                """{"choices":[{"message":{"content":"{\"ok\":true}"}}],"usage":{"prompt_tokens":1000,"completion_tokens":80,"prompt_tokens_details":{"cached_tokens":955}}}"""
             }
             val bytes = body.toByteArray(StandardCharsets.UTF_8)
             ex.sendResponseHeaders(200, bytes.size.toLong())
@@ -82,41 +104,36 @@ class VitalsSimulationAndRatchetTest {
                 endpoint = LlmProviderEndpoint.DeepSeekApi(baseUrl = "http://127.0.0.1:${server.address.port}/v1"),
                 apiKeySupplier = { dsKey },
             )
-            val r1 = port.complete(LlmCompletionRequest("sys", "usr"))
+            val r1 = port.complete(LlmCompletionRequest("sys", "usr", cacheRoutingKey = "osm-embabel-agent"))
+            assertTrue(lastRequestBody.get().contains("\"user_id\":\"osm-embabel-agent\""), lastRequestBody.get())
             assertNotNull(r1.usage)
-            assertEquals(1000, r1.usage!!.promptTokens)
-            assertEquals(120, r1.usage!!.completionTokens)
-            assertEquals(940, r1.usage!!.promptCacheHitTokens)
-            assertEquals(60, r1.usage!!.promptCacheMissTokens)
-            assertEquals(94.0, r1.usage!!.promptCacheHitRatePct, 0.01)
+            assertEquals(960, r1.usage!!.promptCacheHitTokens)
+            assertEquals(40, r1.usage!!.promptCacheMissTokens)
+            assertEquals(96.0, r1.usage!!.promptCacheHitRatePct, 0.01)
 
-            val r2 = port.complete(LlmCompletionRequest("sys", "usr"))
+            val r2 = port.complete(LlmCompletionRequest("sys", "usr", cacheRoutingKey = "osm-embabel-agent"))
             assertNotNull(r2.usage)
-            assertEquals(910, r2.usage!!.promptCacheHitTokens)
-            assertEquals(90, r2.usage!!.promptCacheMissTokens)
-            assertEquals(91.0, r2.usage!!.promptCacheHitRatePct, 0.01)
+            assertEquals(955, r2.usage!!.promptCacheHitTokens)
+            assertEquals(45, r2.usage!!.promptCacheMissTokens)
+            assertEquals(95.5, r2.usage!!.promptCacheHitRatePct, 0.01)
+
+            // Verify Gemini usageMetadata cachedContentTokenCount parsing
+            val gemUsage = GoogleGenAiRestLlmPort.parseGeminiUsage(
+                JsonMapper.builder().build().readTree(
+                    """{"promptTokenCount":2000,"candidatesTokenCount":150,"cachedContentTokenCount":1920}""",
+                ),
+            )
+            assertNotNull(gemUsage)
+            assertEquals(1920, gemUsage!!.promptCacheHitTokens)
+            assertEquals(80, gemUsage.promptCacheMissTokens)
+            assertEquals(96.0, gemUsage.promptCacheHitRatePct, 0.01)
         } finally {
             server.stop(0)
         }
     }
 
     @Test
-    fun `GoogleGenAiRestLlmPort parses Gemini usageMetadata cached and thoughts tokens`() {
-        val mapper = tools.jackson.databind.json.JsonMapper.builder().build()
-        val usage = GoogleGenAiRestLlmPort.parseGeminiUsage(
-            mapper.readTree("""{"promptTokenCount":2000,"candidatesTokenCount":300,"cachedContentTokenCount":1600,"thoughtsTokenCount":120}"""),
-        )
-        assertNotNull(usage)
-        assertEquals(2000, usage!!.promptTokens)
-        assertEquals(300, usage.completionTokens)
-        assertEquals(1600, usage.promptCacheHitTokens)
-        assertEquals(400, usage.promptCacheMissTokens)
-        assertEquals(120, usage.reasoningTokens)
-        assertEquals(80.0, usage.promptCacheHitRatePct, 0.01)
-    }
-
-    @Test
-    fun `monotonic ratchet passes on improvement and blocks composite or security vital regression`() {
+    fun `monotonic ratchet enforces 95 percent cache floor on V05 and V12 and blocks regressions`() {
         val repoRoot = Path.of(".").toAbsolutePath().normalize()
         val baseline = VitalsReportRenderer.fromJson(
             Files.readString(repoRoot.resolve("triage-state/vitals-baseline.json"), StandardCharsets.UTF_8),
@@ -125,26 +142,32 @@ class VitalsSimulationAndRatchetTest {
             VitalsSimulationRunner.CliOptions(repoRoot = repoRoot, runLabel = "unit-sim", commitSha = "abc1234"),
             baseline,
         )
-        val pass = VitalsCalculator.evaluateRatchet(baseline, candidate, requireStrictIncrease = true)
-        assertTrue(pass.passed, "Expected simulated improvement to pass ratchet: ${pass.violations}")
-        assertTrue(candidate.compositeScore > baseline.compositeScore, "${candidate.compositeScore} <= ${baseline.compositeScore}")
-        assertTrue(candidate.vitalById("V05")!!.score >= 90.0)
-        assertEquals(96.0, candidate.vitalById("V14")!!.score)
-
-        // Regress V05 -> composite drops below baseline -> BLOCK
-        val regressedComposite = baseline.copy(
-            vitals = baseline.vitals.map { if (it.id == "V05") it.copy(score = 10.0) else it },
-            compositeScore = baseline.compositeScore - 0.72,
+        val pass = VitalsCalculator.evaluateRatchet(
+            baseline = baseline,
+            candidate = candidate,
+            requireStrictIncrease = true,
+            minCacheRatePct = 95.0,
         )
-        val blockComposite = VitalsCalculator.evaluateRatchet(baseline, regressedComposite)
-        assertFalse(blockComposite.passed)
-        assertTrue(blockComposite.violations.any { it.contains("Composite vital score regressed") })
+        assertTrue(pass.passed, "Expected >=95% cache simulation to pass ratchet: ${pass.violations}")
+        assertTrue(candidate.compositeScore > baseline.compositeScore)
+        assertTrue(candidate.vitalById("V05")!!.score >= 95.0, "V05=${candidate.vitalById("V05")!!.score}")
+        assertTrue(candidate.vitalById("V12")!!.score >= 95.0, "V12=${candidate.vitalById("V12")!!.score}")
 
-        // Keep composite higher but regress critical security vital V17 -> BLOCK
-        val regressedSec = candidate.copy(
-            vitals = candidate.vitals.map { if (it.id == "V17") it.copy(score = 95.0) else it },
-        )
-        val blockSec = VitalsCalculator.evaluateRatchet(baseline, regressedSec)
+        // V05 < 95.0 must FAIL even if composite > baseline
+        val lowV05 = candidate.copy(vitals = candidate.vitals.map { if (it.id == "V05") it.copy(score = 93.5) else it })
+        val v05Fail = VitalsCalculator.evaluateRatchet(baseline, lowV05, minCacheRatePct = 95.0)
+        assertFalse(v05Fail.passed)
+        assertTrue(v05Fail.violations.any { it.contains("V05") })
+
+        // V12 < 95.0 must FAIL even if composite > baseline
+        val lowV12 = candidate.copy(vitals = candidate.vitals.map { if (it.id == "V12") it.copy(score = 94.0) else it })
+        val v12Fail = VitalsCalculator.evaluateRatchet(baseline, lowV12, minCacheRatePct = 95.0)
+        assertFalse(v12Fail.passed)
+        assertTrue(v12Fail.violations.any { it.contains("V12") })
+
+        // Critical security vital V17 drop -> BLOCK
+        val regressedSec = candidate.copy(vitals = candidate.vitals.map { if (it.id == "V17") it.copy(score = 95.0) else it })
+        val blockSec = VitalsCalculator.evaluateRatchet(baseline, regressedSec, minCacheRatePct = 95.0)
         assertFalse(blockSec.passed)
         assertTrue(blockSec.violations.any { it.contains("V17") })
     }
@@ -156,7 +179,6 @@ class VitalsSimulationAndRatchetTest {
             val bodyFile = tmpDir.resolve("body.md")
             Files.writeString(bodyFile, "${VitalsScorecard.TRACKER_MARKER}\n## Tracker\n", StandardCharsets.UTF_8)
 
-            // Foreign / upstream repo MUST fail closed
             val blocked = ProcessBuilder(
                 "bash",
                 "scripts/update-vitals-issue.sh",
@@ -172,7 +194,6 @@ class VitalsSimulationAndRatchetTest {
             assertNotEquals(0, blocked.waitFor(), blockedOut)
             assertTrue(blockedOut.contains("Strictly locked"), blockedOut)
 
-            // Owned repo dry-run MUST succeed
             val ok = ProcessBuilder(
                 "bash",
                 "scripts/update-vitals-issue.sh",

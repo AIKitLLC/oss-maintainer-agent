@@ -180,14 +180,18 @@ object VitalsCalculator {
         )
     }
 
+    const val DEFAULT_MIN_CACHE_RATE_PCT = 95.0
+
     /**
-     * Monotonic ratchet gate: fails if composite score drops below baseline, or if any
-     * critical security vital (`V17`, `V18`) regresses.
+     * Monotonic ratchet gate: fails if composite score drops below baseline, if any
+     * critical security vital (`V17`, `V18`) regresses, or if `V05`/`V12` fall below
+     * [minCacheRatePct] when configured.
      */
     fun evaluateRatchet(
         baseline: VitalsScorecard,
         candidate: VitalsScorecard,
         requireStrictIncrease: Boolean = false,
+        minCacheRatePct: Double = 0.0,
     ): RatchetVerdict {
         val violations = mutableListOf<String>()
         val delta = round2(candidate.compositeScore - baseline.compositeScore)
@@ -218,6 +222,20 @@ object VitalsCalculator {
                     before,
                     after,
                 )
+            }
+        }
+        if (minCacheRatePct > 0.0) {
+            for (cacheId in listOf("V05", "V12")) {
+                val actual = candidate.vitalById(cacheId)?.score ?: 0.0
+                if (actual + 1e-6 < minCacheRatePct) {
+                    violations += String.format(
+                        java.util.Locale.US,
+                        "Cache vital %s below required floor: %.2f%% < %.2f%%",
+                        cacheId,
+                        actual,
+                        minCacheRatePct,
+                    )
+                }
             }
         }
         return RatchetVerdict(

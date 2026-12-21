@@ -45,12 +45,21 @@ object VitalsSimulationRunner {
         val outComment: Path? = null,
         val enforceRatchet: Boolean = false,
         val requireStrictIncrease: Boolean = false,
+        val minCacheRatePct: Double = VitalsCalculator.DEFAULT_MIN_CACHE_RATE_PCT,
+        val writePairVitals: Boolean = false,
         val runLabel: String = "pr-simulation",
         val commitSha: String = System.getenv("GITHUB_SHA")?.takeIf { it.isNotBlank() } ?: "local",
     )
 
-    /** Measures exact byte-level KV-prefix cache hit ratio over a 40-turn optimization session. */
+    /**
+     * Measures exact byte-level KV-prefix cache hit ratio over a 40-turn optimization session
+     * across the FULL DeepSeek request (`systemPrompt + userPrompt`), including unchanged-read dedup.
+     */
     fun simulatePrefixCacheHitRate(turns: Int = 40): Double {
+        val systemPrompt = net.aikit.ossmaintainer.harness.InstructionRegistry.renderSystemPrompt(
+            profile = net.aikit.ossmaintainer.harness.InstructionRegistry.loadInstructionProfile(null),
+            lessons = emptyList(),
+        )
         val staticHeader = buildString {
             appendLine("## Architecture Refactoring Task: `cycle-embabel-agent-ai`")
             appendLine("- **Target Module:** `embabel-agent-common/embabel-agent-ai`")
@@ -58,12 +67,13 @@ object VitalsSimulationRunner {
             appendLine("- **Preloaded Codegraph Blast Radius:** " + "node_sym_".repeat(120))
         }
         val history = mutableListOf<String>()
-        var previousPrompt = ""
+        val readCache = mutableMapOf<String, Pair<Int, String>>()
+        var previousPayload = ""
         var totalBytes = 0L
         var cachedPrefixBytes = 0L
 
         for (turn in 1..turns) {
-            val prompt = ArcadeCodeOptimizerAgent.renderTurnPrompt(
+            val userPrompt = ArcadeCodeOptimizerAgent.renderTurnPrompt(
                 taskHeader = staticHeader,
                 history = history,
                 turn = turn,
@@ -72,14 +82,24 @@ object VitalsSimulationRunner {
                 maxFiles = ForkPrReviewRequest.DEFAULT_MAX_FILES,
                 hasCodeGraph = true,
             )
-            val common = commonPrefixLength(previousPrompt, prompt)
-            totalBytes += prompt.length.toLong()
+            val fullPayload = "$systemPrompt\n$userPrompt"
+            val common = commonPrefixLength(previousPayload, fullPayload)
+            totalBytes += fullPayload.length.toLong()
             if (turn > 1) {
                 cachedPrefixBytes += common.toLong()
             }
-            previousPrompt = prompt
-            val obs = "### Turn $turn (read_file)\nThought: Inspecting module slice $turn\n" +
-                "Observation: " + "fun helper$turn() = $turn\n".repeat(18)
+            previousPayload = fullPayload
+
+            val targetSlice = "Module${turn % 6}.kt"
+            val rawRead = "fun helper${turn % 6}() = ${turn % 6}\n".repeat(18)
+            val deduped = ArcadeCodeOptimizerAgent.deduplicateReadObservation(
+                readCache = readCache,
+                cacheKey = "$targetSlice:1-120",
+                relPath = targetSlice,
+                turn = turn,
+                content = rawRead,
+            )
+            val obs = "### Turn $turn (read_file)\nThought: Inspecting $targetSlice\nObservation: $deduped"
             history += ArcadeCodeOptimizerAgent.capHistoryEntry(obs)
         }
         if (totalBytes == 0L) return 0.0
@@ -202,6 +222,10 @@ object VitalsSimulationRunner {
                 arg.startsWith("--out-comment=") -> opts = opts.copy(outComment = Path.of(arg.removePrefix("--out-comment=")))
                 arg.startsWith("--run-label=") -> opts = opts.copy(runLabel = arg.removePrefix("--run-label="))
                 arg.startsWith("--commit-sha=") -> opts = opts.copy(commitSha = arg.removePrefix("--commit-sha="))
+                arg.startsWith("--min-cache-rate=") -> opts = opts.copy(
+                    minCacheRatePct = arg.removePrefix("--min-cache-rate=").toDouble().coerceIn(0.0, 100.0),
+                )
+                arg == "--write-pair-vitals" -> opts = opts.copy(writePairVitals = true)
                 arg == "--enforce-ratchet" -> opts = opts.copy(enforceRatchet = true)
                 arg == "--require-strict-increase" -> opts = opts.copy(requireStrictIncrease = true)
                 else -> throw IllegalArgumentException("Unknown argument: $arg")
@@ -223,6 +247,7 @@ object VitalsSimulationRunner {
             baseline = baseline,
             candidate = candidate,
             requireStrictIncrease = options.requireStrictIncrease,
+            minCacheRatePct = options.minCacheRatePct,
         )
         val json = VitalsReportRenderer.toJson(candidate, ratchet)
         val md = VitalsReportRenderer.renderIssueBody(baseline, candidate, ratchet)
@@ -231,6 +256,14 @@ object VitalsSimulationRunner {
         options.outJson?.let { writeUtf8(it, json) }
         options.outMd?.let { writeUtf8(it, md) }
         options.outComment?.let { writeUtf8(it, comment) }
+        if (options.writePairVitals) {
+            val registry = PairRegistry.load(options.repoRoot.resolve("registry.yaml"))
+            val pairJson = VitalsReportRenderer.toJson(candidate, ratchet = null)
+            for (pair in registry.pairs) {
+                val outPath = options.repoRoot.resolve("triage-state/${pair.id}/vitals.json")
+                writeUtf8(outPath, pairJson)
+            }
+        }
         println(comment)
         if (options.enforceRatchet && !ratchet.passed) {
             System.err.println("VITALS RATCHET FAILED: ${ratchet.violations.joinToString("; ")}")
