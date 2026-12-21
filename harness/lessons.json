@@ -1,106 +1,106 @@
 [ {
-  "id" : "L-61837",
-  "rule" : "When relocating a class for ARCADE, pick a package already importing its dependencies (e.g. script->support) to avoid new upstream edges/cycles; avoid root package.",
+  "id" : "L-63867",
+  "rule" : "Moving entities to a sink: delete originals in same edit batch after wiring imports; leaving copies keeps ARCADE count unchanged and wastes turns.",
   "category" : "arcade",
-  "createdAt" : "2026-12-21T14:03:57.540529170Z",
+  "createdAt" : "2026-12-21T14:37:47.896644428Z",
   "appliedCount" : 0,
   "successCount" : 0
-}, {
-  "id" : "L-61005",
-  "rule" : "Typealias shims are invisible to Java: update Java imports/fixtures when moving types, and compile after each move batch.",
-  "category" : "kotlin",
-  "createdAt" : "2026-12-21T13:50:05.190621013Z",
-  "appliedCount" : 1,
-  "successCount" : 1
-}, {
-  "id" : "L-55857",
-  "rule" : "After first typealias shim batch, compile immediately before mass-reverting files; preserve generic bounds and avoid duplicate same-package aliases (redeclaration).",
-  "category" : "kotlin",
-  "createdAt" : "2026-12-21T12:24:17.674225573Z",
-  "appliedCount" : 3,
-  "successCount" : 2
 }, {
   "id" : "L-49504",
   "rule" : "Skip Kotlin typealias shims when moving types to cut Concern Overload: ARCADE counts aliases as entities, negating the move, and Java callers cannot use them.",
   "category" : "arcade",
   "createdAt" : "2026-12-21T10:38:24.732668485Z",
-  "appliedCount" : 9,
+  "appliedCount" : 10,
   "successCount" : 6
-}, {
-  "id" : "L-44987",
-  "rule" : "Split overloaded package in one large batch, run ARCADE immediately; inline dependency helpers causing cycles and grep same-package/test usages before moving.",
-  "category" : "arcade",
-  "createdAt" : "2026-12-21T09:23:07.302848367Z",
-  "appliedCount" : 11,
-  "successCount" : 7
-}, {
-  "id" : "L-50520",
-  "rule" : "ARCADE overload counts nested types per package; nesting won't help - move a zero-caller leaf file to a subpackage (6->5 cleared tools) instead.",
-  "category" : "arcade",
-  "createdAt" : "2026-12-21T10:55:20.862368856Z",
-  "appliedCount" : 8,
-  "successCount" : 5
 }, {
   "id" : "L-31361",
   "rule" : "After moves, grep old/new imports and compile same turn; move tools add bogus imports/stale refs. Plan ServiceLoader cycle-break before moving shared types.",
   "category" : "strategy",
   "createdAt" : "2026-12-21T05:36:01.336831141Z",
-  "appliedCount" : 21,
+  "appliedCount" : 22,
   "successCount" : 13
+}, {
+  "id" : "L-44987",
+  "rule" : "Split overloaded package in one large batch, run ARCADE immediately; inline dependency helpers causing cycles and grep same-package/test usages before moving.",
+  "category" : "arcade",
+  "createdAt" : "2026-12-21T09:23:07.302848367Z",
+  "appliedCount" : 12,
+  "successCount" : 7
 }, {
   "id" : "L-43321",
   "rule" : "After each package move, strip now-same-package imports and compile immediately (spotless+maven); late verification wasted budget on self-import/typealias errors.",
   "category" : "kotlin",
   "createdAt" : "2026-12-21T08:55:21.998725713Z",
-  "appliedCount" : 13,
+  "appliedCount" : 14,
   "successCount" : 8
-}, {
-  "id" : "L-39722",
-  "rule" : "Budget diff <=35 files from start: check git_diff_summary early, avoid test import churn, and don't rely on Kotlin typealiases for Java callers.",
-  "category" : "strategy",
-  "createdAt" : "2026-12-21T07:55:22.431489832Z",
-  "appliedCount" : 15,
-  "successCount" : 9
 }, {
   "id" : "L-32180",
   "rule" : "Immutable spring.factories/.imports FQCNs: nest compatibility shim inside host class, not top-level - avoids ARCADE 5-entity overload; Spring resolves nested names.",
   "category" : "arcade",
   "createdAt" : "2026-12-21T05:49:40.015829366Z",
-  "appliedCount" : 20,
+  "appliedCount" : 21,
   "successCount" : 12
+}, {
+  "id" : "L-39722",
+  "rule" : "Budget diff <=35 files from start: check git_diff_summary early, avoid test import churn, and don't rely on Kotlin typealiases for Java callers.",
+  "category" : "strategy",
+  "createdAt" : "2026-12-21T07:55:22.431489832Z",
+  "appliedCount" : 16,
+  "successCount" : 9
+}, {
+  "id" : "L-50520",
+  "rule" : "ARCADE overload counts nested types per package; nesting won't help - move a zero-caller leaf file to a subpackage (6->5 cleared tools) instead.",
+  "category" : "arcade",
+  "createdAt" : "2026-12-21T10:55:20.862368856Z",
+  "appliedCount" : 9,
+  "successCount" : 5
 }, {
   "id" : "L-37228",
   "rule" : "Moving Kotlin types: keep a Java-visible shim/typealias in old package; updating all Java/Kotlin callers bloats diff >35 and breaks same-package Java tests.",
   "category" : "kotlin",
   "createdAt" : "2026-12-21T07:13:48.293154511Z",
-  "appliedCount" : 17,
+  "appliedCount" : 18,
   "successCount" : 10
 }, {
   "id" : "L-34932",
   "rule" : "When moving Kotlin types/functions, repo-wide search old FQNs first; add typealias for types and delegating wrappers for functions in old package as shims.",
   "category" : "kotlin",
   "createdAt" : "2026-12-21T06:35:32.856674015Z",
-  "appliedCount" : 19,
+  "appliedCount" : 20,
   "successCount" : 11
+}, {
+  "id" : "L-61005",
+  "rule" : "Typealias shims are invisible to Java: update Java imports/fixtures when moving types, and compile after each move batch.",
+  "category" : "kotlin",
+  "createdAt" : "2026-12-21T13:50:05.190621013Z",
+  "appliedCount" : 2,
+  "successCount" : 1
+}, {
+  "id" : "L-55857",
+  "rule" : "After first typealias shim batch, compile immediately before mass-reverting files; preserve generic bounds and avoid duplicate same-package aliases (redeclaration).",
+  "category" : "kotlin",
+  "createdAt" : "2026-12-21T12:24:17.674225573Z",
+  "appliedCount" : 4,
+  "successCount" : 2
 }, {
   "id" : "L-51396",
   "rule" : "When moving a type from an overloaded package, grep repo-wide for old FQN in Java downstream; Kotlin typealias is invisible to Java—add a Java-visible shim at old FQN if needed.",
   "category" : "kotlin",
   "createdAt" : "2026-12-21T11:09:56.629635592Z",
-  "appliedCount" : 7,
+  "appliedCount" : 8,
   "successCount" : 4
 }, {
   "id" : "L-19636",
   "rule" : "Keep diff under gate: check git_diff_summary early, prefer minimal edits over mass moves, and never move Kotlin typealiases used by Java (invisible to Java).",
   "category" : "strategy",
   "createdAt" : "2026-12-21T02:20:36.707355307Z",
-  "appliedCount" : 29,
+  "appliedCount" : 30,
   "successCount" : 15
 }, {
   "id" : "L-16849",
   "rule" : "Check git_diff_summary early and keep changed files <=25; if over, revert the widest move first (auto-reverts callers) instead of adding shims, then re-verify Maven/ARCADE.",
   "category" : "strategy",
   "createdAt" : "2026-12-21T01:34:09.716953788Z",
-  "appliedCount" : 31,
+  "appliedCount" : 32,
   "successCount" : 16
 } ]
