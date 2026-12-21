@@ -4,13 +4,13 @@
   "dryRun" : false,
   "syncLag" : {
     "ahead" : 93,
-    "behind" : 5,
+    "behind" : 6,
     "inSync" : false,
-    "checkedAt" : "2026-12-21T14:21:56.553453548Z"
+    "checkedAt" : "2026-12-21T15:40:41.555204386Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-21T14:21:57.637083728Z",
+    "checkedAt" : "2026-12-21T15:40:42.635968044Z",
     "recentCiRuns" : [ {
       "id" : 50817638690,
       "workflowName" : "Build",
@@ -83,11 +83,19 @@
       "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50803306520"
     } ],
     "pullRequests" : [ {
+      "number" : 71,
+      "state" : "open",
+      "merged" : false,
+      "headBranch" : "auto/arcade-med-embabel-agent-platform-autoconfigure-platform",
+      "updatedAt" : "2026-12-21T15:29:25Z",
+      "titleExcerpt" : "refactor(embabel-agent-platform-autoconfigure): reduce medium ARCADE Concern Overload smell (platform)",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/pull/71"
+    }, {
       "number" : 83,
       "state" : "open",
       "merged" : false,
       "headBranch" : "auto/arcade-med-embabel-agent-skills-support",
-      "updatedAt" : "2026-12-21T14:04:29Z",
+      "updatedAt" : "2026-12-21T15:29:23Z",
       "titleExcerpt" : "refactor(embabel-agent-skills): reduce medium ARCADE Concern Overload smell (support)",
       "url" : "https://github.com/AIKitLLC/embabel-agent/pull/83"
     }, {
@@ -186,14 +194,6 @@
       "updatedAt" : "2026-12-21T06:46:46Z",
       "titleExcerpt" : "refactor(embabel-agent-shell): reduce medium ARCADE Concern Overload smell (shell)",
       "url" : "https://github.com/AIKitLLC/embabel-agent/pull/73"
-    }, {
-      "number" : 71,
-      "state" : "open",
-      "merged" : false,
-      "headBranch" : "auto/arcade-med-embabel-agent-platform-autoconfigure-platform",
-      "updatedAt" : "2026-12-21T06:03:59Z",
-      "titleExcerpt" : "refactor(embabel-agent-platform-autoconfigure): reduce medium ARCADE Concern Overload smell (platform)",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/pull/71"
     }, {
       "number" : 63,
       "state" : "closed",
@@ -905,6 +905,17 @@
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
     "rank" : 15,
+    "number" : 2365,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2365",
+    "kind" : "OTHER",
+    "score" : 0.36000000000000004,
+    "commentCount" : 0,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "terminateAgent can overwrite KILLED with TERMINATED when a kill races it",
+    "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
+  }, {
+    "rank" : 16,
     "number" : 2374,
     "url" : "https://github.com/embabel/embabel-agent/issues/2374",
     "kind" : "OTHER",
@@ -915,7 +926,7 @@
     "titleExcerpt" : "LLM data-binding retry: a NonRetryable failure is logged at WARN as a retry attempt",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 16,
+    "rank" : 17,
     "number" : 1739,
     "url" : "https://github.com/embabel/embabel-agent/issues/1739",
     "kind" : "OTHER",
@@ -926,7 +937,7 @@
     "titleExcerpt" : "Add Oracle RAG Module / Project",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 17,
+    "rank" : 18,
     "number" : 2039,
     "url" : "https://github.com/embabel/embabel-agent/issues/2039",
     "kind" : "OTHER",
@@ -937,7 +948,7 @@
     "titleExcerpt" : "Agent \"veto\" Plan checker interface",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 18,
+    "rank" : 19,
     "number" : 2347,
     "url" : "https://github.com/embabel/embabel-agent/issues/2347",
     "kind" : "OTHER",
@@ -948,7 +959,7 @@
     "titleExcerpt" : "Killing an agent process doesn't stop the work in progress",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 19,
+    "rank" : 20,
     "number" : 2130,
     "url" : "https://github.com/embabel/embabel-agent/issues/2130",
     "kind" : "OTHER",
@@ -959,7 +970,7 @@
     "titleExcerpt" : "Default the decision and classification families to a prompted LLM service when no decision provider is configured",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 2 day(s) ago" ]
   }, {
-    "rank" : 20,
+    "rank" : 21,
     "number" : 2165,
     "url" : "https://github.com/embabel/embabel-agent/issues/2165",
     "kind" : "OTHER",
@@ -970,7 +981,7 @@
     "titleExcerpt" : "Register Cloudflare chat and embedding models alongside its decision models",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 2 day(s) ago" ]
   }, {
-    "rank" : 21,
+    "rank" : 22,
     "number" : 2168,
     "url" : "https://github.com/embabel/embabel-agent/issues/2168",
     "kind" : "OTHER",
@@ -979,17 +990,6 @@
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Resolve decision and classification roles per call, like LLM roles",
-    "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 2 day(s) ago" ]
-  }, {
-    "rank" : 22,
-    "number" : 2365,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2365",
-    "kind" : "OTHER",
-    "score" : 0.34750000000000003,
-    "commentCount" : 0,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "terminateAgent can overwrite KILLED with TERMINATED when a kill races it",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 2 day(s) ago" ]
   }, {
     "rank" : 23,
@@ -1392,12 +1392,12 @@
     "number" : 1868,
     "url" : "https://github.com/embabel/embabel-agent/issues/1868",
     "kind" : "OTHER",
-    "score" : 0.1977358490566038,
+    "score" : 0.19750000000000004,
     "commentCount" : 0,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Guardrails - MLCommons Safety Standards Generalization",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: Issue proposes a new architecture for safety guardrails and provider abstractions.", "updated 129 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: Issue proposes a new architecture for safety guardrails and provider abstractions.", "updated 130 day(s) ago" ]
   }, {
     "rank" : 60,
     "number" : 2208,
@@ -1423,8 +1423,8 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-21T14:23:55.607765895Z",
-    "durationMs" : 124960,
+    "completedAt" : "2026-12-21T15:42:37.652469408Z",
+    "durationMs" : 121774,
     "cacheHits" : 43,
     "cacheMisses" : 12,
     "cacheHitRate" : 0.7818181818181819,
@@ -1439,16 +1439,16 @@
     "rolling30d" : {
       "windowDays" : 30,
       "runCount" : 501,
-      "p50DurationMs" : 9468,
-      "p95DurationMs" : 67293,
-      "avgCacheHitRate" : 0.9336867269514604,
-      "totalLlmCallsUsed" : 2071,
-      "totalLlmCallsSaved" : 27301,
+      "p50DurationMs" : 9524,
+      "p95DurationMs" : 70436,
+      "avgCacheHitRate" : 0.932055326377093,
+      "totalLlmCallsUsed" : 2115,
+      "totalLlmCallsSaved" : 27241,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 39890.88,
-      "projectedMonthlyGibSeconds" : 19945.44,
-      "freeTierVcpuPercent" : 22.161599999999996,
-      "freeTierGibPercent" : 5.540399999999999,
+      "projectedMonthlyVcpuSeconds" : 40011.840000000004,
+      "projectedMonthlyGibSeconds" : 20005.920000000002,
+      "freeTierVcpuPercent" : 22.2288,
+      "freeTierGibPercent" : 5.5572,
       "budgetWarning" : false
     }
   },
@@ -1501,20 +1501,11 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-21T14:23:55.603752655Z",
+    "checkedAt" : "2026-12-21T15:42:37.648456788Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-,auto/fix-",
     "scannedOpenPrs" : 2,
     "outcomes" : [ {
-      "prNumber" : 83,
-      "url" : "https://github.com/AIKitLLC/embabel-agent/pull/83",
-      "headBranch" : "auto/arcade-med-embabel-agent-skills-support",
-      "headSha" : "92fd8a18a930f193a019d4fcd1b1c813f53ce96a",
-      "auditStatus" : "BLOCKED_DIFF_POLICY",
-      "actionTaken" : "BLOCKED",
-      "branchDeleted" : false,
-      "summary" : "Changed file count 20 exceeds maxFiles=15"
-    }, {
       "prNumber" : 71,
       "url" : "https://github.com/AIKitLLC/embabel-agent/pull/71",
       "headBranch" : "auto/arcade-med-embabel-agent-platform-autoconfigure-platform",
@@ -1523,6 +1514,15 @@
       "actionTaken" : "BLOCKED",
       "branchDeleted" : false,
       "summary" : "Required CI job 'Maven verify (JDK 21)' completed with conclusion='failure'"
+    }, {
+      "prNumber" : 83,
+      "url" : "https://github.com/AIKitLLC/embabel-agent/pull/83",
+      "headBranch" : "auto/arcade-med-embabel-agent-skills-support",
+      "headSha" : "92fd8a18a930f193a019d4fcd1b1c813f53ce96a",
+      "auditStatus" : "BLOCKED_DIFF_POLICY",
+      "actionTaken" : "BLOCKED",
+      "branchDeleted" : false,
+      "summary" : "Changed file count 20 exceeds maxFiles=15"
     } ]
   }
 }
