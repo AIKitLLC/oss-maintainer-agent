@@ -663,6 +663,8 @@ object ArcadeOptimizerMain {
                             instructionProfile = profile,
                             activeLessons = activeLessons,
                             maxTurns = options.maxTurns,
+                            maxFiles = OptimizationRunRequest.maxFilesForTask(task.taskType),
+                            maxChangedLines = OptimizationRunRequest.maxChangedLinesForTask(task.taskType),
                             openPr = options.openPr,
                             rulite = ruliteEngine,
                             codeGraphHandle = codeGraphHandle,

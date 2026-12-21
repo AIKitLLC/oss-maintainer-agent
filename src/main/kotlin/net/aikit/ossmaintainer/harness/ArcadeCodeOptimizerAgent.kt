@@ -25,6 +25,7 @@ import net.aikit.ossmaintainer.llm.LlmCompletionRequest
 import net.aikit.ossmaintainer.llm.LlmCompletionResponse
 import net.aikit.ossmaintainer.llm.LlmProviderException
 import net.aikit.ossmaintainer.rulite.RuliteKnowledgeEngine
+import net.aikit.ossmaintainer.triage.ForkPrReviewRequest
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.nio.file.Path
@@ -41,8 +42,8 @@ data class OptimizationRunRequest(
     val instructionProfile: InstructionProfile,
     val activeLessons: List<HarnessLesson> = emptyList(),
     val maxTurns: Int = DEFAULT_MAX_TURNS,
-    val maxFiles: Int = 25,
-    val maxChangedLines: Int = 650,
+    val maxFiles: Int = ForkPrReviewRequest.DEFAULT_MAX_FILES,
+    val maxChangedLines: Int = ForkPrReviewRequest.DEFAULT_MAX_CHANGED_LINES,
     val openPr: Boolean = false,
     val rulite: RuliteKnowledgeEngine? = null,
     val codeGraphHandle: String? = null,
@@ -54,6 +55,12 @@ data class OptimizationRunRequest(
     companion object {
         const val MAX_TURNS_LIMIT = 100
         const val DEFAULT_MAX_TURNS = 100
+
+        fun maxFilesForTask(taskType: String): Int =
+            if (taskType == "cycle") ForkPrReviewRequest.DEFAULT_CYCLE_MAX_FILES else ForkPrReviewRequest.DEFAULT_MAX_FILES
+
+        fun maxChangedLinesForTask(taskType: String): Int =
+            if (taskType == "cycle") ForkPrReviewRequest.DEFAULT_CYCLE_MAX_CHANGED_LINES else ForkPrReviewRequest.DEFAULT_MAX_CHANGED_LINES
     }
 }
 
@@ -88,6 +95,11 @@ class ArcadeCodeOptimizerAgent(
 ) {
     private val mapper: JsonMapper = JsonMapper.builder().build()
     private val codegraphToolNames = setOf("graph_lookup", "graph_blast_radius", "semantic_search")
+
+    internal fun logTurnHeartbeat(turn: Int, maxTurns: Int, taskId: String, status: String) {
+        println("[turn $turn/$maxTurns] task=$taskId status=$status")
+        System.out.flush()
+    }
 
     internal fun isTransientLlmFailure(e: LlmProviderException): Boolean {
         val code = e.statusCode
@@ -151,6 +163,7 @@ class ArcadeCodeOptimizerAgent(
             appendLine("- **Repository:** `${request.targetRepoSlug}` (`main@${request.baseSha.take(9)}`)")
             appendLine("- **Target Module:** `${request.task.module}`")
             appendLine("- **Task ID:** `${request.task.taskId}` (`${request.task.taskType}`)")
+            appendLine("- **Diff Budget:** <= ${request.maxFiles} files, <= ${request.maxChangedLines} changed lines")
             appendLine("- **Objective:** ${request.task.description}")
             appendLine("- **Target Packages:** ${request.task.targetPackages.joinToString(", ") { "`$it`" }}")
             appendLine("- **Baseline ARCADE (repo-wide):** `cycles=${request.baselineSnapshot.totalCycles}`, `high_smells=${request.baselineSnapshot.totalHighSmells}`, `total_smells=${request.baselineSnapshot.totalSmells}`, `spec_errors=${request.baselineSnapshot.specErrors}`")
@@ -202,6 +215,7 @@ class ArcadeCodeOptimizerAgent(
                 failureCategory = "llm_error:${Redactor.excerpt(e.message ?: e.javaClass.simpleName, 80)}"
                 outcome = HarnessRunMetric.OUTCOME_FAILED_LLM
                 turnLog += "Turn $turn: LLM error: $failureCategory"
+                logTurnHeartbeat(turn, request.maxTurns, request.task.taskId, "llm_error")
                 break
             }
             lastModel = "${response.provider}/${response.model}"
@@ -211,6 +225,7 @@ class ArcadeCodeOptimizerAgent(
                 val errObs = "ERROR: Response was not valid JSON matching {\"thought\",\"actions\":[{\"tool\",\"args\"}]}. Return strictly ONE raw JSON object."
                 history += "### Turn $turn (INVALID JSON)\nObservation: $errObs"
                 turnLog += "Turn $turn: invalid JSON from model"
+                logTurnHeartbeat(turn, request.maxTurns, request.task.taskId, "invalid_json")
                 continue
             }
 
@@ -220,6 +235,7 @@ class ArcadeCodeOptimizerAgent(
                 val errObs = "ERROR: JSON missing non-empty 'actions' array (or 'tool' field). Example: {\"thought\":\"...\",\"actions\":[{\"tool\":\"read_file\",\"args\":{\"path\":\"...\"}}]}"
                 history += "### Turn $turn (EMPTY ACTIONS)\nThought: $thought\nObservation: $errObs"
                 turnLog += "Turn $turn [empty]: $thought"
+                logTurnHeartbeat(turn, request.maxTurns, request.task.taskId, "empty_actions")
                 continue
             }
 
@@ -251,12 +267,14 @@ class ArcadeCodeOptimizerAgent(
                         }
                         failureCategory = ""
                         turnLog += "Turn $turn [${turnToolsUsed.joinToString("+")} -> HARD_GATE PASS]: ${gateOutcome.message}"
+                        logTurnHeartbeat(turn, request.maxTurns, request.task.taskId, "finish_pass")
                         break
                     } else {
                         failureCategory = gateOutcome.failureCategory
                         outcome = gateOutcome.outcomeOnFail
                         turnObsParts += "[finish -> REJECTED by Hard Gate]:\n${gateOutcome.message}\nFix the blocking issue and verify before calling `finish` again."
                         turnLog += "Turn $turn [${turnToolsUsed.joinToString("+")} -> HARD_GATE REJECTED]: $failureCategory"
+                        logTurnHeartbeat(turn, request.maxTurns, request.task.taskId, "finish_rejected:$failureCategory")
                         break
                     }
                 }
@@ -286,6 +304,7 @@ class ArcadeCodeOptimizerAgent(
             if (turnObsParts.isNotEmpty()) {
                 turnLog += "Turn $turn [${turnToolsUsed.joinToString("+")}]: $thought"
                 history += "### Turn $turn (${turnToolsUsed.joinToString(", ")})\nThought: $thought\n" + turnObsParts.joinToString("\n\n")
+                logTurnHeartbeat(turn, request.maxTurns, request.task.taskId, turnToolsUsed.joinToString("+"))
             }
         }
 
