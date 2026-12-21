@@ -37,6 +37,7 @@ on:
           - dogfood-selfcheck
           - self-rebuild-rerun
           - register-studio-mcp
+          - fleet-status
       issue_number:
         description: "Upstream issue number for bug-fix-scaffold (read-only lookup, e.g. 7661 for spring-ai)"
         type: string
