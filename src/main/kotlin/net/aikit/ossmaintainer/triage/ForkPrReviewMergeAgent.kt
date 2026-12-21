@@ -88,9 +88,9 @@ data class ForkPrReviewRequest(
         const val DEFAULT_BRANCH_PREFIX = "auto/arcade-"
         const val CYCLE_BRANCH_PREFIX = "auto/arcade-cycle-"
         const val DEFAULT_MAX_FILES = 25
-        const val DEFAULT_MAX_CHANGED_LINES = 650
+        const val DEFAULT_MAX_CHANGED_LINES = 2_000
         const val DEFAULT_CYCLE_MAX_FILES = 35
-        const val DEFAULT_CYCLE_MAX_CHANGED_LINES = 1_000
+        const val DEFAULT_CYCLE_MAX_CHANGED_LINES = 2_000
         val DEFAULT_ALLOWED_AUTHORS = setOf(
             "tuannx",
             "aikit-oss-maintainer[bot]",
