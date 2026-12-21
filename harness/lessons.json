@@ -1,106 +1,106 @@
 [ {
-  "id" : "L-35459",
-  "rule" : "When splitting a god bean, share one state object across new beans in tests and add a delegating facade so existing test calls compile unchanged.",
-  "category" : "strategy",
-  "createdAt" : "2026-12-21T06:44:19.688871878Z",
+  "id" : "L-37459",
+  "rule" : "Don't split a provider from its result type into sibling packages; it creates scattered parasitic coupling. Keep them together, move only leaf utilities to leaf model.",
+  "category" : "arcade",
+  "createdAt" : "2026-12-21T07:17:39.972258973Z",
   "appliedCount" : 0,
   "successCount" : 0
 }, {
-  "id" : "L-34932",
-  "rule" : "When moving Kotlin types/functions, repo-wide search old FQNs first; add typealias for types and delegating wrappers for functions in old package as shims.",
+  "id" : "L-37228",
+  "rule" : "Moving Kotlin types: keep a Java-visible shim/typealias in old package; updating all Java/Kotlin callers bloats diff >35 and breaks same-package Java tests.",
   "category" : "kotlin",
-  "createdAt" : "2026-12-21T06:35:32.856674015Z",
+  "createdAt" : "2026-12-21T07:13:48.293154511Z",
   "appliedCount" : 1,
   "successCount" : 1
-}, {
-  "id" : "L-32180",
-  "rule" : "Immutable spring.factories/.imports FQCNs: nest compatibility shim inside host class, not top-level - avoids ARCADE 5-entity overload; Spring resolves nested names.",
-  "category" : "arcade",
-  "createdAt" : "2026-12-21T05:49:40.015829366Z",
-  "appliedCount" : 2,
-  "successCount" : 2
 }, {
   "id" : "L-31361",
   "rule" : "After moves, grep old/new imports and compile same turn; move tools add bogus imports/stale refs. Plan ServiceLoader cycle-break before moving shared types.",
   "category" : "strategy",
   "createdAt" : "2026-12-21T05:36:01.336831141Z",
-  "appliedCount" : 3,
+  "appliedCount" : 5,
+  "successCount" : 4
+}, {
+  "id" : "L-32180",
+  "rule" : "Immutable spring.factories/.imports FQCNs: nest compatibility shim inside host class, not top-level - avoids ARCADE 5-entity overload; Spring resolves nested names.",
+  "category" : "arcade",
+  "createdAt" : "2026-12-21T05:49:40.015829366Z",
+  "appliedCount" : 4,
   "successCount" : 3
+}, {
+  "id" : "L-34932",
+  "rule" : "When moving Kotlin types/functions, repo-wide search old FQNs first; add typealias for types and delegating wrappers for functions in old package as shims.",
+  "category" : "kotlin",
+  "createdAt" : "2026-12-21T06:35:32.856674015Z",
+  "appliedCount" : 3,
+  "successCount" : 2
 }, {
   "id" : "L-16849",
   "rule" : "Check git_diff_summary early and keep changed files <=25; if over, revert the widest move first (auto-reverts callers) instead of adding shims, then re-verify Maven/ARCADE.",
   "category" : "strategy",
   "createdAt" : "2026-12-21T01:34:09.716953788Z",
-  "appliedCount" : 13,
-  "successCount" : 6
+  "appliedCount" : 15,
+  "successCount" : 7
 }, {
   "id" : "L-19636",
   "rule" : "Keep diff under gate: check git_diff_summary early, prefer minimal edits over mass moves, and never move Kotlin typealiases used by Java (invisible to Java).",
   "category" : "strategy",
   "createdAt" : "2026-12-21T02:20:36.707355307Z",
-  "appliedCount" : 11,
-  "successCount" : 5
+  "appliedCount" : 13,
+  "successCount" : 6
 }, {
   "id" : "L-10509",
   "rule" : "When moving types, grep old FQCN in Java/Kotlin tests, compile-fixtures, and string literals; batch-fix all imports before Maven instead of iterating on truncated errors.",
   "category" : "strategy",
   "createdAt" : "2026-12-20T23:48:29.584248165Z",
-  "appliedCount" : 17,
-  "successCount" : 7
+  "appliedCount" : 19,
+  "successCount" : 8
 }, {
   "id" : "L-16463",
   "rule" : "Check git_diff_summary early and keep diff <25 files; prefer minimal cycle-break edits over bulk package moves even if Maven/ARCADE pass.",
   "category" : "strategy",
   "createdAt" : "2026-12-19T21:41:03.054442319Z",
-  "appliedCount" : 64,
-  "successCount" : 26
+  "appliedCount" : 66,
+  "successCount" : 27
 }, {
   "id" : "L-19379",
   "rule" : "Downstream missing SNAPSHOT artifact: local PASS won't clear gate. Don't retry finish; build/install upstream from root (-am -U, purge .lastUpdated) or stop as infra-blocked.",
   "category" : "maven",
   "createdAt" : "2026-12-19T22:29:39.181683177Z",
-  "appliedCount" : 62,
-  "successCount" : 25
+  "appliedCount" : 64,
+  "successCount" : 26
 }, {
   "id" : "L-87187",
   "rule" : "When moving Kotlin types/DSL functions, pre-add test shims: typealias (internal if needed) + wrapper functions; fix Java imports directly - Java can't see typealiases.",
   "category" : "kotlin",
   "createdAt" : "2026-12-20T17:19:47.905423321Z",
-  "appliedCount" : 35,
-  "successCount" : 14
+  "appliedCount" : 37,
+  "successCount" : 15
 }, {
   "id" : "L-82880",
   "rule" : "Check git diff --stat early: keep <25 files and <650 lines; avoid moving large files (counts all lines), prefer small in-place edits or revert large moves.",
   "category" : "strategy",
   "createdAt" : "2026-12-20T16:08:00.647250513Z",
-  "appliedCount" : 40,
-  "successCount" : 16
+  "appliedCount" : 42,
+  "successCount" : 17
 }, {
   "id" : "L-77175",
   "rule" : "Keep public spi types in original package for Java/downstream compat; break cycle via ServiceLoader provider, not moving types/typealias. Grep old FQCN strings.",
   "category" : "arcade",
   "createdAt" : "2026-12-20T14:32:55.771855069Z",
-  "appliedCount" : 45,
-  "successCount" : 18
-}, {
-  "id" : "L-79764",
-  "rule" : "If downstream gate fails on missing SNAPSHOT artifact, mvn install the exact upstream module providing it, not rebuild target module repeatedly.",
-  "category" : "maven",
-  "createdAt" : "2026-12-20T15:16:04.250468363Z",
-  "appliedCount" : 43,
-  "successCount" : 17
-}, {
-  "id" : "L-84066",
-  "rule" : "Before deleting/moving a Kotlin typealias, search_code all usages incl. Java/same-package tests; keep a typealias shim in old package if needed.",
-  "category" : "kotlin",
-  "createdAt" : "2026-12-20T16:27:46.957303002Z",
-  "appliedCount" : 38,
-  "successCount" : 15
+  "appliedCount" : 47,
+  "successCount" : 19
 }, {
   "id" : "L-90466",
   "rule" : "Check git_diff_summary early; keep moves minimal (<15 files) to break cycle. Avoid typealias shims for nested/Java/supertype types - they crash kapt and bloat diff.",
   "category" : "strategy",
   "createdAt" : "2026-12-20T18:14:26.191449623Z",
-  "appliedCount" : 33,
-  "successCount" : 13
+  "appliedCount" : 35,
+  "successCount" : 14
+}, {
+  "id" : "L-84066",
+  "rule" : "Before deleting/moving a Kotlin typealias, search_code all usages incl. Java/same-package tests; keep a typealias shim in old package if needed.",
+  "category" : "kotlin",
+  "createdAt" : "2026-12-20T16:27:46.957303002Z",
+  "appliedCount" : 40,
+  "successCount" : 16
 } ]
