@@ -546,4 +546,50 @@ class ForkPrReviewMergeAgentTest {
         val smellOverMaxReport = ForkPrReviewMergeAgent(portSmellOverMax, killOff, clock = fixedClock).reviewAll(ForkPrReviewRequest(autoMerge = true))
         assertEquals(ForkPrAuditStatus.BLOCKED_DIFF_POLICY, smellOverMaxReport.outcomes.first().auditStatus)
     }
+
+    @Test
+    fun `re-evaluates BLOCKED_CI_FAILED head after flaky CI re-run turns green without spinning on permanent blocks`() {
+        val pr = samplePr(number = 76, draft = false, headSha = "3a8ff2a50683e3feffc9f5d84c72376fee40e513")
+        // 1. After a prior BLOCKED_CI_FAILED (or legacy :BLOCKED) review, once 4/4 CI re-run passes, PR approves & merges
+        val portRecovered = FakeForkPrPort(
+            prs = mutableListOf(pr),
+            filesByPr = mutableMapOf(76 to cleanKotlinFiles()),
+            jobsBySha = mutableMapOf(pr.headSha to allGreenJobs()),
+            markersByPr = mutableMapOf(76 to setOf(ForkPrReviewMergeAgent.auditMarker(pr.headSha, "BLOCKED"))),
+        )
+        val recoveredReport = ForkPrReviewMergeAgent(portRecovered, killOff, clock = fixedClock)
+            .reviewAll(ForkPrReviewRequest(autoMerge = true))
+        assertEquals(ForkPrAuditStatus.APPROVED, recoveredReport.outcomes.first().auditStatus)
+        assertEquals(ForkPrExecutionAction.MERGED, recoveredReport.outcomes.first().actionTaken)
+        assertEquals(1, portRecovered.postedReviews.size)
+        assertTrue(portRecovered.postedReviews.single().third.contains("<!-- osm-pr-audit:3a8ff2a50683:APPROVED -->"))
+
+        // 2. If after CI recovery a non-CI gate (e.g. diff policy) blocks, it posts :BLOCKED_DIFF_POLICY once and skips duplicates
+        val tooManyFiles = (1..26).map { idx ->
+            ForkPrFile(
+                filename = "embabel-agent-common/embabel-agent-ai/src/main/kotlin/com/embabel/common/ai/File$idx.kt",
+                status = "modified",
+                additions = 5,
+                deletions = 5,
+                changes = 10,
+                patch = "@@ -1 +1 @@\n-val x$idx = 1\n+val x$idx = 2",
+            )
+        }
+        val portDiffBlocked = FakeForkPrPort(
+            prs = mutableListOf(pr),
+            filesByPr = mutableMapOf(76 to tooManyFiles),
+            jobsBySha = mutableMapOf(pr.headSha to allGreenJobs()),
+            markersByPr = mutableMapOf(76 to setOf(ForkPrReviewMergeAgent.auditMarker(pr.headSha, "BLOCKED"))),
+        )
+        val agent = ForkPrReviewMergeAgent(portDiffBlocked, killOff, clock = fixedClock)
+        val firstBlock = agent.reviewAll(ForkPrReviewRequest(autoMerge = true))
+        assertEquals(ForkPrAuditStatus.BLOCKED_DIFF_POLICY, firstBlock.outcomes.first().auditStatus)
+        assertEquals(1, portDiffBlocked.postedReviews.size)
+        val newMarker = ForkPrReviewMergeAgent.auditMarker(pr.headSha, ForkPrAuditStatus.BLOCKED_DIFF_POLICY.name)
+        assertTrue(portDiffBlocked.postedReviews.single().third.contains(newMarker))
+
+        portDiffBlocked.markersByPr[76] = setOf(ForkPrReviewMergeAgent.auditMarker(pr.headSha, "BLOCKED"), newMarker)
+        agent.reviewAll(ForkPrReviewRequest(autoMerge = true))
+        assertEquals(1, portDiffBlocked.postedReviews.size)
+    }
 }
