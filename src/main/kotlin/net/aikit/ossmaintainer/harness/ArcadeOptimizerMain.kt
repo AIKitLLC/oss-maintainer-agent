@@ -759,6 +759,25 @@ object ArcadeOptimizerMain {
         val summaryMd = buildString {
             appendLine(InstructionRegistry.formatScorecardMarkdown(scorecard, historicalMetrics))
             if (runResults.isNotEmpty()) {
+                val totalPrompt = runResults.sumOf { it.promptTokens }
+                val totalHit = runResults.sumOf { it.promptCacheHitTokens }
+                val totalMiss = runResults.sumOf { it.promptCacheMissTokens }
+                val totalCompletion = runResults.sumOf { it.completionTokens }
+                val cacheDenom = if (totalHit + totalMiss > 0) totalHit + totalMiss else totalPrompt
+                val hitRate = if (cacheDenom > 0) (totalHit.toDouble() * 100.0 / cacheDenom).coerceIn(0.0, 100.0) else 0.0
+                appendLine()
+                appendLine("### DeepSeek Prompt Cache Telemetry")
+                appendLine(
+                    String.format(
+                        java.util.Locale.US,
+                        "- **Prompt Cache Hit Rate:** `%.1f%%` (`hit=%d`, `miss=%d`, `prompt=%d`, `completion=%d`)",
+                        hitRate,
+                        totalHit,
+                        totalMiss,
+                        totalPrompt,
+                        totalCompletion,
+                    ),
+                )
                 appendLine()
                 appendLine("### Turn Trace (Latest Run)")
                 runResults.last().turnLog.forEach { appendLine("- $it") }

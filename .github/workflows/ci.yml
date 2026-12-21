@@ -54,6 +54,30 @@ jobs:
           echo "OSM_RULITE_MCP_BIN=$HOME/.local/bin/rulite-mcp" >> "$GITHUB_ENV"
       - name: Build and test
         run: mvn -B -ntp -T 1C verify
+      - name: Vitals 20-Metric PR Simulation & Monotonic Ratchet
+        run: |
+          set -euo pipefail
+          mvn -B -ntp -q -DskipTests dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs
+          APP_JAR="$(find target -maxdepth 1 -type f -name 'oss-maintainer-agent-*.jar' | head -n 1)"
+          mkdir -p target/vitals-out
+          java -cp "${APP_JAR}:target/libs/*" \
+            net.aikit.ossmaintainer.vitals.VitalsSimulationRunner \
+            --repo-root=. \
+            --baseline=triage-state/vitals-baseline.json \
+            --run-label="${GITHUB_EVENT_NAME}" \
+            --commit-sha="${GITHUB_SHA}" \
+            --out-json=target/vitals-out/scorecard.json \
+            --out-md=target/vitals-out/issue-body.md \
+            --out-comment=target/vitals-out/comment.md \
+            --enforce-ratchet
+          cat target/vitals-out/issue-body.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload vitals simulation artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vitals-scorecard
+          path: target/vitals-out/
+          if-no-files-found: error
+          retention-days: 14
 
   schemas-and-config:
     name: Schemas and config validation
@@ -110,6 +134,13 @@ jobs:
                       cfg = yaml.safe_load(fh)
                   Draft202012Validator(maint_schema).validate(cfg)
                   print(f"config ok: {path}")
+
+          vitals_schema = schemas.get("schemas/vitals-scorecard.schema.json")
+          if vitals_schema:
+              with open("triage-state/vitals-baseline.json", encoding="utf-8") as fh:
+                  baseline = json.load(fh)
+              Draft202012Validator(vitals_schema).validate(baseline)
+              print("config ok: triage-state/vitals-baseline.json")
           PY
 
   dogfood-ts:
@@ -210,3 +241,31 @@ jobs:
           set -euo pipefail
           mvn -B -ntp -T 1C -s .mvn/public-maven-settings.xml -f maintainers/spring-ai/pom.xml test
           mvn -B -ntp -T 1C -s .mvn/public-maven-settings.xml -f maintainers/adk-java/pom.xml test
+
+  update-vitals-issue:
+    name: Update living vitals tracker (#91)
+    needs: [build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vitals-scorecard
+          path: vitals-out
+      - name: Update living Issue #91 scorecard & append delta comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/update-vitals-issue.sh \
+            --repo AIKitLLC/oss-maintainer-agent \
+            --issue 91 \
+            --body-file vitals-out/issue-body.md \
+            --comment-file vitals-out/comment.md

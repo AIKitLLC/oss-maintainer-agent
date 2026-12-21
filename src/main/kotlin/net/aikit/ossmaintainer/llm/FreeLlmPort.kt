@@ -51,10 +51,29 @@ data class LlmCompletionRequest(
     }
 }
 
+data class LlmTokenUsage(
+    val promptTokens: Int = 0,
+    val completionTokens: Int = 0,
+    val promptCacheHitTokens: Int = 0,
+    val promptCacheMissTokens: Int = 0,
+) {
+    /** Prompt cache hit percentage (0.0..100.0), preferring hit/(hit+miss) when present. */
+    val promptCacheHitRatePct: Double
+        get() {
+            val denom = when {
+                promptCacheHitTokens + promptCacheMissTokens > 0 -> promptCacheHitTokens + promptCacheMissTokens
+                promptTokens > 0 -> promptTokens
+                else -> return 0.0
+            }
+            return ((promptCacheHitTokens.toDouble() * 100.0) / denom.toDouble()).coerceIn(0.0, 100.0)
+        }
+}
+
 data class LlmCompletionResponse(
     val text: String,
     val provider: String,
     val model: String,
+    val usage: LlmTokenUsage? = null,
 )
 
 class LlmProviderException(
@@ -569,7 +588,39 @@ class OpenAiCompatibleFreeLlmPort(
         if (text.isBlank()) {
             throw LlmProviderException(providerName, response.statusCode(), "$providerName returned empty choice content")
         }
-        return LlmCompletionResponse(text = text, provider = providerName, model = modelName)
+        val usage = parseOpenAiUsage(root.path("usage"))
+        return LlmCompletionResponse(text = text, provider = providerName, model = modelName, usage = usage)
+    }
+
+    internal companion object {
+        fun parseOpenAiUsage(usageNode: tools.jackson.databind.JsonNode): LlmTokenUsage? {
+            if (usageNode.isMissingNode || usageNode.isNull || !usageNode.isObject) return null
+            val promptTokens = usageNode.path("prompt_tokens").asInt(0).coerceAtLeast(0)
+            val completionTokens = usageNode.path("completion_tokens").asInt(0).coerceAtLeast(0)
+            val dsHitNode = usageNode.path("prompt_cache_hit_tokens")
+            val dsMissNode = usageNode.path("prompt_cache_miss_tokens")
+            val oaiCachedNode = usageNode.path("prompt_tokens_details").path("cached_tokens")
+            val hasDs = !dsHitNode.isMissingNode && !dsHitNode.isNull
+            val hasOai = !oaiCachedNode.isMissingNode && !oaiCachedNode.isNull
+            val cacheHit = when {
+                hasDs -> dsHitNode.asInt(0).coerceAtLeast(0)
+                hasOai -> oaiCachedNode.asInt(0).coerceAtLeast(0)
+                else -> 0
+            }
+            val cacheMiss = when {
+                !dsMissNode.isMissingNode && !dsMissNode.isNull -> dsMissNode.asInt(0).coerceAtLeast(0)
+                hasOai -> (promptTokens - cacheHit).coerceAtLeast(0)
+                hasDs -> (promptTokens - cacheHit).coerceAtLeast(0)
+                else -> 0
+            }
+            if (promptTokens == 0 && completionTokens == 0 && cacheHit == 0 && cacheMiss == 0) return null
+            return LlmTokenUsage(
+                promptTokens = promptTokens,
+                completionTokens = completionTokens,
+                promptCacheHitTokens = cacheHit,
+                promptCacheMissTokens = cacheMiss,
+            )
+        }
     }
 }
 

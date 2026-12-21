@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/AIKitLLC/oss-maintainer-agent/schemas/vitals-scorecard.schema.json",
+  "title": "20-Vital Multi-Level Weighted Axis Scorecard",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_label",
+    "commit_sha",
+    "timestamp",
+    "composite_score",
+    "kv_prefix_cache_hit_rate_pct",
+    "axis_scores",
+    "level_scores",
+    "vitals"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "run_label": {
+      "type": "string",
+      "minLength": 1
+    },
+    "commit_sha": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timestamp": {
+      "type": "string",
+      "minLength": 1
+    },
+    "composite_score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "kv_prefix_cache_hit_rate_pct": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "axis_scores": {
+      "type": "array",
+      "minItems": 7,
+      "maxItems": 7,
+      "items": {
+        "$ref": "#/$defs/groupScore"
+      }
+    },
+    "level_scores": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "$ref": "#/$defs/groupScore"
+      }
+    },
+    "vitals": {
+      "type": "array",
+      "minItems": 20,
+      "maxItems": 20,
+      "items": {
+        "$ref": "#/$defs/vitalEntry"
+      }
+    },
+    "ratchet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "passed",
+        "baseline_composite",
+        "candidate_composite",
+        "delta",
+        "violations"
+      ],
+      "properties": {
+        "passed": { "type": "boolean" },
+        "baseline_composite": { "type": "number", "minimum": 0, "maximum": 100 },
+        "candidate_composite": { "type": "number", "minimum": 0, "maximum": 100 },
+        "delta": { "type": "number" },
+        "violations": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "groupScore": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "label", "weight", "score", "weighted_contribution"],
+      "properties": {
+        "key": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "minLength": 1 },
+        "weight": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+        "score": { "type": "number", "minimum": 0, "maximum": 100 },
+        "weighted_contribution": { "type": "number", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "vitalEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "level",
+        "axis",
+        "weight",
+        "raw",
+        "score",
+        "weighted_contribution",
+        "source"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^V(0[1-9]|1[0-9]|20)$" },
+        "name": { "type": "string", "minLength": 1 },
+        "level": {
+          "type": "string",
+          "enum": [
+            "L1_ARCHITECTURE",
+            "L2_EXECUTION_LLM",
+            "L3_CICD_CACHE",
+            "L4_SAFETY_LEARNING"
+          ]
+        },
+        "axis": {
+          "type": "string",
+          "enum": ["ARCH", "GOALS", "SKY", "GATES", "RULES", "SEC", "WHY"]
+        },
+        "weight": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+        "raw": { "type": "string" },
+        "score": { "type": "number", "minimum": 0, "maximum": 100 },
+        "weighted_contribution": { "type": "number", "minimum": 0, "maximum": 100 },
+        "source": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}
