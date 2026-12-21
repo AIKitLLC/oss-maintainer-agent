@@ -577,11 +577,30 @@ object ArcadeOptimizerMain {
             println("Cooldown bypassed (--ignore-cooldown / OSM_OPTIMIZE_IGNORE_COOLDOWN=true)")
             emptySet()
         } else {
+            val moduleTreeCache = mutableMapOf<Pair<String, String>, Boolean>()
+            val currentModuleTrees = mutableMapOf<String, String?>()
             InstructionRegistry.cooldownTaskIds(
                 historicalMetrics,
                 currentBaseSha = baseSha,
                 maxConsecutiveFailures = 2,
                 cooldownWindow = java.time.Duration.ofHours(12),
+                moduleUnchangedSinceSha = { module, priorSha ->
+                    val normMod = module.trim('/')
+                    if (normMod.isEmpty()) {
+                        false
+                    } else {
+                        moduleTreeCache.getOrPut(normMod to priorSha) {
+                            val curTree = currentModuleTrees.getOrPut(normMod) {
+                                runCatching { runGit(options.targetDir, listOf("rev-parse", "$baseSha:$normMod")).trim() }
+                                    .getOrNull()?.takeIf { it.isNotEmpty() }
+                            }
+                            val oldTree = runCatching {
+                                runGit(options.targetDir, listOf("rev-parse", "$priorSha:$normMod")).trim()
+                            }.getOrNull()?.takeIf { it.isNotEmpty() }
+                            curTree != null && curTree == oldTree
+                        }
+                    }
+                },
             )
         }
 

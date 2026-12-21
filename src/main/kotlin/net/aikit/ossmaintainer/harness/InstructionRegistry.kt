@@ -319,16 +319,20 @@ object InstructionRegistry {
         maxConsecutiveFailures: Int = 2,
         cooldownWindow: Duration? = null,
         now: Instant = Instant.now(),
+        moduleUnchangedSinceSha: ((module: String, priorBaseSha: String) -> Boolean)? = null,
     ): Set<String> {
         val streaks = mutableMapOf<String, Int>()
         val lastFailureAt = mutableMapOf<String, Instant>()
         for (m in metrics) {
             if (m.taskId.isBlank() || m.outcome == HarnessRunMetric.OUTCOME_NO_TASKS) continue
             if (currentBaseSha.isNotBlank() && m.baseSha.isNotBlank() && !m.baseSha.startsWith(currentBaseSha.take(7))) {
-                // Reset streak when target repo HEAD moved forward (new code may unlock the refactor)
-                streaks[m.taskId] = 0
-                lastFailureAt.remove(m.taskId)
-                continue
+                val unchangedSubtree = m.module.isNotBlank() && moduleUnchangedSinceSha?.invoke(m.module, m.baseSha) == true
+                if (!unchangedSubtree) {
+                    // Reset streak when the task's module subtree moved forward (or when repo-wide SHA mode is used)
+                    streaks[m.taskId] = 0
+                    lastFailureAt.remove(m.taskId)
+                    continue
+                }
             }
             if (m.succeeded) {
                 streaks[m.taskId] = 0

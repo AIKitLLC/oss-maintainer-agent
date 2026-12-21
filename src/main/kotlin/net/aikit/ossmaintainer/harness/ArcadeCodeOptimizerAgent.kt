@@ -198,6 +198,7 @@ class ArcadeCodeOptimizerAgent(
                 turn = turn,
                 maxTurns = request.maxTurns,
                 editsAppliedSoFar = tools.gitDiffStats().changedFiles.size,
+                maxFiles = request.maxFiles,
                 hasCodeGraph = tools.hasCodeGraph(),
             )
 
@@ -461,6 +462,9 @@ class ArcadeCodeOptimizerAgent(
         "delete_file" -> ToolExecOutcome(
             tools.deleteFile(relPath = args.path("path").asString("")),
         )
+        "revert_file" -> ToolExecOutcome(
+            tools.revertFile(relPath = args.path("path").asString("")),
+        )
         "move_file" -> ToolExecOutcome(
             tools.moveFile(
                 fromPath = args.path("from").asString(args.path("fromPath").asString("")),
@@ -617,6 +621,7 @@ class ArcadeCodeOptimizerAgent(
         turn: Int,
         maxTurns: Int,
         editsAppliedSoFar: Int,
+        maxFiles: Int = OptimizationRunRequest.maxFilesForTask("high_smell"),
         hasCodeGraph: Boolean = false,
     ): String = buildString {
         appendLine(taskHeader)
@@ -646,7 +651,10 @@ class ArcadeCodeOptimizerAgent(
             }
         }
         appendLine()
-        appendLine("## Turn $turn of $maxTurns (files edited so far: $editsAppliedSoFar)")
+        appendLine("## Turn $turn of $maxTurns (files edited so far: $editsAppliedSoFar / $maxFiles)")
+        if (editsAppliedSoFar > maxFiles) {
+            appendLine("BUDGET EXCEEDED: $editsAppliedSoFar changed files exceeds maxFiles=$maxFiles! Call `git_diff_summary` and `revert_file` on non-essential files to bring changed files <= $maxFiles before calling `finish`.")
+        }
         if (turn >= 4 && editsAppliedSoFar == 0) {
             appendLine("ACTION REQUIRED: You have made 0 file edits so far. Stop reading and start applying concrete `create_file` / `edit_file` refactoring actions NOW!")
         }

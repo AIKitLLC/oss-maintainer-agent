@@ -744,4 +744,113 @@ class ArcadeOptimizerHarnessTest {
             tmpDir.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun `module-subtree cooldown preserves 12h streak across unrelated module merges and revertFile trims diff count`() {
+        // 1. Module-subtree cooldown: unrelated module commits advance HEAD without resetting unchanged module streak
+        val base1 = "aaaaaaa111111"
+        val base2 = "bbbbbbb222222"
+        val currentHead = "ccccccc333333"
+        val f1 = HarnessRunMetric(
+            runId = "opt-1",
+            timestamp = "2026-12-21T06:51:11Z",
+            instructionVersion = "v2.0",
+            model = "meta-model-api/muse-ember-1.1",
+            targetRepo = "AIKitLLC/embabel-agent",
+            module = "embabel-agent-common/embabel-agent-ai",
+            taskId = "cycle-embabel-agent-ai",
+            taskType = "cycle",
+            baseSha = base1,
+            turnsUsed = 65,
+            llmCalls = 65,
+            compileFailures = 6,
+            spotlessFailures = 0,
+            cyclesBefore = 2,
+            cyclesAfter = 1,
+            smellsBefore = 92,
+            smellsAfter = 90,
+            highSmellsBefore = 39,
+            highSmellsAfter = 35,
+            outcome = HarnessRunMetric.OUTCOME_FAILED_ARCADE,
+            failureCategory = "diff_too_many_files",
+            durationSec = 1352,
+        )
+        val otherWin = f1.copy(
+            runId = "opt-2",
+            timestamp = "2026-12-21T07:13:48Z",
+            module = "embabel-agent-code",
+            taskId = "med-embabel-agent-code-git",
+            taskType = "medium_smell",
+            outcome = HarnessRunMetric.OUTCOME_PR_OPENED,
+            failureCategory = "",
+            prUrl = "https://github.com/AIKitLLC/embabel-agent/pull/74",
+            durationSec = 223,
+        )
+        val f2 = f1.copy(
+            runId = "opt-3",
+            timestamp = "2026-12-21T07:19:06Z",
+            baseSha = base2,
+            durationSec = 2172,
+        )
+        val cooledWhenSubtreeUnchanged = InstructionRegistry.cooldownTaskIds(
+            metrics = listOf(f1, otherWin, f2),
+            currentBaseSha = currentHead,
+            maxConsecutiveFailures = 2,
+            cooldownWindow = java.time.Duration.ofHours(12),
+            now = java.time.Instant.parse("2026-12-21T08:15:00Z"),
+            moduleUnchangedSinceSha = { mod, _ -> mod == "embabel-agent-common/embabel-agent-ai" },
+        )
+        assertTrue("cycle-embabel-agent-ai" in cooledWhenSubtreeUnchanged)
+
+        val resetWhenSubtreeChanged = InstructionRegistry.cooldownTaskIds(
+            metrics = listOf(f1, otherWin, f2),
+            currentBaseSha = currentHead,
+            maxConsecutiveFailures = 2,
+            cooldownWindow = java.time.Duration.ofHours(12),
+            now = java.time.Instant.parse("2026-12-21T08:15:00Z"),
+            moduleUnchangedSinceSha = { _, _ -> false },
+        )
+        assertTrue(resetWhenSubtreeChanged.isEmpty())
+
+        // 2. revertFile restores modified/deleted tracked files and removes untracked files so changedFiles shrinks
+        val tmpDir = Files.createTempDirectory("osm-revert-file-")
+        try {
+            fun git(vararg args: String) {
+                val proc = ProcessBuilder(listOf("git") + args)
+                    .directory(tmpDir.toFile())
+                    .redirectErrorStream(true)
+                    .start()
+                val out = proc.inputStream.bufferedReader().readText()
+                assertEquals(0, proc.waitFor(), "git ${args.joinToString(" ")} failed: $out")
+            }
+            git("init")
+            git("config", "user.email", "test@example.invalid")
+            git("config", "user.name", "Test User")
+
+            val mod = "embabel-agent-code"
+            val trackedRel = "$mod/src/main/kotlin/com/example/Tracked.kt"
+            val trackedPath = tmpDir.resolve(trackedRel)
+            Files.createDirectories(trackedPath.parent)
+            Files.writeString(trackedPath, "/* Apache License, Version 2.0 */\npackage com.example\nclass Tracked\n")
+            git("add", ".")
+            git("commit", "-m", "initial")
+
+            val tools = CodingWorkspaceTools(tmpDir, allowedModulePrefix = mod)
+            assertTrue(tools.editFile(trackedRel, "class Tracked", "class Tracked(val x: Int)").ok)
+            val untrackedRel = "$mod/src/main/kotlin/com/example/Extra.kt"
+            assertTrue(tools.createFile(untrackedRel, "/* Apache License, Version 2.0 */\npackage com.example\nclass Extra\n").ok)
+            assertEquals(2, tools.gitDiffStats().changedFiles.size)
+
+            // Out-of-module revert is rejected
+            assertFalse(tools.revertFile("other-mod/src/main/kotlin/com/example/Other.kt").ok)
+
+            // Reverting both tracked and untracked files brings changedFiles back to 0
+            assertTrue(tools.revertFile(untrackedRel).ok)
+            assertEquals(1, tools.gitDiffStats().changedFiles.size)
+            assertTrue(tools.revertFile(trackedRel).ok)
+            assertEquals(0, tools.gitDiffStats().changedFiles.size)
+        } finally {
+            tmpDir.toFile().deleteRecursively()
+        }
+    }
 }
