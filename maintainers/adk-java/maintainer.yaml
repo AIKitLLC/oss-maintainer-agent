@@ -5,6 +5,7 @@ language: "jvm-java"
 lang_tag: "JVM"
 upstream_repo: "google/adk-java"
 fork_repo: "tuannx/adk-java"
+maintainer_repo: "AIKitLLC/adk-java-maintainer-agent"
 
 llm_provider:
   provider: "meta-model-api"

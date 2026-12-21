@@ -5,6 +5,7 @@ language: "jvm-kotlin"
 lang_tag: "JVM"
 upstream_repo: "embabel/embabel-agent"
 fork_repo: "AIKitLLC/embabel-agent"
+maintainer_repo: "AIKitLLC/oss-maintainer-agent"
 
 llm_provider:
   provider: "meta-model-api"

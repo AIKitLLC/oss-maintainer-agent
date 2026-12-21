@@ -155,6 +155,7 @@ data class MaintainerConfig(
     val langTag: String,
     val upstreamRepo: String,
     val forkRepo: String,
+    val maintainerRepo: String? = null,
     val llmProvider: LlmProviderConfig = LlmProviderConfig(),
     val dogfood: DogfoodConfig,
     val rulCodegraphMcp: RulCodegraphMcpConfig,
@@ -354,6 +355,11 @@ data class MaintainerConfig(
         if (fork == null) errors += "fork_repo '$forkRepo' must be valid owner/repo"
         if (upstreamRepo.equals(forkRepo, ignoreCase = true)) {
             errors += "upstream_repo and fork_repo must differ for project '$project'"
+        }
+        maintainerRepo?.let { slug ->
+            if (runCatching { RepoRef.parse(slug) }.isFailure) {
+                errors += "maintainer_repo '$slug' must be a valid owner/repo slug for project '$project'"
+            }
         }
 
         if (llmProvider.provider.isBlank()) {
@@ -628,6 +634,7 @@ data class MaintainerConfig(
                 langTag = requireString(root, "lang_tag", "root"),
                 upstreamRepo = requireString(root, "upstream_repo", "root"),
                 forkRepo = requireString(root, "fork_repo", "root"),
+                maintainerRepo = root["maintainer_repo"]?.toString()?.trim()?.takeIf { it.isNotEmpty() },
                 llmProvider = LlmProviderConfig(
                     provider = requireString(llmProviderMap, "provider", "llm_provider"),
                     baseUrl = requireString(llmProviderMap, "base_url", "llm_provider"),

@@ -230,6 +230,7 @@ data class RepoPair(
     val upstreamDefaultBranch: String,
     val forkRepo: String,
     val forkDefaultBranch: String,
+    val maintainerRepo: String,
     val referencePair: Boolean,
     val guild: List<String>,
     val targetIssues: List<Int>,
@@ -591,6 +592,9 @@ data class PairRegistry(
             if (forkParsed == null) {
                 errors += "Pair '${pair.id}' has invalid fork_repo '${pair.forkRepo}'"
             }
+            if (runCatching { RepoRef.parse(pair.maintainerRepo) }.isFailure) {
+                errors += "Pair '${pair.id}' has invalid maintainer_repo '${pair.maintainerRepo}'"
+            }
             if (pair.upstreamRepo.equals(pair.forkRepo, ignoreCase = true)) {
                 errors += "Pair '${pair.id}' upstream_repo and fork_repo must differ"
             }
@@ -791,6 +795,7 @@ data class PairRegistry(
                     upstreamDefaultBranch = requireString(m, "upstream_default_branch", ctx),
                     forkRepo = requireString(m, "fork_repo", ctx),
                     forkDefaultBranch = requireString(m, "fork_default_branch", ctx),
+                    maintainerRepo = requireString(m, "maintainer_repo", ctx),
                     referencePair = requireBoolean(m, "reference_pair", ctx),
                     guild = requireStringList(m, "guild", ctx),
                     targetIssues = optionalIntList(m, "target_issues", ctx),

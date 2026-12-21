@@ -4,6 +4,7 @@ language: "python"
 lang_tag: "PY"
 upstream_repo: "oracle/agent-spec"
 fork_repo: "tuannx/agent-spec"
+maintainer_repo: "AIKitLLC/agent-spec-maintainer"
 
 llm_provider:
   provider: "meta-model-api"

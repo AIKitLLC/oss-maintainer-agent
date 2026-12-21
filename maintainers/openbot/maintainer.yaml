@@ -9,6 +9,7 @@ language: "typescript"
 lang_tag: "TS"
 upstream_repo: "openbot-hub/openbot"
 fork_repo: "arcade-agent/openbot"
+maintainer_repo: "AIKitLLC/openbot-maintainer"
 
 llm_provider:
   provider: "meta-model-api"

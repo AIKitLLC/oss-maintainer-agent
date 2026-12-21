@@ -211,6 +211,7 @@ pairs:
     upstream_default_branch: "main"
     fork_repo: "AIKitLLC/embabel-agent"
     fork_default_branch: "main"
+    maintainer_repo: "AIKitLLC/oss-maintainer-agent"
     reference_pair: true
     guild:
       - "OSS/Agent-Harness Guild (JVM+Cross)"
@@ -240,6 +241,7 @@ pairs:
     upstream_default_branch: "main"
     fork_repo: "AIKitLLC/spring-ai"
     fork_default_branch: "main"
+    maintainer_repo: "AIKitLLC/spring-ai-maintainer-agent"
     reference_pair: false
     guild:
       - "OSS/Agent-Harness Guild (JVM+Cross)"
@@ -278,6 +280,7 @@ pairs:
     upstream_default_branch: "main"
     fork_repo: "tuannx/adk-java"
     fork_default_branch: "main"
+    maintainer_repo: "AIKitLLC/adk-java-maintainer-agent"
     reference_pair: false
     guild:
       - "OSS/Agent-Harness Guild (JVM+Cross)"
@@ -310,6 +313,7 @@ pairs:
     upstream_default_branch: "main"
     fork_repo: "tuannx/agents"
     fork_default_branch: "main"
+    maintainer_repo: "AIKitLLC/cloudflare-agents-maintainer"
     reference_pair: false
     guild:
       - "OSS/Agent-Harness Guild (TS+Py+Cross)"
@@ -345,6 +349,7 @@ pairs:
     upstream_default_branch: "main"
     fork_repo: "tuannx/wayflow"
     fork_default_branch: "main"
+    maintainer_repo: "AIKitLLC/wayflow-maintainer-agent"
     reference_pair: false
     guild:
       - "OSS/Agent-Harness Guild (TS+Py+Cross)"
@@ -375,6 +380,7 @@ pairs:
     upstream_default_branch: "main"
     fork_repo: "tuannx/agent-spec"
     fork_default_branch: "main"
+    maintainer_repo: "AIKitLLC/agent-spec-maintainer"
     reference_pair: false
     guild:
       - "OSS/Agent-Harness Guild (TS+Py+Cross)"
@@ -406,6 +412,7 @@ pairs:
     upstream_default_branch: "main"
     fork_repo: "arcade-agent/openbot"
     fork_default_branch: "main"
+    maintainer_repo: "AIKitLLC/openbot-maintainer"
     reference_pair: false
     guild:
       - "OSS/Agent-Harness Guild (TS+Py+Cross)"
