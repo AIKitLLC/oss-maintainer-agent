@@ -212,4 +212,57 @@ class VitalsSimulationAndRatchetTest {
             tmpDir.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun `live telemetry overlay updates V15 without overriding critical security guards or V05 floor`() {
+        val tmpDir = Files.createTempDirectory("osm-live-telemetry-")
+        try {
+            val repoRoot = Path.of(".").toAbsolutePath().normalize()
+            val baseline = VitalsReportRenderer.fromJson(
+                Files.readString(repoRoot.resolve("triage-state/vitals-baseline.json"), StandardCharsets.UTF_8),
+            )
+            val telemetryFile = tmpDir.resolve("live-telemetry.json")
+            Files.writeString(
+                telemetryFile,
+                """
+                {
+                  "vitals_overrides": {
+                    "V05": {"raw": "sim=96.06%; live=93.4%", "score": 93.4, "source": "Live"},
+                    "V15": {"raw": "6/7 forks behind=0", "score": 85.71, "source": "Live Compare"},
+                    "V17": {"raw": "tampered", "score": 10.0, "source": "Untrusted"}
+                  }
+                }
+                """.trimIndent(),
+                StandardCharsets.UTF_8,
+            )
+            val candidate = VitalsSimulationRunner.evaluateCandidate(
+                VitalsSimulationRunner.CliOptions(
+                    repoRoot = repoRoot,
+                    liveTelemetryPath = telemetryFile,
+                    runLabel = "live-test",
+                    commitSha = "deadbeef",
+                ),
+                baseline,
+            )
+            assertEquals(85.71, candidate.vitalById("V15")!!.score, 0.01)
+            assertTrue(candidate.vitalById("V05")!!.score >= 95.0, "V05 must not drop below deterministic sim floor")
+            assertTrue(candidate.vitalById("V05")!!.raw.contains("93.4%"))
+            assertEquals(100.0, candidate.vitalById("V17")!!.score, 0.01, "Critical security vital V17 cannot be overridden")
+        } finally {
+            tmpDir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `smoketest-registry declares 20 unique read-only repos across 4 languages`() {
+        val regPath = Path.of("smoketest-registry.yaml")
+        assertTrue(Files.isRegularFile(regPath), "smoketest-registry.yaml must exist")
+        val text = Files.readString(regPath, StandardCharsets.UTF_8)
+        assertTrue(text.contains("mutation_policy: \"read-only\""))
+        val ids = Regex("""^\s*-\s+id:\s*"([^"]+)"""", RegexOption.MULTILINE).findAll(text).map { it.groupValues[1] }.toList()
+        val langs = Regex("""^\s*rulite_lang:\s*"([^"]+)"""", RegexOption.MULTILINE).findAll(text).map { it.groupValues[1] }.toSet()
+        assertEquals(20, ids.size, "Expected 20 smoke-test repos, got ${ids.size}: $ids")
+        assertEquals(20, ids.toSet().size, "Smoke-test repo IDs must be unique")
+        assertEquals(setOf("python", "ts", "jvm", "rust"), langs)
+    }
 }

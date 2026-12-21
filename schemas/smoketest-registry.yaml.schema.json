@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/AIKitLLC/oss-maintainer-agent/schemas/smoketest-registry.yaml.schema.json",
+  "title": "Read-Only Smoke-Test Cohort Registry",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "cohort", "mutation_policy", "repos"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "cohort": { "type": "string", "minLength": 1 },
+    "mutation_policy": { "const": "read-only" },
+    "repos": {
+      "type": "array",
+      "minItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "repo", "default_branch", "rulite_lang", "category", "tier", "mutation_policy"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+          "repo": { "type": "string", "pattern": "^[^/]+/[^/]+$" },
+          "default_branch": { "type": "string", "minLength": 1 },
+          "rulite_lang": { "type": "string", "enum": ["python", "ts", "jvm", "rust"] },
+          "category": { "type": "string", "minLength": 1 },
+          "tier": { "const": "smoketest" },
+          "mutation_policy": { "const": "read-only" },
+          "subpath": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

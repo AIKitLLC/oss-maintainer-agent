@@ -147,7 +147,23 @@ jobs:
                       pair_doc = json.load(fh)
                   Draft202012Validator(vitals_schema).validate(pair_doc)
                   print(f"config ok: {path}")
+
+          smoke_reg_schema = schemas.get("schemas/smoketest-registry.yaml.schema.json")
+          if smoke_reg_schema and glob.glob("smoketest-registry.yaml"):
+              with open("smoketest-registry.yaml", encoding="utf-8") as fh:
+                  sreg = yaml.safe_load(fh)
+              Draft202012Validator(smoke_reg_schema).validate(sreg)
+              print("config ok: smoketest-registry.yaml")
+
+          smoke_sc_schema = schemas.get("schemas/smoketest-scorecard.schema.json")
+          if smoke_sc_schema and glob.glob("triage-state/smoketest/smoketest-scorecard.json"):
+              with open("triage-state/smoketest/smoketest-scorecard.json", encoding="utf-8") as fh:
+                  ssc = json.load(fh)
+              Draft202012Validator(smoke_sc_schema).validate(ssc)
+              print("config ok: triage-state/smoketest/smoketest-scorecard.json")
           PY
+          bash -n scripts/collect-live-vitals.sh scripts/smoketest-20-repos.sh
+          bash scripts/smoketest-20-repos.sh --offline-smoke --output-json /tmp/smoketest-offline.json > /dev/null
 
   dogfood-ts:
     name: Dogfood TypeScript runtimes (Node 22 + Bun)

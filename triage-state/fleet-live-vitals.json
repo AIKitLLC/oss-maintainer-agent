@@ -1,0 +1,126 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-21T21:12:09.033405+00:00",
+  "synced_pairs": 6,
+  "total_pairs": 7,
+  "hub_arcade": {
+    "nodes": 1350,
+    "edges": 2683,
+    "edges_by_kind": {
+      "calls": 872,
+      "imports": 556,
+      "uses": 1248,
+      "inherits": 7
+    },
+    "modules": 3,
+    "scc_count": 2,
+    "largest_scc_size": 3,
+    "largest_scc_pct": 0.22,
+    "self_loop_count": 9,
+    "module_scc_count": 1,
+    "module_bi_coupling_count": 1,
+    "function_scc_count": 2,
+    "function_self_loop_count": 9
+  },
+  "live_optimizer_cache_pct": 93.4,
+  "live_optimizer_cache_detail": "live=93.4% (`hit=534528`, `miss=37536`, `prompt=572064`, `completion=225280`)",
+  "embabel_auto_prs_merged": 41,
+  "embabel_cycle_prs_merged": [
+    85,
+    70,
+    42
+  ],
+  "pairs": [
+    {
+      "pair_id": "embabel-agent",
+      "maintainer_repo": "AIKitLLC/oss-maintainer-agent",
+      "fork_repo": "AIKitLLC/embabel-agent",
+      "fork_ahead": 97,
+      "fork_behind": 0,
+      "sync_status": "behind",
+      "own_baseline_composite": null,
+      "own_composite": null,
+      "own_cache_pct": null,
+      "auto_prs_merged": 41,
+      "auto_prs_total": 44
+    },
+    {
+      "pair_id": "spring-ai",
+      "maintainer_repo": "AIKitLLC/spring-ai-maintainer-agent",
+      "fork_repo": "AIKitLLC/spring-ai",
+      "fork_ahead": 0,
+      "fork_behind": 0,
+      "sync_status": "identical",
+      "own_baseline_composite": 82.1,
+      "own_composite": 97.05,
+      "own_cache_pct": 97.56,
+      "auto_prs_merged": 0,
+      "auto_prs_total": 0
+    },
+    {
+      "pair_id": "adk-java",
+      "maintainer_repo": "AIKitLLC/adk-java-maintainer-agent",
+      "fork_repo": "tuannx/adk-java",
+      "fork_ahead": 0,
+      "fork_behind": 0,
+      "sync_status": "identical",
+      "own_baseline_composite": 83.33,
+      "own_composite": 90.32,
+      "own_cache_pct": 96.81,
+      "auto_prs_merged": 0,
+      "auto_prs_total": 0
+    },
+    {
+      "pair_id": "cloudflare-agents",
+      "maintainer_repo": "AIKitLLC/cloudflare-agents-maintainer",
+      "fork_repo": "tuannx/agents",
+      "fork_ahead": 0,
+      "fork_behind": 0,
+      "sync_status": "identical",
+      "own_baseline_composite": 84.93,
+      "own_composite": 94.39,
+      "own_cache_pct": 96.31,
+      "auto_prs_merged": 0,
+      "auto_prs_total": 0
+    },
+    {
+      "pair_id": "wayflow",
+      "maintainer_repo": "AIKitLLC/wayflow-maintainer-agent",
+      "fork_repo": "tuannx/wayflow",
+      "fork_ahead": 0,
+      "fork_behind": 0,
+      "sync_status": "identical",
+      "own_baseline_composite": 86.14,
+      "own_composite": 95.62,
+      "own_cache_pct": 96.65,
+      "auto_prs_merged": 0,
+      "auto_prs_total": 0
+    },
+    {
+      "pair_id": "agent-spec",
+      "maintainer_repo": "AIKitLLC/agent-spec-maintainer",
+      "fork_repo": "tuannx/agent-spec",
+      "fork_ahead": 0,
+      "fork_behind": 0,
+      "sync_status": "identical",
+      "own_baseline_composite": 90.01,
+      "own_composite": 95.53,
+      "own_cache_pct": 96.41,
+      "auto_prs_merged": 0,
+      "auto_prs_total": 0
+    },
+    {
+      "pair_id": "openbot",
+      "maintainer_repo": "AIKitLLC/openbot-maintainer",
+      "fork_repo": "arcade-agent/openbot",
+      "fork_ahead": 1795,
+      "fork_behind": 7687,
+      "sync_status": "diverged",
+      "own_baseline_composite": 98.31,
+      "own_composite": 98.31,
+      "own_cache_pct": 99.38,
+      "auto_prs_merged": 0,
+      "auto_prs_total": 0
+    }
+  ]
+}

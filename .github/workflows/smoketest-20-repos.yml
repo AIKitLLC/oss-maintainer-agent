@@ -1,0 +1,55 @@
+name: Smoke-Test 20 OSS Repos (Read-Only)
+
+# Strictly manual dispatch (no cron schedule per Redteam Doctrine).
+# Performs shallow read-only clones + rulite-mcp codegraph & ARCADE summary probes.
+on:
+  workflow_dispatch:
+    inputs:
+      repos:
+        description: "Comma-separated repo IDs from smoketest-registry.yaml or 'all'"
+        required: false
+        default: "all"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  smoketest:
+    name: Read-only 20-repo codegraph smoke-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Restore cached rulite-mcp sidecar
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.local/bin/rulite-mcp
+          key: rulite-mcp-${{ runner.os }}-7e9bfc6a3356453265ead1b7b2fad75976d48582
+      - name: Ensure rulite-mcp sidecar is installed
+        run: |
+          bash scripts/build-rulite-mcp.sh
+          echo "OSM_RULITE_MCP_BIN=$HOME/.local/bin/rulite-mcp" >> "$GITHUB_ENV"
+      - name: Run read-only 20-repo smoke-test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p target/smoketest-out
+          bash scripts/smoketest-20-repos.sh \
+            --repos "${{ inputs.repos || 'all' }}" \
+            --output-json target/smoketest-out/smoketest-scorecard.json \
+            --output-md target/smoketest-out/SMOKETEST-REPORT.md
+          cat target/smoketest-out/SMOKETEST-REPORT.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload smoke-test scorecard artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoketest-20-repos-scorecard
+          path: target/smoketest-out/
+          if-no-files-found: error
+          retention-days: 14

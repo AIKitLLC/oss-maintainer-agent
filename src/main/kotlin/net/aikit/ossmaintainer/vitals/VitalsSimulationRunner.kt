@@ -47,6 +47,7 @@ object VitalsSimulationRunner {
         val requireStrictIncrease: Boolean = false,
         val minCacheRatePct: Double = VitalsCalculator.DEFAULT_MIN_CACHE_RATE_PCT,
         val writePairVitals: Boolean = false,
+        val liveTelemetryPath: Path? = null,
         val runLabel: String = "pr-simulation",
         val commitSha: String = System.getenv("GITHUB_SHA")?.takeIf { it.isNotBlank() } ?: "local",
     )
@@ -202,6 +203,28 @@ object VitalsSimulationRunner {
             "registry & maintainer audit",
         )
 
+        // Optional live telemetry overlay: never overrides fail-closed security audits (V17/V18)
+        // or lowers deterministic V05 simulation below its measured floor.
+        options.liveTelemetryPath?.takeIf { Files.isRegularFile(it) }?.let { telemetryFile ->
+            val rootNode = mapper.readTree(Files.readString(telemetryFile, StandardCharsets.UTF_8))
+            val overrides = rootNode.path("vitals_overrides")
+            if (overrides.isObject) {
+                overrides.properties().forEach { (id, node) ->
+                    if (id in AgentFrameworkVitals.CRITICAL_SECURITY_IDS) return@forEach
+                    val existing = measurements[id] ?: return@forEach
+                    val raw = node.path("raw").asString("").ifBlank { existing.first }
+                    val score = if (node.has("score") && node.path("score").isNumber) {
+                        node.path("score").asDouble().coerceIn(0.0, 100.0)
+                    } else {
+                        existing.second
+                    }
+                    val source = node.path("source").asString("").ifBlank { existing.third }
+                    val finalScore = if (id == "V05") maxOf(existing.second, score) else score
+                    measurements[id] = Triple(raw, finalScore, source)
+                }
+            }
+        }
+
         return VitalsCalculator.buildScorecard(
             runLabel = options.runLabel,
             commitSha = options.commitSha,
@@ -224,6 +247,9 @@ object VitalsSimulationRunner {
                 arg.startsWith("--commit-sha=") -> opts = opts.copy(commitSha = arg.removePrefix("--commit-sha="))
                 arg.startsWith("--min-cache-rate=") -> opts = opts.copy(
                     minCacheRatePct = arg.removePrefix("--min-cache-rate=").toDouble().coerceIn(0.0, 100.0),
+                )
+                arg.startsWith("--live-telemetry-json=") -> opts = opts.copy(
+                    liveTelemetryPath = Path.of(arg.removePrefix("--live-telemetry-json=")),
                 )
                 arg == "--write-pair-vitals" -> opts = opts.copy(writePairVitals = true)
                 arg == "--enforce-ratchet" -> opts = opts.copy(enforceRatchet = true)
@@ -258,9 +284,19 @@ object VitalsSimulationRunner {
         options.outComment?.let { writeUtf8(it, comment) }
         if (options.writePairVitals) {
             val registry = PairRegistry.load(options.repoRoot.resolve("registry.yaml"))
-            val pairJson = VitalsReportRenderer.toJson(candidate, ratchet = null)
+            val defaultPairJson = VitalsReportRenderer.toJson(candidate, ratchet = null)
+            val telemetryRoot = options.liveTelemetryPath
+                ?.takeIf { Files.isRegularFile(it) }
+                ?.let { mapper.readTree(Files.readString(it, StandardCharsets.UTF_8)) }
+            val perPairNode = telemetryRoot?.path("per_pair_vitals")
             for (pair in registry.pairs) {
                 val outPath = options.repoRoot.resolve("triage-state/${pair.id}/vitals.json")
+                val pairCard = buildPerPairScorecard(pair.id, candidate, perPairNode?.path(pair.id))
+                val pairJson = if (pairCard != null) {
+                    VitalsReportRenderer.toJson(pairCard, ratchet = null)
+                } else {
+                    defaultPairJson
+                }
                 writeUtf8(outPath, pairJson)
             }
         }
@@ -269,6 +305,48 @@ object VitalsSimulationRunner {
             System.err.println("VITALS RATCHET FAILED: ${ratchet.violations.joinToString("; ")}")
             exitProcess(1)
         }
+    }
+
+    private fun buildPerPairScorecard(
+        pairId: String,
+        hubCandidate: VitalsScorecard,
+        pairNode: tools.jackson.databind.JsonNode?,
+    ): VitalsScorecard? {
+        if (pairNode == null || pairNode.isMissingNode || !pairNode.isObject) return null
+        val measurements = linkedMapOf<String, Triple<String, Double, String>>()
+        for (v in hubCandidate.vitals) {
+            measurements[v.id] = Triple(v.raw, v.score, v.source)
+        }
+        val overrides = pairNode.path("vitals_overrides")
+        if (overrides.isObject) {
+            overrides.properties().forEach { (id, node) ->
+                if (id in AgentFrameworkVitals.CRITICAL_SECURITY_IDS) return@forEach
+                val existing = measurements[id] ?: return@forEach
+                val raw = node.path("raw").asString("").ifBlank { existing.first }
+                val score = if (node.has("score") && node.path("score").isNumber) {
+                    node.path("score").asDouble().coerceIn(0.0, 100.0)
+                } else {
+                    existing.second
+                }
+                val source = node.path("source").asString("").ifBlank { existing.third }
+                measurements[id] = Triple(raw, score, source)
+            }
+        }
+        val kvRate = if (pairNode.has("kv_prefix_cache_hit_rate_pct") && pairNode.path("kv_prefix_cache_hit_rate_pct").isNumber) {
+            pairNode.path("kv_prefix_cache_hit_rate_pct").asDouble().coerceIn(0.0, 100.0)
+        } else {
+            hubCandidate.kvPrefixCacheHitRatePct
+        }
+        val runLabel = pairNode.path("run_label").asString("").ifBlank { "pair-live:$pairId" }
+        val sha = pairNode.path("commit_sha").asString("").ifBlank { hubCandidate.commitSha }
+        val ts = pairNode.path("timestamp").asString("").ifBlank { hubCandidate.timestamp }
+        return VitalsCalculator.buildScorecard(
+            runLabel = runLabel,
+            commitSha = sha,
+            timestamp = ts,
+            measurementsById = measurements,
+            kvPrefixCacheHitRatePct = kvRate,
+        )
     }
 
     private fun writeUtf8(path: Path, text: String) {
