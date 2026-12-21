@@ -54,7 +54,9 @@ class CodingWorkspaceTools(
 ) {
     private val normalizedRoot: Path = repoRoot.toAbsolutePath().normalize()
     private val normalizedModulePrefix: String = allowedModulePrefix.trim('/').let { if (it.isEmpty()) "" else "$it/" }
-    private val inModuleMetaInfFqns: Map<String, String> by lazy { discoverInModuleMetaInfRegistrations() }
+    private val inModuleMetaInfFqns: Map<String, String> by lazy {
+        MetaInfSpiGuard.discoverInModuleRegistrations(normalizedRoot, allowedModulePrefix, ::isIgnoredPath, ::extractTopLevelSymbols)
+    }
 
     fun hasCodeGraph(): Boolean = rulite != null && codeGraphHandle != null
 
@@ -282,7 +284,14 @@ class CodingWorkspaceTools(
             return ToolResult(false, "ERROR: Deleting test files is strictly prohibited: '$relPath'")
         }
         if (!Files.isRegularFile(target)) return ToolResult(false, "ERROR: File not found: '$relPath'")
-        val registered = findRegisteredMetaInfSymbol(target, relPath, Files.readString(target))
+        val delContent = Files.readString(target)
+        val registered = MetaInfSpiGuard.findRegisteredSymbol(
+            inModuleMetaInfFqns,
+            target,
+            extractPackageName(delContent) ?: derivePackageFromPath(relPath),
+            delContent,
+            ::extractTopLevelSymbols,
+        )
         if (registered != null) {
             return ToolResult(
                 false,
@@ -319,7 +328,13 @@ class CodingWorkspaceTools(
         val originalContent = Files.readString(src)
         val oldPkg = extractPackageName(originalContent) ?: derivePackageFromPath(fromPath)
         val newPkg = derivePackageFromPath(toPath)
-        val registered = findRegisteredMetaInfSymbol(src, fromPath, originalContent)
+        val registered = MetaInfSpiGuard.findRegisteredSymbol(
+            inModuleMetaInfFqns,
+            src,
+            oldPkg,
+            originalContent,
+            ::extractTopLevelSymbols,
+        )
         if (registered != null) {
             val srcStem = src.fileName.toString().substringBeforeLast('.')
             val dstStem = dst.fileName.toString().substringBeforeLast('.')
@@ -476,29 +491,8 @@ class CodingWorkspaceTools(
         )
     }
 
-    internal fun verifyMetaInfCompiledClasses(safeMod: String = allowedModulePrefix.trim()): ToolResult? {
-        if (inModuleMetaInfFqns.isEmpty()) return null
-        val modDir = if (safeMod.isBlank() || safeMod == ".") {
-            normalizedRoot
-        } else {
-            normalizedRoot.resolve(safeMod.trim('/')).normalize()
-        }
-        val classesDir = modDir.resolve("target/classes")
-        if (!Files.isDirectory(classesDir)) return null
-        for ((fqn, descRel) in inModuleMetaInfFqns) {
-            val descPath = normalizedRoot.resolve(descRel).normalize()
-            if (!descPath.startsWith(modDir)) continue
-            val classFile = classesDir.resolve(fqn.replace('.', '/') + ".class")
-            if (!Files.isRegularFile(classFile)) {
-                return ToolResult(
-                    ok = false,
-                    output = "FAIL: Broken META-INF descriptor '$descRel': registered class '$fqn' is missing from '$safeMod/target/classes' (keep SPI/AutoConfiguration classes at their registered FQN; do not relocate, rename, delete, or replace with Kotlin typealias).",
-                    isCompileError = true,
-                )
-            }
-        }
-        return null
-    }
+    internal fun verifyMetaInfCompiledClasses(safeMod: String = allowedModulePrefix.trim()): ToolResult? =
+        MetaInfSpiGuard.verifyCompiledClasses(normalizedRoot, inModuleMetaInfFqns, safeMod)
 
     /**
      * Compiles all downstream Maven modules that depend on [module] (`-T 1C -pl <module> -amd clean test-compile`)
@@ -694,83 +688,6 @@ class CodingWorkspaceTools(
     private fun tailLines(text: String, n: Int): String =
         text.lineSequence().toList().takeLast(n).joinToString("\n")
 
-    private fun findRegisteredMetaInfSymbol(srcPath: Path, relPath: String, content: String): Pair<String, String>? {
-        if (inModuleMetaInfFqns.isEmpty()) return null
-        val pkg = extractPackageName(content) ?: derivePackageFromPath(relPath) ?: return null
-        val stem = srcPath.fileName.toString().substringBeforeLast('.')
-        val declared = (extractTopLevelSymbols(content) + listOfNotNull(stem.takeIf { it.isNotEmpty() })).distinct()
-        for (sym in declared) {
-            val fqn = "$pkg.$sym"
-            inModuleMetaInfFqns[fqn]?.let { return fqn to it }
-            inModuleMetaInfFqns.entries.firstOrNull { it.key.startsWith("$fqn$") }?.let { return it.key to it.value }
-        }
-        return null
-    }
-
-    private fun discoverInModuleMetaInfRegistrations(): Map<String, String> {
-        val searchRoot = if (normalizedModulePrefix.isEmpty()) {
-            normalizedRoot
-        } else {
-            normalizedRoot.resolve(allowedModulePrefix.trim('/')).normalize()
-        }
-        if (!Files.isDirectory(searchRoot)) return emptyMap()
-        val out = linkedMapOf<String, String>()
-        Files.walk(searchRoot).use { stream ->
-            for (p in stream) {
-                if (!p.isRegularFile() || isIgnoredPath(p)) continue
-                val rel = normalizedRoot.relativize(p).toString().replace('\\', '/')
-                if (!isReflectiveMetaInfDescriptor(rel)) continue
-                val modPrefix = rel.substringBefore("src/main/resources/META-INF/").trimEnd('/')
-                val modDir = if (modPrefix.isEmpty()) normalizedRoot else normalizedRoot.resolve(modPrefix).normalize()
-                val text = try {
-                    Files.readString(p)
-                } catch (_: Exception) {
-                    continue
-                }
-                for (fqn in parseDescriptorFqns(rel, text)) {
-                    if (isDeclaredInModuleSources(modDir, fqn)) {
-                        out.putIfAbsent(fqn, rel)
-                    }
-                }
-            }
-        }
-        return out
-    }
-
-    private fun isDeclaredInModuleSources(modDir: Path, fqn: String): Boolean {
-        val outerFqn = fqn.substringBefore('$')
-        val relClassPath = outerFqn.replace('.', '/')
-        if (Files.isRegularFile(modDir.resolve("src/main/java/$relClassPath.java")) ||
-            Files.isRegularFile(modDir.resolve("src/main/kotlin/$relClassPath.kt"))
-        ) {
-            return true
-        }
-        val pkgDirRel = outerFqn.substringBeforeLast('.', "").replace('.', '/')
-        val simpleName = outerFqn.substringAfterLast('.')
-        for (lang in listOf("kotlin", "java")) {
-            val pkgDir = if (pkgDirRel.isEmpty()) {
-                modDir.resolve("src/main/$lang")
-            } else {
-                modDir.resolve("src/main/$lang/$pkgDirRel")
-            }
-            if (!Files.isDirectory(pkgDir)) continue
-            Files.list(pkgDir).use { files ->
-                for (f in files) {
-                    if (!f.isRegularFile()) continue
-                    val ext = f.extension.lowercase()
-                    if (ext != "kt" && ext != "java") continue
-                    val body = try {
-                        Files.readString(f)
-                    } catch (_: Exception) {
-                        continue
-                    }
-                    if (simpleName in extractTopLevelSymbols(body)) return true
-                }
-            }
-        }
-        return false
-    }
-
     companion object {
         const val DEFAULT_SEARCH_MAX_RESULTS = 120
         const val DEFAULT_READ_LINES = 450
@@ -778,46 +695,10 @@ class CodingWorkspaceTools(
         private val ALLOWED_SOURCE_PATH =
             Regex("^([A-Za-z0-9._-]+/)*src/(main|test)/(kotlin|java)/[A-Za-z0-9._/-]+\\.(kt|java)$")
 
-        private val META_INF_FQN_REGEX =
-            Regex("^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_$]*)+$")
-
         private val PACKAGE_LINE_REGEX = Regex("""(?m)^\s*package\s+([A-Za-z0-9_.]+)\s*;?\s*$""")
         private val TOP_LEVEL_DECL_REGEX = Regex(
             """(?m)^(?:(?:public|protected|private|internal|final|open|abstract|sealed|data|value|enum|annotation|inline|suspend|operator|infix|tailrec|external|override)\s+)*(?:class|interface|@interface|record|object|typealias|fun)\s+(?:<[^>]+>\s+)?(?:[A-Za-z0-9_?.<>]+\.)?([A-Za-z_][A-Za-z0-9_]*)\b""",
         )
-
-        internal fun isReflectiveMetaInfDescriptor(relPath: String): Boolean {
-            val norm = relPath.replace('\\', '/')
-            val marker = "src/main/resources/META-INF/"
-            val idx = norm.indexOf(marker)
-            if (idx < 0) return false
-            val sub = norm.substring(idx + marker.length)
-            return sub == "spring.factories" ||
-                (sub.startsWith("spring/") && sub.endsWith(".imports")) ||
-                (sub.startsWith("services/") && !sub.endsWith("/"))
-        }
-
-        internal fun parseDescriptorFqns(relPath: String, content: String): List<String> {
-            val joined = content.replace(Regex("""\\\r?\n"""), "")
-            val isSpringFactories = relPath.replace('\\', '/').endsWith("META-INF/spring.factories")
-            val fqns = linkedSetOf<String>()
-            for (rawLine in joined.lineSequence()) {
-                val line = rawLine.substringBefore('#').trim()
-                if (line.isEmpty()) continue
-                val candidates = if (isSpringFactories && '=' in line) {
-                    line.substringAfter('=').split(',')
-                } else {
-                    listOf(line)
-                }
-                for (raw in candidates) {
-                    val token = raw.trim()
-                    if (META_INF_FQN_REGEX.matches(token)) {
-                        fqns += token
-                    }
-                }
-            }
-            return fqns.toList()
-        }
 
         /**
          * Extracts root-cause Maven/Kotlin/Java compiler and test diagnostics from the START of
