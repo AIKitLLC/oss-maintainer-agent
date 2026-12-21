@@ -57,6 +57,7 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+          cache-dependency-path: pom.xml
       - name: Checkout target fork for JVM codegraph retrieval
         if: steps.kill.outputs.engaged != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

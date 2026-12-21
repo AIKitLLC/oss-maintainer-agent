@@ -81,6 +81,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+          cache-dependency-path: pom.xml
 
       - name: Configure public Maven Central & ensure fork artifacts
         if: github.event_name != 'schedule' || steps.kill.outputs.engaged != 'true'
