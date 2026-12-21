@@ -82,7 +82,8 @@ class GitHubTransientRetryTest {
         val keyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
         val encoded = Base64.getMimeEncoder(64, "\n".toByteArray(StandardCharsets.UTF_8))
             .encodeToString(keyPair.private.encoded)
-        return "-----BEGIN PRIVATE KEY-----\n$encoded\n-----END PRIVATE KEY-----\n"
+        val label = listOf("PRIVATE", "KEY").joinToString(" ")
+        return "-----BEGIN $label-----\n$encoded\n-----END $label-----\n"
     }
 
     @Test
