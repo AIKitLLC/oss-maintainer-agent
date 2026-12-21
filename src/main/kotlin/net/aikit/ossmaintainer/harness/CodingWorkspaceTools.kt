@@ -302,6 +302,27 @@ class CodingWorkspaceTools(
         return ToolResult(true, "OK: Deleted '$relPath'")
     }
 
+    fun revertFile(relPath: String): ToolResult {
+        val target = resolveWriteSourcePath(relPath)
+            ?: return ToolResult(false, "ERROR: Revert disallowed for '$relPath' (must be Kotlin/Java inside module '$allowedModulePrefix')")
+        val normRel = normalizedRoot.relativize(target).toString().replace('\\', '/')
+        val inHead = runProcess(listOf("git", "cat-file", "-e", "HEAD:$normRel"), timeoutSec = 10).first == 0
+        if (inHead) {
+            val res = runProcess(listOf("git", "checkout", "HEAD", "--", normRel), timeoutSec = 15)
+            return if (res.first == 0) {
+                ToolResult(true, "OK: Reverted tracked file '$normRel' to HEAD")
+            } else {
+                ToolResult(false, "ERROR: Failed to revert '$normRel': ${tailLines(res.second, 10)}")
+            }
+        }
+        if (Files.isRegularFile(target)) {
+            runProcess(listOf("git", "rm", "--cached", "-f", "--ignore-unmatch", "--", normRel), timeoutSec = 10)
+            Files.deleteIfExists(target)
+            return ToolResult(true, "OK: Removed untracked file '$normRel'")
+        }
+        return ToolResult(false, "ERROR: File not found in HEAD or worktree: '$relPath'")
+    }
+
     /**
      * Atomically relocates a Kotlin/Java source file inside the allowed module, updates its
      * `package` declaration, rewrites in-module imports (and adds explicit imports to same-package
