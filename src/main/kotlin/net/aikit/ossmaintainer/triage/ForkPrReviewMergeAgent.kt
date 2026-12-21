@@ -238,12 +238,15 @@ class ForkPrReviewMergeAgent(
         val pr = candidate.pr
         val passed = mutableListOf<String>()
         val blockers = mutableListOf<String>()
+        val sha12 = pr.headSha.take(12)
         val alreadyApprovedHead = candidate.existingMarkers.any {
-            it.contains("${pr.headSha.take(12)}:APPROVED")
+            it.contains("$sha12:APPROVED")
         }
-        val alreadyBlockedHead = candidate.existingMarkers.any {
-            it.contains("${pr.headSha.take(12)}:BLOCKED") ||
-                it.trim() == "<!-- osm-pr-audit:${pr.headSha.take(12)} -->"
+        fun alreadyBlockedFor(status: ForkPrAuditStatus): Boolean = candidate.existingMarkers.any { raw ->
+            val trimmed = raw.trim()
+            trimmed.contains("$sha12:${status.name}") ||
+                trimmed == "<!-- osm-pr-audit:$sha12 -->" ||
+                (status == ForkPrAuditStatus.BLOCKED_CI_FAILED && trimmed == "<!-- osm-pr-audit:$sha12:BLOCKED -->")
         }
 
         // Gate 1: Strict repository, branch, and author scope (fail-closed)
@@ -263,14 +266,14 @@ class ForkPrReviewMergeAgent(
             blockers += "Author '${pr.authorLogin}' is not in automated merge allowlist"
         }
         if (blockers.isNotEmpty()) {
-            return ForkPrAuditDecision(candidate.repo, pr, ForkPrAuditStatus.BLOCKED_SCOPE, passed, blockers, alreadyAuditedHead = alreadyBlockedHead)
+            return ForkPrAuditDecision(candidate.repo, pr, ForkPrAuditStatus.BLOCKED_SCOPE, passed, blockers, alreadyAuditedHead = alreadyBlockedFor(ForkPrAuditStatus.BLOCKED_SCOPE))
         }
         passed += "Scope locked (`${candidate.repo.fullName}`, `${pr.headRef} -> main`, author `${pr.authorLogin}`)"
 
         // Gate 2: Mergeability check
         if (pr.mergeable == false || pr.mergeableState.equals("dirty", ignoreCase = true)) {
             blockers += "PR has merge conflicts (`mergeable=${pr.mergeable}`, `state=${pr.mergeableState}`)"
-            return ForkPrAuditDecision(candidate.repo, pr, ForkPrAuditStatus.BLOCKED_MERGE_CONFLICT, passed, blockers, alreadyAuditedHead = alreadyBlockedHead)
+            return ForkPrAuditDecision(candidate.repo, pr, ForkPrAuditStatus.BLOCKED_MERGE_CONFLICT, passed, blockers, alreadyAuditedHead = alreadyBlockedFor(ForkPrAuditStatus.BLOCKED_MERGE_CONFLICT))
         }
         passed += "Mergeable without conflicts (`state=${pr.mergeableState ?: "clean"}`)"
 
@@ -284,7 +287,7 @@ class ForkPrReviewMergeAgent(
                     ForkPrAuditStatus.WAITING_FOR_CI,
                     passed,
                     ciCheck.reasons,
-                    alreadyAuditedHead = alreadyBlockedHead,
+                    alreadyAuditedHead = false,
                 )
             }
             is CiEvaluation.Failed -> {
@@ -294,7 +297,7 @@ class ForkPrReviewMergeAgent(
                     ForkPrAuditStatus.BLOCKED_CI_FAILED,
                     passed,
                     ciCheck.reasons,
-                    alreadyAuditedHead = alreadyBlockedHead,
+                    alreadyAuditedHead = alreadyBlockedFor(ForkPrAuditStatus.BLOCKED_CI_FAILED),
                 )
             }
             is CiEvaluation.AllGreen -> {
@@ -316,7 +319,7 @@ class ForkPrReviewMergeAgent(
                 ForkPrAuditStatus.BLOCKED_DIFF_POLICY,
                 passed,
                 diffBlockers,
-                alreadyAuditedHead = alreadyBlockedHead,
+                alreadyAuditedHead = alreadyBlockedFor(ForkPrAuditStatus.BLOCKED_DIFF_POLICY),
             )
         }
         val totalChanges = candidate.files.sumOf { it.additions + it.deletions }
@@ -338,7 +341,7 @@ class ForkPrReviewMergeAgent(
                     passed,
                     llmReasons,
                     llmVerdict = llmVerdict,
-                    alreadyAuditedHead = alreadyBlockedHead,
+                    alreadyAuditedHead = alreadyBlockedFor(ForkPrAuditStatus.BLOCKED_LLM_REVIEW),
                 )
             }
             passed += "Semantic review PASS via `${llmVerdict.provider}/${llmVerdict.model}` (risk=`${llmVerdict.risk}`): ${llmVerdict.summary}"
@@ -671,7 +674,7 @@ class ForkPrReviewMergeAgent(
     }
 
     private fun formatReviewComment(decision: ForkPrAuditDecision, merged: Boolean): String = buildString {
-        val markerTag = if (decision.status == ForkPrAuditStatus.APPROVED) "APPROVED" else "BLOCKED"
+        val markerTag = if (decision.status == ForkPrAuditStatus.APPROVED) "APPROVED" else decision.status.name
         appendLine(auditMarker(decision.pr.headSha, markerTag))
         appendLine("## Automated Maintainer Agent Review (`OssMaintainerForkPrReviewer`)")
         appendLine()
