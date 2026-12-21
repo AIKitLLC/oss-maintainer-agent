@@ -66,6 +66,7 @@ jobs:
             --baseline=triage-state/vitals-baseline.json \
             --run-label="${GITHUB_EVENT_NAME}" \
             --commit-sha="${GITHUB_SHA}" \
+            --min-cache-rate=95.0 \
             --out-json=target/vitals-out/scorecard.json \
             --out-md=target/vitals-out/issue-body.md \
             --out-comment=target/vitals-out/comment.md \
@@ -141,6 +142,11 @@ jobs:
                   baseline = json.load(fh)
               Draft202012Validator(vitals_schema).validate(baseline)
               print("config ok: triage-state/vitals-baseline.json")
+              for path in sorted(glob.glob("triage-state/*/vitals.json")):
+                  with open(path, encoding="utf-8") as fh:
+                      pair_doc = json.load(fh)
+                  Draft202012Validator(vitals_schema).validate(pair_doc)
+                  print(f"config ok: {path}")
           PY
 
   dogfood-ts:

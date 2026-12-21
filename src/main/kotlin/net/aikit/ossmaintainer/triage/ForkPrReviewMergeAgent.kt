@@ -633,12 +633,28 @@ class ForkPrReviewMergeAgent(
                     maxOutputTokens = 300,
                     temperature = 0.0,
                     reasoningEffort = "low",
+                    cacheRoutingKey = "osm-pr-review",
                 ),
             )
         } catch (e: KillSwitchEngaged) {
             throw e
         } catch (_: Exception) {
             return null
+        }
+
+        response.usage?.let { usage ->
+            println(
+                String.format(
+                    java.util.Locale.US,
+                    "PR review LLM cache telemetry (%s/%s): hit_rate=%.1f%% (hit=%d, miss=%d, prompt=%d)",
+                    response.provider,
+                    response.model,
+                    usage.promptCacheHitRatePct,
+                    usage.promptCacheHitTokens,
+                    usage.promptCacheMissTokens,
+                    usage.promptTokens,
+                ),
+            )
         }
 
         return parseLlmVerdict(response.text, response.provider, response.model)
