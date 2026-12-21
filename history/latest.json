@@ -6,12 +6,47 @@
     "ahead" : 92,
     "behind" : 5,
     "inSync" : false,
-    "checkedAt" : "2026-12-21T12:01:37.306656796Z"
+    "checkedAt" : "2026-12-21T12:41:39.431574197Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-21T12:01:38.227411857Z",
+    "checkedAt" : "2026-12-21T12:41:40.421342439Z",
     "recentCiRuns" : [ {
+      "id" : 50801652999,
+      "workflowName" : "Build",
+      "status" : "completed",
+      "conclusion" : "skipped",
+      "createdAt" : "2026-12-21T12:34:07Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50801652999"
+    }, {
+      "id" : 50801651901,
+      "workflowName" : "CI (full)",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-21T12:34:07Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50801651901"
+    }, {
+      "id" : 50801651749,
+      "workflowName" : "Arcade Architecture Analysis",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-21T12:34:07Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50801651749"
+    }, {
+      "id" : 50801651698,
+      "workflowName" : "Redteam Doctrine Gate",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-21T12:34:07Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50801651698"
+    }, {
+      "id" : 50801647266,
+      "workflowName" : "Build",
+      "status" : "completed",
+      "conclusion" : "skipped",
+      "createdAt" : "2026-12-21T12:34:05Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50801647266"
+    }, {
       "id" : 50793245023,
       "workflowName" : "Deploy Snapshots",
       "status" : "completed",
@@ -46,43 +81,16 @@
       "conclusion" : "success",
       "createdAt" : "2026-12-21T11:44:05Z",
       "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50793209420"
-    }, {
-      "id" : 50790337403,
-      "workflowName" : "Build",
-      "status" : "completed",
-      "conclusion" : "skipped",
-      "createdAt" : "2026-12-21T11:26:39Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50790337403"
-    }, {
-      "id" : 50790336716,
-      "workflowName" : "Redteam Doctrine Gate",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-21T11:26:39Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50790336716"
-    }, {
-      "id" : 50790336536,
-      "workflowName" : "Arcade Architecture Analysis",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-21T11:26:39Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50790336536"
-    }, {
-      "id" : 50790336426,
-      "workflowName" : "CI (full)",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-21T11:26:39Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50790336426"
-    }, {
-      "id" : 50790332273,
-      "workflowName" : "Build",
-      "status" : "completed",
-      "conclusion" : "skipped",
-      "createdAt" : "2026-12-21T11:26:37Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50790332273"
     } ],
     "pullRequests" : [ {
+      "number" : 82,
+      "state" : "open",
+      "merged" : false,
+      "headBranch" : "auto/arcade-med-embabel-agent-skills-skills",
+      "updatedAt" : "2026-12-21T12:34:48Z",
+      "titleExcerpt" : "refactor(embabel-agent-skills): reduce medium ARCADE Concern Overload smell (skills)",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/pull/82"
+    }, {
       "number" : 81,
       "state" : "closed",
       "merged" : true,
@@ -1407,13 +1415,13 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-21T12:02:38.014800861Z",
-    "durationMs" : 66792,
+    "completedAt" : "2026-12-21T12:43:42.654361533Z",
+    "durationMs" : 128819,
     "cacheHits" : 43,
     "cacheMisses" : 12,
     "cacheHitRate" : 0.7818181818181819,
     "cacheEntries" : 144,
-    "llmCallsUsed" : 12,
+    "llmCallsUsed" : 13,
     "maxLlmCallsPerDay" : 100,
     "authMode" : "github-app",
     "stateBranch" : "triage-state",
@@ -1423,33 +1431,33 @@
     "rolling30d" : {
       "windowDays" : 30,
       "runCount" : 501,
-      "p50DurationMs" : 9383,
-      "p95DurationMs" : 66792,
-      "avgCacheHitRate" : 0.9364854106815271,
-      "totalLlmCallsUsed" : 1993,
-      "totalLlmCallsSaved" : 27406,
+      "p50DurationMs" : 9445,
+      "p95DurationMs" : 66910,
+      "avgCacheHitRate" : 0.93567150226777,
+      "totalLlmCallsUsed" : 2017,
+      "totalLlmCallsSaved" : 27375,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 39707.28,
-      "projectedMonthlyGibSeconds" : 19853.64,
-      "freeTierVcpuPercent" : 22.0596,
-      "freeTierGibPercent" : 5.5149,
+      "projectedMonthlyVcpuSeconds" : 39841.2,
+      "projectedMonthlyGibSeconds" : 19920.6,
+      "freeTierVcpuPercent" : 22.133999999999997,
+      "freeTierGibPercent" : 5.533499999999999,
       "budgetWarning" : false
     }
   },
   "arcadeHealth" : {
     "repo" : "AIKitLLC/embabel-agent",
-    "commitSha" : "e5951e6594eccaf0e1a5798caf1655a68a87fa15",
-    "workflowRunId" : 50793209463,
-    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50793209463",
-    "analyzedAt" : "2026-12-21T11:44:30.737096Z",
+    "commitSha" : "cd84c1535cbf4c0e0e5c574da480ab20381e3e33",
+    "workflowRunId" : 50801651749,
+    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50801651749",
+    "analyzedAt" : "2026-12-21T12:34:42.673304Z",
     "components" : 52,
     "entities" : 7246,
-    "edges" : 44270,
-    "balancedArchitectureScore" : 0.4485,
+    "edges" : 44198,
+    "balancedArchitectureScore" : 0.4489,
     "principleAlignmentScore" : 0.6505,
     "dependencyHealth" : 0.9936,
-    "rci" : 0.7464,
-    "turboMq" : 14.4396,
+    "rci" : 0.7473,
+    "turboMq" : 14.4688,
     "twoWayPairRatio" : 0.0,
     "totalSmells" : 21,
     "cyclicDependencies" : 0,
@@ -1459,14 +1467,14 @@
       "Link/Upstream Overload" : 2
     },
     "level1HighSmells" : 8,
-    "level2TotalSmells" : 84,
+    "level2TotalSmells" : 83,
     "level2HighSmells" : 39,
     "level2CyclicDependencies" : 2,
     "level2CleanModules" : 43,
     "delta" : {
       "baselineCommitSha" : "7ec616a16272d5930683bafa90fe9faf3a425b90",
-      "snapshotCount" : 92,
-      "balancedScoreDelta" : 0.0363,
+      "snapshotCount" : 93,
+      "balancedScoreDelta" : 0.03670000000000001,
       "principleAlignmentDelta" : -1.9999999999997797E-4,
       "totalSmellsDelta" : -9,
       "cyclicDependenciesDelta" : 0
@@ -1485,11 +1493,20 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-21T12:02:34.682739033Z",
+    "checkedAt" : "2026-12-21T12:43:42.649981197Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-,auto/fix-",
-    "scannedOpenPrs" : 1,
+    "scannedOpenPrs" : 2,
     "outcomes" : [ {
+      "prNumber" : 82,
+      "url" : "https://github.com/AIKitLLC/embabel-agent/pull/82",
+      "headBranch" : "auto/arcade-med-embabel-agent-skills-skills",
+      "headSha" : "04d647f74a2ecfdbb163046aa08b1fbf566238f7",
+      "auditStatus" : "APPROVED",
+      "actionTaken" : "MERGED",
+      "branchDeleted" : true,
+      "summary" : "4/4 CI + audit passed; marked ready & squash-merged (branch deleted)"
+    }, {
       "prNumber" : 71,
       "url" : "https://github.com/AIKitLLC/embabel-agent/pull/71",
       "headBranch" : "auto/arcade-med-embabel-agent-platform-autoconfigure-platform",
