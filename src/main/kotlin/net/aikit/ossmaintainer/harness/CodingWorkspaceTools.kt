@@ -54,6 +54,9 @@ class CodingWorkspaceTools(
 ) {
     private val normalizedRoot: Path = repoRoot.toAbsolutePath().normalize()
     private val normalizedModulePrefix: String = allowedModulePrefix.trim('/').let { if (it.isEmpty()) "" else "$it/" }
+    private val inModuleMetaInfFqns: Map<String, String> by lazy {
+        MetaInfSpiGuard.discoverInModuleRegistrations(normalizedRoot, allowedModulePrefix, ::isIgnoredPath, ::extractTopLevelSymbols)
+    }
 
     fun hasCodeGraph(): Boolean = rulite != null && codeGraphHandle != null
 
@@ -231,6 +234,7 @@ class CodingWorkspaceTools(
         if (Redactor.redact(replace) != replace) {
             return ToolResult(false, "ERROR: Potential secret pattern detected in replacement")
         }
+        inModuleMetaInfFqns.size
 
         val current = Files.readString(target)
         val firstIdx = current.indexOf(search)
@@ -280,6 +284,20 @@ class CodingWorkspaceTools(
             return ToolResult(false, "ERROR: Deleting test files is strictly prohibited: '$relPath'")
         }
         if (!Files.isRegularFile(target)) return ToolResult(false, "ERROR: File not found: '$relPath'")
+        val delContent = Files.readString(target)
+        val registered = MetaInfSpiGuard.findRegisteredSymbol(
+            inModuleMetaInfFqns,
+            target,
+            extractPackageName(delContent) ?: derivePackageFromPath(relPath),
+            delContent,
+            ::extractTopLevelSymbols,
+        )
+        if (registered != null) {
+            return ToolResult(
+                false,
+                "ERROR: Cannot delete '$relPath' because '${registered.first}' is reflectively registered in '${registered.second}' (Spring/ServiceLoader SPI contract).",
+            )
+        }
         Files.delete(target)
         return ToolResult(true, "OK: Deleted '$relPath'")
     }
@@ -310,6 +328,25 @@ class CodingWorkspaceTools(
         val originalContent = Files.readString(src)
         val oldPkg = extractPackageName(originalContent) ?: derivePackageFromPath(fromPath)
         val newPkg = derivePackageFromPath(toPath)
+        val registered = MetaInfSpiGuard.findRegisteredSymbol(
+            inModuleMetaInfFqns,
+            src,
+            oldPkg,
+            originalContent,
+            ::extractTopLevelSymbols,
+        )
+        if (registered != null) {
+            val srcStem = src.fileName.toString().substringBeforeLast('.')
+            val dstStem = dst.fileName.toString().substringBeforeLast('.')
+            val packageChanges = oldPkg != newPkg
+            val javaClassRename = fromPath.endsWith(".java") && srcStem != dstStem && registered.first == "$oldPkg.$srcStem"
+            if (packageChanges || javaClassRename) {
+                return ToolResult(
+                    false,
+                    "ERROR: Cannot move '$fromPath' to '$toPath' because '${registered.first}' is reflectively registered in '${registered.second}' (Spring/ServiceLoader SPI contract). Keep '${registered.first}' in package '${oldPkg ?: ""}' and extract internal helper classes instead.",
+                )
+            }
+        }
         val isKotlin = fromPath.endsWith(".kt") && toPath.endsWith(".kt")
         val symbols = if (isKotlin) extractTopLevelSymbols(originalContent) else emptyList()
 
@@ -436,6 +473,7 @@ class CodingWorkspaceTools(
             timeoutSec = 360,
         )
         if (res.first == 0) {
+            verifyMetaInfCompiledClasses(safeMod)?.let { return it }
             val summary = res.second.lineSequence()
                 .filter { it.contains("Tests run:") || it.contains("BUILD SUCCESS") || it.contains("Spotless") }
                 .toList()
@@ -452,6 +490,9 @@ class CodingWorkspaceTools(
             isSpotlessError = isSpotless,
         )
     }
+
+    internal fun verifyMetaInfCompiledClasses(safeMod: String = allowedModulePrefix.trim()): ToolResult? =
+        MetaInfSpiGuard.verifyCompiledClasses(normalizedRoot, inModuleMetaInfFqns, safeMod)
 
     /**
      * Compiles all downstream Maven modules that depend on [module] (`-T 1C -pl <module> -amd clean test-compile`)
@@ -656,7 +697,7 @@ class CodingWorkspaceTools(
 
         private val PACKAGE_LINE_REGEX = Regex("""(?m)^\s*package\s+([A-Za-z0-9_.]+)\s*;?\s*$""")
         private val TOP_LEVEL_DECL_REGEX = Regex(
-            """(?m)^(?:(?:public|internal|open|abstract|sealed|data|value|enum|annotation|inline|suspend|operator|infix|tailrec|external|override)\s+)*(?:class|interface|object|typealias|fun)\s+(?:<[^>]+>\s+)?(?:[A-Za-z0-9_?.<>]+\.)?([A-Za-z_][A-Za-z0-9_]*)\b""",
+            """(?m)^(?:(?:public|protected|private|internal|final|open|abstract|sealed|data|value|enum|annotation|inline|suspend|operator|infix|tailrec|external|override)\s+)*(?:class|interface|@interface|record|object|typealias|fun)\s+(?:<[^>]+>\s+)?(?:[A-Za-z0-9_?.<>]+\.)?([A-Za-z_][A-Za-z0-9_]*)\b""",
         )
 
         /**
