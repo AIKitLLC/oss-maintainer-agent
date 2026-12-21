@@ -30,7 +30,7 @@ jobs:
       github.repository == 'AIKitLLC/oss-maintainer-agent' &&
       (github.event_name != 'schedule' || (vars.OSM_KILL != 'true' && vars.OSM_KILL != '1' && vars.OSM_KILL != 'yes'))
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       contents: read
       issues: write
@@ -57,9 +57,6 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
-      - name: Install pinned AIKitLLC/embabel-agent fork modules
-        if: steps.kill.outputs.engaged != 'true'
-        run: bash scripts/install-fork-embabel.sh
       - name: Checkout target fork for JVM codegraph retrieval
         if: steps.kill.outputs.engaged != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

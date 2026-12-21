@@ -50,41 +50,104 @@ on:
     # Reliably triggered every hour by GCP Cloud Scheduler via GitHub App (contents:write, zero static PATs).
     types: [arcade-optimize]
 
-concurrency:
-  group: arcade-optimizer-gemini-${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}
-  cancel-in-progress: false
-
 permissions:
   contents: read
 
 jobs:
+  precheck:
+    name: "Fast check for active/queued optimizer runs"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      should_run: ${{ steps.check.outputs.should_run }}
+    steps:
+      - name: Skip duplicate scheduled/dispatch run if another optimizer run is active
+        id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            echo "Manual workflow_dispatch: proceeding."
+            echo "should_run=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          RUNS_JSON="$(curl -sfL --retry 3 --retry-delay 2 --retry-all-errors \
+            --connect-timeout 10 --max-time 20 \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            "https://api.github.com/repos/${REPO}/actions/workflows/arcade-optimizer.yml/runs?per_page=10")"
+          ACTIVE="$(printf '%s' "${RUNS_JSON}" | jq --argjson rn "${RUN_NUMBER}" --arg rid "${RUN_ID}" \
+            '[(.workflow_runs // [])[] | select((.id | tostring) != $rid and .run_number < $rn and (.status == "in_progress" or .status == "queued" or .status == "waiting" or .status == "pending"))] | length')"
+          echo "Earlier active/queued optimizer runs: ${ACTIVE}"
+          if [ "${ACTIVE}" -gt 0 ]; then
+            echo "Another arcade-optimizer run is already active or queued; skipping duplicate ${EVENT_NAME} trigger."
+            echo "should_run=false" >> "${GITHUB_OUTPUT}"
+          else
+            echo "should_run=true" >> "${GITHUB_OUTPUT}"
+          fi
+
   optimize-target-repo:
     name: "Google Free Gemini + Embabel Tool-Using ARCADE Optimizer"
+    needs: precheck
+    if: needs.precheck.outputs.should_run == 'true'
+    concurrency:
+      group: arcade-optimizer-gemini-${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
       - name: Checkout oss-maintainer-agent
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Checkout target repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}
           path: target-repo
           fetch-depth: 50
           persist-credentials: false
 
+      - name: Record target-repo HEAD SHA
+        id: target_sha
+        run: |
+          echo "sha=$(git -C target-repo rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - name: Set up JDK 21 (Maven cache)
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: "21"
           cache: maven
 
+      - name: Restore cached target-repo Maven artifacts
+        id: target-m2-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.m2/repository/com/embabel/agent
+            ~/.m2/repository/com/embabel/build
+          key: embabel-target-m2-${{ runner.os }}-${{ steps.target_sha.outputs.sha }}
+          restore-keys: |
+            embabel-target-m2-${{ runner.os }}-
+
       - name: Set up Python 3.12 & uv (for deterministic ARCADE check)
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+
+      - name: Restore cached pip packages (uv)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/pip
+          key: pip-uv-${{ runner.os }}-py3.12
 
       - name: Install uv
         run: pip install --quiet uv
@@ -102,6 +165,8 @@ jobs:
           echo "OSM_RULITE_MCP_BIN=$HOME/.local/bin/rulite-mcp" >> "$GITHUB_ENV"
 
       - name: Configure public Maven Central settings & pre-install target fork
+        env:
+          TARGET_M2_CACHE_HIT: ${{ steps.target-m2-cache.outputs.cache-hit }}
         run: |
           mkdir -p ~/.m2
           cp .mvn/public-maven-settings.xml ~/.m2/settings.xml
@@ -112,7 +177,9 @@ jobs:
             mvn -B -ntp -Dspotless.check.skip=true -Dspotless.apply.skip=true -f "$BUILD_TMP/pom.xml" install
             rm -rf "$BUILD_TMP"
           fi
-          if [[ -f target-repo/pom.xml && -d target-repo/embabel-agent-api ]]; then
+          if [[ "${TARGET_M2_CACHE_HIT}" == "true" ]]; then
+            echo "Exact target-repo ~/.m2 cache hit; skipping full reactor install."
+          elif [[ -f target-repo/pom.xml && -d target-repo/embabel-agent-api ]]; then
             # Pre-install the full reactor so downstream `-amd` compile checks on core modules
             # (e.g. embabel-agent-ai) never fail on missing sibling SNAPSHOT artifacts.
             (cd target-repo && mvn -B -ntp -T 1C install -DskipTests -Dmaven.test.skip=false -Dspotless.check.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -Dmaven.gitcommitid.skip=true)
@@ -122,6 +189,15 @@ jobs:
       - name: Run Embabel Tool-Using ARCADE Optimizer (Google Free Gemini + Self-Improvement)
         id: optimize
         env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TARGET_REPO: ${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}
+          INPUT_MODELS: ${{ inputs.models || 'gemini-helium,gemini-3.8-flash,gemini-3.5-flash-lite' }}
+          INPUT_META_MODELS: ${{ inputs.meta_models || 'muse-ember-1.1' }}
+          INPUT_MAX_TURNS: ${{ inputs.max_turns || '65' }}
+          INPUT_MAX_TASKS: ${{ inputs.max_tasks || '2' }}
+          INPUT_INSTRUCTIONS: ${{ inputs.instructions || 'instructions/arcade-optimizer/v2.md' }}
+          INPUT_TASK_ID: ${{ inputs.task_id }}
+          INPUT_OPEN_PR: ${{ inputs.open_pr }}
           META_API_KEY: ${{ secrets.META_API_KEY }}
           OSM_META_MODELS: ${{ inputs.meta_models || 'muse-ember-1.1' }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
@@ -139,18 +215,16 @@ jobs:
           OSM_OPTIMIZE_IGNORE_COOLDOWN: ${{ inputs.ignore_cooldown || 'false' }}
         run: |
           set -o pipefail
-          OPEN_PR_FLAG=""
-          if [[ "${{ github.event_name }}" == "schedule" || "${{ github.event_name }}" == "repository_dispatch" || "${{ inputs.open_pr }}" == "true" ]]; then
-            OPEN_PR_FLAG="--open-pr"
+          EXTRA_ARGS=()
+          if [[ "${EVENT_NAME}" == "schedule" || "${EVENT_NAME}" == "repository_dispatch" || "${INPUT_OPEN_PR}" == "true" ]]; then
+            EXTRA_ARGS+=(--open-pr)
           fi
-          TASK_FLAG=""
-          if [[ -n "${{ inputs.task_id }}" ]]; then
-            TASK_FLAG="--task-id=${{ inputs.task_id }}"
+          if [[ -n "${INPUT_TASK_ID}" ]]; then
+            EXTRA_ARGS+=("--task-id=${INPUT_TASK_ID}")
           fi
           CLAIMED_IDS="$(bash scripts/arcade-claim.sh list || true)"
-          EXCLUDE_FLAG=""
           if [[ -n "${CLAIMED_IDS}" ]]; then
-            EXCLUDE_FLAG="--exclude-task-ids=${CLAIMED_IDS}"
+            EXTRA_ARGS+=("--exclude-task-ids=${CLAIMED_IDS}")
             echo "Excluding active arcade-claim tasks: ${CLAIMED_IDS}"
           fi
           LOG="${RUNNER_TEMP}/arcade-optimizer.log"
@@ -158,17 +232,17 @@ jobs:
           java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
             net.aikit.ossmaintainer.harness.ArcadeOptimizerMain \
             --target-dir=target-repo \
-            --target-repo="${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}" \
-            --instructions="${{ inputs.instructions || 'instructions/arcade-optimizer/v2.md' }}" \
-            --models="${{ inputs.models || 'gemini-helium,gemini-3.8-flash,gemini-3.5-flash-lite' }}" \
-            --meta-models="${{ inputs.meta_models || 'muse-ember-1.1' }}" \
-            --max-turns="${{ inputs.max_turns || '65' }}" \
-            --max-tasks="${{ inputs.max_tasks || '2' }}" \
+            --target-repo="${INPUT_TARGET_REPO}" \
+            --instructions="${INPUT_INSTRUCTIONS}" \
+            --models="${INPUT_MODELS}" \
+            --meta-models="${INPUT_META_MODELS}" \
+            --max-turns="${INPUT_MAX_TURNS}" \
+            --max-tasks="${INPUT_MAX_TASKS}" \
             --rulite=auto \
             --rulite-mcp-bin="${OSM_RULITE_MCP_BIN}" \
             --persist-state \
             --summary-out="${GITHUB_STEP_SUMMARY}" \
-            ${OPEN_PR_FLAG} ${TASK_FLAG} ${EXCLUDE_FLAG} | tee "${LOG}"
+            "${EXTRA_ARGS[@]}" | tee "${LOG}"
           opened_prs=$(grep -c '^OPENED PR:' "${LOG}" || true)
           echo "opened_prs=${opened_prs}" >> "${GITHUB_OUTPUT}"
           echo "Optimizer opened_prs=${opened_prs}"

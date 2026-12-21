@@ -87,27 +87,51 @@ jobs:
     timeout-minutes: 150
     steps:
       - name: Checkout oss-maintainer-agent
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Checkout target repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}
           path: target-repo
           fetch-depth: 50
           persist-credentials: false
 
+      - name: Record target-repo HEAD SHA
+        id: target_sha
+        run: |
+          echo "sha=$(git -C target-repo rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - name: Set up JDK 21 (Maven cache)
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: "21"
           cache: maven
 
+      - name: Restore cached target-repo Maven artifacts
+        id: target-m2-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.m2/repository/com/embabel/agent
+            ~/.m2/repository/com/embabel/build
+          key: embabel-target-m2-subset-${{ runner.os }}-${{ steps.target_sha.outputs.sha }}
+          restore-keys: |
+            embabel-target-m2-${{ runner.os }}-${{ steps.target_sha.outputs.sha }}
+            embabel-target-m2-subset-${{ runner.os }}-
+            embabel-target-m2-${{ runner.os }}-
+
       - name: Set up Python 3.12 & uv (for deterministic ARCADE check)
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+
+      - name: Restore cached pip packages (uv)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/pip
+          key: pip-uv-${{ runner.os }}-py3.12
 
       - name: Install uv
         run: pip install --quiet uv
@@ -125,6 +149,10 @@ jobs:
           echo "OSM_RULITE_MCP_BIN=$HOME/.local/bin/rulite-mcp" >> "$GITHUB_ENV"
 
       - name: Configure public Maven Central settings & pre-install target fork
+        env:
+          TARGET_M2_CACHE_HIT: ${{ steps.target-m2-cache.outputs.cache-hit }}
+          TARGET_M2_MATCHED_KEY: ${{ steps.target-m2-cache.outputs.cache-matched-key }}
+          TARGET_SHA: ${{ steps.target_sha.outputs.sha }}
         run: |
           mkdir -p ~/.m2
           cp .mvn/public-maven-settings.xml ~/.m2/settings.xml
@@ -134,7 +162,9 @@ jobs:
             mvn -B -ntp -Dspotless.check.skip=true -Dspotless.apply.skip=true -f "$BUILD_TMP/pom.xml" install
             rm -rf "$BUILD_TMP"
           fi
-          if [[ -f target-repo/pom.xml && -d target-repo/embabel-agent-api ]]; then
+          if [[ "${TARGET_M2_CACHE_HIT}" == "true" || "${TARGET_M2_MATCHED_KEY}" == *"-${TARGET_SHA}" ]]; then
+            echo "Exact target-repo ~/.m2 cache hit (${TARGET_M2_MATCHED_KEY}); skipping target-repo install."
+          elif [[ -f target-repo/pom.xml && -d target-repo/embabel-agent-api ]]; then
             (cd target-repo && mvn -B -ntp -T 1C -pl embabel-agent-dependencies,embabel-agent-api,embabel-agent-jdbc,embabel-agent-a2a,embabel-agent-common/embabel-agent-ai,embabel-agent-rag/embabel-agent-rag-core,embabel-agent-rag/embabel-agent-rag-pipeline,embabel-agent-rag/embabel-agent-rag-lucene,embabel-agent-shell,embabel-agent-skills,embabel-agent-mcp/embabel-agent-mcpserver,embabel-agent-observability,embabel-agent-openai,embabel-agent-autoconfigure/models/embabel-agent-byok-autoconfigure,embabel-agent-autoconfigure/models/embabel-agent-oci-genai-autoconfigure -am install -DskipTests -Dmaven.test.skip=false -Dspotless.check.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -Dmaven.gitcommitid.skip=true)
           fi
           mvn -B -ntp -DskipTests package dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs
@@ -142,6 +172,13 @@ jobs:
       - name: Run Embabel ARCADE Optimizer via RUL Inference Kit Custom LLM
         id: optimize
         env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TARGET_REPO: ${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}
+          INPUT_INSTRUCTIONS: ${{ inputs.instructions || 'instructions/arcade-optimizer/v2.md' }}
+          INPUT_MAX_TURNS: ${{ inputs.max_turns || '100' }}
+          INPUT_MAX_TASKS: ${{ inputs.max_tasks || '2' }}
+          INPUT_TASK_ID: ${{ inputs.task_id }}
+          INPUT_OPEN_PR: ${{ inputs.open_pr }}
           OSM_COLAB_LLM_URL: ${{ secrets.OSM_RUL_INFERENCE_URL || secrets.OSM_COLAB_LLM_URL }}
           OSM_COLAB_LLM_API_KEY: ${{ secrets.OSM_RUL_INFERENCE_API_KEY || secrets.OSM_COLAB_LLM_API_KEY }}
           OSM_COLAB_LLM_MODEL: ${{ inputs.model || vars.OSM_RUL_INFERENCE_MODEL || vars.OSM_COLAB_LLM_MODEL || 'Bonsai-27B-1bit' }}
@@ -153,18 +190,16 @@ jobs:
           OSM_KILL_FILE: /tmp/.osm-kill
         run: |
           set -o pipefail
-          OPEN_PR_FLAG=""
-          if [[ "${{ github.event_name }}" == "schedule" || "${{ github.event_name }}" == "repository_dispatch" || "${{ inputs.open_pr }}" == "true" ]]; then
-            OPEN_PR_FLAG="--open-pr"
+          EXTRA_ARGS=()
+          if [[ "${EVENT_NAME}" == "schedule" || "${EVENT_NAME}" == "repository_dispatch" || "${INPUT_OPEN_PR}" == "true" ]]; then
+            EXTRA_ARGS+=(--open-pr)
           fi
-          TASK_FLAG=""
-          if [[ -n "${{ inputs.task_id }}" ]]; then
-            TASK_FLAG="--task-id=${{ inputs.task_id }}"
+          if [[ -n "${INPUT_TASK_ID}" ]]; then
+            EXTRA_ARGS+=("--task-id=${INPUT_TASK_ID}")
           fi
           CLAIMED_IDS="$(bash scripts/arcade-claim.sh list || true)"
-          EXCLUDE_FLAG=""
           if [[ -n "${CLAIMED_IDS}" ]]; then
-            EXCLUDE_FLAG="--exclude-task-ids=${CLAIMED_IDS}"
+            EXTRA_ARGS+=("--exclude-task-ids=${CLAIMED_IDS}")
             echo "Excluding active arcade-claim tasks: ${CLAIMED_IDS}"
           fi
           LOG="${RUNNER_TEMP}/arcade-optimizer-rul-inference.log"
@@ -172,15 +207,15 @@ jobs:
           java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
             net.aikit.ossmaintainer.harness.ArcadeOptimizerMain \
             --target-dir=target-repo \
-            --target-repo="${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}" \
-            --instructions="${{ inputs.instructions || 'instructions/arcade-optimizer/v2.md' }}" \
-            --max-turns="${{ inputs.max_turns || '100' }}" \
-            --max-tasks="${{ inputs.max_tasks || '2' }}" \
+            --target-repo="${INPUT_TARGET_REPO}" \
+            --instructions="${INPUT_INSTRUCTIONS}" \
+            --max-turns="${INPUT_MAX_TURNS}" \
+            --max-tasks="${INPUT_MAX_TASKS}" \
             --rulite=auto \
             --rulite-mcp-bin="${OSM_RULITE_MCP_BIN}" \
             --persist-state \
             --summary-out="${GITHUB_STEP_SUMMARY}" \
-            ${OPEN_PR_FLAG} ${TASK_FLAG} ${EXCLUDE_FLAG} | tee "${LOG}"
+            "${EXTRA_ARGS[@]}" | tee "${LOG}"
           opened_prs=$(grep -c '^OPENED PR:' "${LOG}" || true)
           echo "opened_prs=${opened_prs}" >> "${GITHUB_OUTPUT}"
           echo "RUL Inference Optimizer opened_prs=${opened_prs}"
