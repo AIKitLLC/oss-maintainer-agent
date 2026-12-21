@@ -23,12 +23,12 @@ import {
   extractTsCodeGraph,
   resolveRuliteBinaryPath,
   stripCommentsPreservingLines,
-  summarizeMetaMuseReadiness,
+  summarizeDeepSeekFlashReadiness,
   writeCodegraphReceipt,
 } from "../../shared-ts-codegraph-mcp/src/index.ts";
 import type {
   CodegraphReceipt,
-  MetaMuseReadiness,
+  DeepSeekFlashReadiness,
 } from "../../shared-ts-codegraph-mcp/src/index.ts";
 
 export interface AgentMessage {
@@ -76,7 +76,7 @@ export interface ForkBindingInfo {
 export interface CfAgentsSelfCheckReport {
   project: "cloudflare-agents";
   mode: string;
-  llmProvider: MetaMuseReadiness;
+  llmProvider: DeepSeekFlashReadiness;
   forkBinding: ForkBindingInfo;
   gates: GateCheckResult[];
   receipt: CodegraphReceipt | null;
@@ -466,7 +466,7 @@ export async function runCfAgentsSelfCheck(options?: {
   return {
     project: "cloudflare-agents",
     mode,
-    llmProvider: summarizeMetaMuseReadiness(),
+    llmProvider: summarizeDeepSeekFlashReadiness(),
     forkBinding,
     gates,
     receipt,

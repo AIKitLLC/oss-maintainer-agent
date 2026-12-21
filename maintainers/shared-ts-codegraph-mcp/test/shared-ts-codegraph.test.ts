@@ -22,19 +22,19 @@ import path from "node:path";
 import { test } from "node:test";
 import {
   META_DEFAULT_BASE_URL,
-  META_DEFAULT_MODEL,
-  META_MAX_OUTPUT_TOKENS,
-  MetaMuseClient,
+  DEEPSEEK_DEFAULT_MODEL,
+  DEEPSEEK_MAX_OUTPUT_TOKENS,
+  DeepSeekFlashClient,
   RulCodegraphClient,
   detectRuntimeDrift,
   extractTsCodeGraph,
   loadRuntimeManifest,
-  resolveMetaMuseConfig,
+  resolveDeepSeekFlashConfig,
   resolveRuliteBinaryPath,
   runSelfRebuildLoop,
   scrubEnvironment,
   stripCommentsPreservingLines,
-  summarizeMetaMuseReadiness,
+  summarizeDeepSeekFlashReadiness,
 } from "../src/index.ts";
 
 function makeTempDir(prefix: string): string {
@@ -257,24 +257,24 @@ test("live rulite-mcp client ingests TS via native lang='ts', runs blast radius 
   }
 });
 
-test("resolveMetaMuseConfig defaults to muse-ember-1.1 on api.meta.ai and honors MODEL_API_KEY alias", () => {
+test("resolveDeepSeekFlashConfig defaults to deepseek-flash on api.deepseek.com and honors DEEPSEEK_API_KEY alias", () => {
   const aliasVal = ["meta", "alias", "unit"].join("-");
-  const cfg = resolveMetaMuseConfig({ MODEL_API_KEY: aliasVal });
-  assert.equal(cfg.provider, "meta-model-api");
+  const cfg = resolveDeepSeekFlashConfig({ DEEPSEEK_API_KEY: aliasVal });
+  assert.equal(cfg.provider, "deepseek");
   assert.equal(cfg.baseUrl, META_DEFAULT_BASE_URL);
-  assert.equal(cfg.defaultModel, META_DEFAULT_MODEL);
-  assert.deepEqual(cfg.modelChain, ["muse-ember-1.1", "muse-ember-1.0"]);
-  assert.equal(cfg.keyEnvSource, "MODEL_API_KEY");
-  assert.equal(cfg.maxOutputTokens, META_MAX_OUTPUT_TOKENS);
+  assert.equal(cfg.defaultModel, DEEPSEEK_DEFAULT_MODEL);
+  assert.deepEqual(cfg.modelChain, ["deepseek-flash"]);
+  assert.equal(cfg.keyEnvSource, "DEEPSEEK_API_KEY");
+  assert.equal(cfg.maxOutputTokens, DEEPSEEK_MAX_OUTPUT_TOKENS);
   assert.equal(cfg.omitJsonObjectResponseFormat, true);
 
-  const summary = summarizeMetaMuseReadiness({ MODEL_API_KEY: aliasVal });
+  const summary = summarizeDeepSeekFlashReadiness({ DEEPSEEK_API_KEY: aliasVal });
   assert.equal(summary.key_configured, true);
-  assert.equal(summary.key_env_source, "MODEL_API_KEY");
+  assert.equal(summary.key_env_source, "DEEPSEEK_API_KEY");
   assert.equal(JSON.stringify(summary).includes(aliasVal), false);
 });
 
-test("MetaMuseClient sends max_tokens 262144, omits response_format, and falls back across OSM_META_MODELS", async () => {
+test("DeepSeekFlashClient sends max_tokens 262144, omits response_format, and falls back across OSM_DEEPSEEK_MODELS", async () => {
   const received: Array<{ auth: string; body: Record<string, unknown> }> = [];
   const server = http.createServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -286,7 +286,7 @@ test("MetaMuseClient sends max_tokens 262144, omits response_format, and falls b
         auth: String(req.headers.authorization ?? ""),
         body: parsed,
       });
-      if (parsed.model === "muse-ember-1.1") {
+      if (parsed.model === "deepseek-flash") {
         res.writeHead(503, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: "transient" }));
         return;
@@ -305,21 +305,21 @@ test("MetaMuseClient sends max_tokens 262144, omits response_format, and falls b
     const addr = server.address();
     assert.ok(addr && typeof addr === "object");
     const mockKey = ["meta", "unit", "placeholder"].join("-");
-    const client = MetaMuseClient.fromEnv({
-      META_API_KEY: mockKey,
-      OSM_META_BASE_URL: `http://127.0.0.1:${addr.port}/v1`,
-      OSM_META_MODELS: "muse-ember-1.1,muse-ember-1.0",
+    const client = DeepSeekFlashClient.fromEnv({
+      DEEPSEEK_API_KEY: mockKey,
+      OSM_DEEPSEEK_BASE_URL: `http://127.0.0.1:${addr.port}/v1`,
+      OSM_DEEPSEEK_MODELS: "deepseek-flash,deepseek-reasoner",
     });
     const out = await client.complete({ system: "sys", user: "usr" });
-    assert.equal(out.model, "muse-ember-1.0");
+    assert.equal(out.model, "deepseek-reasoner");
     assert.equal(out.attempts, 2);
     assert.equal(out.text, JSON.stringify({ ok: true }));
     assert.equal(received.length, 2);
     assert.equal(received[0].auth, `Bearer ${mockKey}`);
-    assert.equal(received[0].body.model, "muse-ember-1.1");
+    assert.equal(received[0].body.model, "deepseek-flash");
     assert.equal(received[0].body.max_tokens, 262_144);
     assert.equal("response_format" in received[0].body, false);
-    assert.equal(received[1].body.model, "muse-ember-1.0");
+    assert.equal(received[1].body.model, "deepseek-reasoner");
     assert.equal("response_format" in received[1].body, false);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));

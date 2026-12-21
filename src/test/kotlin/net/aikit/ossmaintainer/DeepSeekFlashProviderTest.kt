@@ -37,27 +37,31 @@ import java.nio.file.Path
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicReference
 
-class MetaMuseProviderTest {
-    private fun options(metaModels: String = OptimizerCliOptions.DEFAULT_META_MODELS) = OptimizerCliOptions(
+class DeepSeekFlashProviderTest {
+    private fun options(deepseekModels: String = OptimizerCliOptions.DEFAULT_DEEPSEEK_MODELS) = OptimizerCliOptions(
         targetDir = Path.of("."),
-        metaModels = metaModels,
+        deepseekModels = deepseekModels,
     )
 
     @Test
-    fun `MetaModelApi defaults to the cheapest Muse Ember 1_1 on api meta`() {
-        val endpoint = LlmProviderEndpoint.MetaModelApi()
-        assertEquals("meta-model-api", endpoint.providerName)
-        assertEquals("muse-ember-1.1", endpoint.model)
-        assertEquals("https://api.meta.ai/v1", endpoint.baseUrl)
-        assertEquals(262_144, LlmProviderEndpoint.MetaModelApi.MAX_OUTPUT_TOKENS)
+    fun `DeepSeekApi defaults to deepseek-flash on api deepseek com`() {
+        val endpoint = LlmProviderEndpoint.DeepSeekApi()
+        assertEquals("deepseek", endpoint.providerName)
+        assertEquals("deepseek-flash", endpoint.model)
+        assertEquals("https://api.deepseek.com/v1", endpoint.baseUrl)
+        assertEquals(262_144, LlmProviderEndpoint.DeepSeekApi.MAX_OUTPUT_TOKENS)
     }
 
     @Test
-    fun `resolver puts Meta Muse before OpenRouter and Gemini and honors MODEL_API_KEY alias`() {
+    fun `resolver puts DeepSeek Flash before OpenRouter and Gemini and honors OSM_DEEPSEEK_BASE_URL`() {
+        val dsKey = listOf("ds", "env", "test", "value").joinToString("-")
+        val orKey = listOf("or", "env", "test", "value").joinToString("-")
+        val gemKey = listOf("gem", "env", "test", "value").joinToString("-")
         val env = mapOf(
-            "META_API_KEY" to "meta-test-key",
-            "OPENROUTER_API_KEY" to "sk-or-test",
-            "GEMINI_API_KEY" to "gemini-test",
+            "DEEPSEEK_API_KEY" to dsKey,
+            "OPENROUTER_API_KEY" to orKey,
+            "GEMINI_API_KEY" to gemKey,
+            "OSM_DEEPSEEK_BASE_URL" to "https://proxy.example.invalid/v1",
         )
         val endpoints = resolveArcadeOptimizerEndpoints(
             options = options(),
@@ -66,31 +70,27 @@ class MetaMuseProviderTest {
             },
         ) { env[it] }
 
-        assertTrue(endpoints[0] is LlmProviderEndpoint.MetaModelApi)
-        assertEquals("muse-ember-1.1", endpoints[0].model)
+        assertTrue(endpoints[0] is LlmProviderEndpoint.DeepSeekApi)
+        assertEquals("deepseek-flash", endpoints[0].model)
+        assertEquals("https://proxy.example.invalid/v1", (endpoints[0] as LlmProviderEndpoint.DeepSeekApi).baseUrl)
         assertTrue(endpoints[1] is LlmProviderEndpoint.OpenRouterFree)
         assertTrue(endpoints.last() is LlmProviderEndpoint.GeminiApiFree)
-
-        val aliasOnly = resolveArcadeOptimizerEndpoints(options(), env = { env[it] })
-        assertTrue(aliasOnly.first() is LlmProviderEndpoint.MetaModelApi)
-        val viaAlias = resolveArcadeOptimizerEndpoints(options(), env = { if (it == "MODEL_API_KEY") "alias-key" else null })
-        assertTrue(viaAlias.single() is LlmProviderEndpoint.MetaModelApi)
-        assertEquals("muse-ember-1.1", viaAlias.single().model)
     }
 
     @Test
-    fun `cli accepts a meta model chain`() {
+    fun `cli accepts a deepseek model chain`() {
         val cli = OptimizerCliOptions.parse(
-            args = arrayOf("--target-dir=.", "--meta-models=muse-ember-1.1,muse-ember-1.0"),
+            args = arrayOf("--target-dir=.", "--deepseek-models=deepseek-flash,deepseek-reasoner"),
             env = { null },
         )
-        assertEquals("muse-ember-1.1,muse-ember-1.0", cli.metaModels)
+        assertEquals("deepseek-flash,deepseek-reasoner", cli.deepseekModels)
     }
 
     @Test
-    fun `Meta Chat Completions sends bearer key and omits json_object response_format`() {
+    fun `DeepSeek Chat Completions sends bearer key and omits json_object response_format`() {
         val lastBody = AtomicReference("")
         val lastAuth = AtomicReference("")
+        val dsKey = listOf("ds", "wire", "test", "value").joinToString("-")
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/v1/chat/completions") { exchange ->
             lastBody.set(exchange.requestBody.readBytes().toString(StandardCharsets.UTF_8))
@@ -102,28 +102,27 @@ class MetaMuseProviderTest {
         server.start()
         try {
             val port = OpenAiCompatibleFreeLlmPort(
-                endpoint = LlmProviderEndpoint.MetaModelApi(baseUrl = "http://127.0.0.1:${server.address.port}/v1"),
-                apiKeySupplier = { "meta-test-key" },
+                endpoint = LlmProviderEndpoint.DeepSeekApi(baseUrl = "http://127.0.0.1:${server.address.port}/v1"),
+                apiKeySupplier = { dsKey },
             )
             val response = port.complete(LlmCompletionRequest("sys", "usr"))
             assertEquals("{\"ok\":true}", response.text)
-            assertEquals("Bearer meta-test-key", lastAuth.get())
-            assertTrue(lastBody.get().contains("\"model\":\"muse-ember-1.1\""))
+            assertEquals("Bearer $dsKey", lastAuth.get())
+            assertTrue(lastBody.get().contains("\"model\":\"deepseek-flash\""))
             assertTrue(lastBody.get().contains("\"max_tokens\":262144"), "expected 256K max_tokens: ${lastBody.get()}")
-            assertFalse(lastBody.get().contains("\"response_format\""), "Meta Chat Completions json_object must be omitted")
+            assertFalse(lastBody.get().contains("\"response_format\""), "DeepSeek Chat Completions json_object must be omitted")
         } finally {
             server.stop(0)
         }
     }
 
     @Test
-    fun `FreeLlmProviders places Meta Muse first ahead of Gemini OpenRouter NVIDIA and Groq`() {
+    fun `FreeLlmProviders places DeepSeek Flash first ahead of Gemini OpenRouter NVIDIA and Groq`() {
         val off = KillSwitch(OssMaintainerSettings(), env = { null }, fileExists = { false })
         val gate = OutboundGate.from(OssMaintainerSettings(), off)
 
-        val metaKey = listOf("meta", "env", "test", "value").joinToString("-")
         val fullEnv = mapOf(
-            "META_API_KEY" to metaKey,
+            "DEEPSEEK_API_KEY" to listOf("deepseek", "env", "test", "value").joinToString("-"),
             "GOOGLE_API_KEY" to listOf("google", "env", "test", "value").joinToString("-"),
             "GOOGLE_PROJECT_ID" to "demo-proj",
             "GOOGLE_VERTEX_ACCESS_TOKEN" to listOf("vertex", "env", "test", "value").joinToString("-"),
@@ -134,42 +133,26 @@ class MetaMuseProviderTest {
         val chain = FreeLlmProviders.fromEnv(gate = gate, env = { fullEnv[it] })
         assertNotNull(chain)
         assertEquals(
-            "meta-model-api>google-gemini-free>google-vertex-ai>openrouter-free>nvidia-nim-free>groq-free",
+            "deepseek>google-gemini-free>google-vertex-ai>openrouter-free>nvidia-nim-free>groq-free",
             chain!!.providerName,
         )
-        assertEquals("muse-ember-1.1", chain.modelName)
-
-        // MODEL_API_KEY alias works and explicit "meta-model-api" provider name resolves cleanly
-        val aliasChain = FreeLlmProviders.fromEnv(
-            gate = gate,
-            env = {
-                when (it) {
-                    "OSM_LLM_PROVIDERS" -> "meta-model-api,groq"
-                    "MODEL_API_KEY" -> listOf("alias", "env", "test", "value").joinToString("-")
-                    "GROQ_API_KEY" -> listOf("groq", "env", "test", "value").joinToString("-")
-                    else -> null
-                }
-            },
-        )
-        assertNotNull(aliasChain)
-        assertEquals("meta-model-api>groq-free", aliasChain!!.providerName)
-        assertEquals("muse-ember-1.1", aliasChain.modelName)
+        assertEquals("deepseek-flash", chain.modelName)
     }
 
     @Test
-    fun `FreeLlmProviders supports OSM_META_MODELS fallback chain with 262144 max_tokens and no response_format`() {
+    fun `FreeLlmProviders supports OSM_DEEPSEEK_MODELS fallback chain with 262144 max_tokens and no response_format`() {
         val seenBodies = Collections.synchronizedList(mutableListOf<String>())
         val seenAuths = Collections.synchronizedList(mutableListOf<String>())
-        val aliasKey = listOf("model", "alias", "test", "value").joinToString("-")
+        val dsKey = listOf("ds", "chain", "test", "value").joinToString("-")
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/v1/chat/completions") { exchange ->
             val body = exchange.requestBody.readBytes().toString(StandardCharsets.UTF_8)
             seenBodies.add(body)
             seenAuths.add(exchange.requestHeaders.getFirst("Authorization").orEmpty())
-            val (status, respText) = if (body.contains("\"muse-ember-1.1\"")) {
+            val (status, respText) = if (body.contains("\"deepseek-flash\"")) {
                 503 to """{"error":"overloaded"}"""
             } else {
-                200 to """{"choices":[{"message":{"content":"{\"ok\":true,\"model\":\"muse-ember-1.0\"}"}}]}"""
+                200 to """{"choices":[{"message":{"content":"{\"ok\":true,\"model\":\"deepseek-reasoner\"}"}}]}"""
             }
             val resp = respText.toByteArray(StandardCharsets.UTF_8)
             exchange.sendResponseHeaders(status, resp.size.toLong())
@@ -183,27 +166,27 @@ class MetaMuseProviderTest {
                 gate = gate,
                 env = {
                     when (it) {
-                        "MODEL_API_KEY" -> aliasKey
-                        "OSM_META_BASE_URL" -> "http://127.0.0.1:${server.address.port}/v1"
-                        "OSM_META_MODELS" -> "muse-ember-1.1,muse-ember-1.0"
+                        "DEEPSEEK_API_KEY" -> dsKey
+                        "DEEPSEEK_BASE_URL" -> "http://127.0.0.1:${server.address.port}/v1"
+                        "OSM_DEEPSEEK_MODELS" -> "deepseek-flash,deepseek-reasoner"
                         else -> null
                     }
                 },
             )
             assertNotNull(chain)
-            assertEquals("meta-model-api>meta-model-api", chain!!.providerName)
-            assertEquals("muse-ember-1.1", chain.modelName)
+            assertEquals("deepseek>deepseek", chain!!.providerName)
+            assertEquals("deepseek-flash", chain.modelName)
 
             val response = chain.complete(LlmCompletionRequest("sys", "usr"))
-            assertEquals("meta-model-api", response.provider)
-            assertEquals("muse-ember-1.0", response.model)
+            assertEquals("deepseek", response.provider)
+            assertEquals("deepseek-reasoner", response.model)
             assertEquals(2, seenBodies.size)
-            assertEquals(listOf("Bearer $aliasKey", "Bearer $aliasKey"), seenAuths.toList())
-            assertTrue(seenBodies[0].contains("\"model\":\"muse-ember-1.1\""))
-            assertTrue(seenBodies[1].contains("\"model\":\"muse-ember-1.0\""))
+            assertEquals(listOf("Bearer $dsKey", "Bearer $dsKey"), seenAuths.toList())
+            assertTrue(seenBodies[0].contains("\"model\":\"deepseek-flash\""))
+            assertTrue(seenBodies[1].contains("\"model\":\"deepseek-reasoner\""))
             for (body in seenBodies) {
                 assertTrue(body.contains("\"max_tokens\":262144"), "expected 256K max_tokens: $body")
-                assertFalse(body.contains("\"response_format\""), "Meta Chat Completions must omit response_format: $body")
+                assertFalse(body.contains("\"response_format\""), "DeepSeek Chat Completions must omit response_format: $body")
             }
         } finally {
             server.stop(0)

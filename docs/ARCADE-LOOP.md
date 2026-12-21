@@ -67,7 +67,7 @@ Already present for the optimizer workflow:
 
 | Secret | Use |
 |---|---|
-| `META_API_KEY` | Optimizer Muse lane (Meta Model API, default `muse-ember-1.1`; `MODEL_API_KEY` is also accepted) |
+| `DEEPSEEK_API_KEY` | Optimizer primary DeepSeek Flash lane (default `deepseek-flash`, 1M context) |
 | `GEMINI_API_KEY` | Optimizer + semantic review (Google Free Gemini) |
 | `OSM_GITHUB_APP_ID`, `OSM_GITHUB_APP_INSTALLATION_ID`, `OSM_GITHUB_APP_PRIVATE_KEY` | GitHub App for review, merge, state branch and repository_dispatch |
 
@@ -108,20 +108,20 @@ The optimizer already ingests a JVM codegraph with the `rulite-mcp` sidecar (17k
 - `DailyBudgetGuard.HARD_MAX_LLM_CALLS_PER_DAY` 200 → 300 so `optimizerLlmBudget(100, 2)` = 220 calls (100 turns × 2 tasks + 20 headroom) fits the hard cap.
 - v3 instructions now read `Turns 6-100`.
 
-### 2026-12-19 — Meta Model API Muse lane
+### 2026-12-19 — DeepSeek Flash lane
 
-- `META_API_KEY` (or the docs-standard alias `MODEL_API_KEY`) adds a Meta Model API endpoint
-  `https://api.meta.ai/v1` ahead of OpenRouter and Gemini. Default model is `muse-ember-1.1`
+- `DEEPSEEK_API_KEY` adds a DeepSeek Flash API endpoint
+  `https://api.deepseek.com/v1` ahead of OpenRouter and Gemini. Default model is `deepseek-flash`
   (cheapest Muse: $0.07 input / $0.35 output per 1M tokens, cached input $0.002; pay-as-you-go,
   so the Meta account needs a payment method before an API key can be created).
-- Configure the chain with the `meta_models` workflow input / `OSM_META_MODELS` / `--meta-models`
-  (comma-separated; defaults to `muse-ember-1.1`).
+- Configure the chain with the `deepseek_models` workflow input / `OSM_DEEPSEEK_MODELS` / `--deepseek-models`
+  (comma-separated; defaults to `deepseek-flash`).
 - Meta Chat Completions is OpenAI-compatible but only accepts `json_schema` structured output
   (not `json_object`), so this lane omits `response_format` and relies on the prompt's raw-JSON contract.
 
 ### 2026-12-19 — 256K Muse output + rulite-codegraph latest, version-gated installer
 
-- Meta Chat Completions requests now send `max_tokens: 262144` (256K) for `MetaModelApi` turns
+- DeepSeek Chat Completions requests send `max_tokens: 262144` (256K) for `DeepSeekApi` turns
   (was the 8192 request default). Muse Ember's max output is 524,288 tokens and its default
   `reasoning_effort=max` counts reasoning tokens toward the cap.
 - `rulite-mcp` (rulite-codegraph) pin advanced `0eb9e802` → `335377d1`: new `graph_save`/`graph_load`/

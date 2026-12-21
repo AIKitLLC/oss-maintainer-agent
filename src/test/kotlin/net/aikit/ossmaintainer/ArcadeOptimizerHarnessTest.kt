@@ -755,7 +755,7 @@ class ArcadeOptimizerHarnessTest {
             runId = "opt-1",
             timestamp = "2026-12-21T06:51:11Z",
             instructionVersion = "v2.0",
-            model = "meta-model-api/muse-ember-1.1",
+            model = "deepseek/deepseek-flash",
             targetRepo = "AIKitLLC/embabel-agent",
             module = "embabel-agent-common/embabel-agent-ai",
             taskId = "cycle-embabel-agent-ai",

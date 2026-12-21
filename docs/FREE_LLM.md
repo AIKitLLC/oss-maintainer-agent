@@ -1,4 +1,4 @@
-# LLM Strategy (Meta Model API `muse-ember-1.1` Default + Free Fallbacks)
+# LLM Strategy (DeepSeek Flash API `deepseek-flash` Default + Free Fallbacks)
 
 Date: 2026-12-20.
 
@@ -10,16 +10,16 @@ Measured on the 50 most recent open issues of `embabel/embabel-agent` on 2026-12
 - Only **5 / 50 (10%)** match `UpstreamTriageRules.LABEL_ALLOWLIST` (`bug`, `good first issue`, `help wanted`, `documentation`, `test`).
 - Without semantic classification, 90% of real upstream issues (including clear bugs like `NoSuchMethodError` or swallowed exceptions) fall to `WorkKind.OTHER`.
 
-Because `oss-maintainer-agent` only processes **public Apache-2.0 issues and public code** (never private customer data, never secrets, and `Redactor` strips token-like strings before prompts or logs), the **Meta Model API (`muse-ember-1.1`)** serves as the unified primary default across triage, review, optimizer, and all 7 polyglot dogfooding maintainers, with permanent free-tier providers as ordered fallbacks.
+Because `oss-maintainer-agent` only processes **public Apache-2.0 issues and public code** (never private customer data, never secrets, and `Redactor` strips token-like strings before prompts or logs), the **DeepSeek Flash API (`deepseek-flash`)** serves as the unified primary default across triage, review, optimizer, and all 7 polyglot dogfooding maintainers, with permanent free-tier providers as ordered fallbacks.
 
-## 2. Primary Default: Meta Model API (`muse-ember-1.1`)
+## 2. Primary Default: DeepSeek Flash API (`deepseek-flash`)
 
-- **Endpoint**: `https://api.meta.ai/v1/chat/completions` (OpenAI-compatible; override via `OSM_META_BASE_URL`).
-- **Credentials**: `META_API_KEY` (or docs-standard alias `MODEL_API_KEY`).
-- **Model chain**: `muse-ember-1.1` default (`OSM_META_MODELS` comma-separated chain, e.g. `muse-ember-1.1,muse-ember-1.0`).
+- **Endpoint**: `https://api.deepseek.com/v1/chat/completions` (OpenAI-compatible; override via `OSM_DEEPSEEK_BASE_URL`).
+- **Credentials**: `DEEPSEEK_API_KEY`.
+- **Model chain**: `deepseek-flash` default (`OSM_DEEPSEEK_MODELS` comma-separated chain, e.g. `deepseek-flash`).
 - **Wire contract**: Sends `max_tokens: 262144` (256K output cap, accommodating Muse reasoning tokens) and **strictly omits `response_format: json_object`** (Meta only accepts `json_schema`, so all callers rely on the prompt's raw-JSON contract).
-- **SSOT**: Declared in [`registry.yaml`](../registry.yaml) (`llm_provider`) and all 7 `maintainers/<project>/maintainer.yaml` configs; wired into Kotlin (`FreeLlmProviders.DEFAULT_ORDER` / `LlmProviderEndpoint.MetaModelApi`), JVM (`MetaMuseLlmClient.java`), TypeScript (`meta-muse-client.ts`), and Python (`meta_llm.py`).
-- When neither `META_API_KEY` nor `MODEL_API_KEY` is set, `FallbackFreeLlmPort` proceeds cleanly to the free-tier fallbacks below (or pure deterministic $0 rules when no keys are configured).
+- **SSOT**: Declared in [`registry.yaml`](../registry.yaml) (`llm_provider`) and all 7 `maintainers/<project>/maintainer.yaml` configs; wired into Kotlin (`FreeLlmProviders.DEFAULT_ORDER` / `LlmProviderEndpoint.DeepSeekApi`), JVM (`DeepSeekFlashLlmClient.java`), TypeScript (`deepseek-flash-client.ts`), and Python (`deepseek_llm.py`).
+- When `DEEPSEEK_API_KEY` is unset, `FallbackFreeLlmPort` proceeds cleanly to the free-tier fallbacks below (or pure deterministic $0 rules when no keys are configured).
 
 ## 3. Google Cloud Free Strategy ($0 fallback, Vertex AI credits ready)
 
@@ -51,7 +51,7 @@ All providers below are wired into `FreeLlmProviders.fromEnv(...)` behind `Guard
 
 | Priority | Provider (`OSM_LLM_PROVIDERS`) | Env Vars | Default Model | Quota / Cost Notes | Contract / Enforcement |
 |---:|---|---|---|---|---|
-| 1 | `meta` / `meta-model-api` (Meta Model API) | `META_API_KEY` or `MODEL_API_KEY`, optional `OSM_META_MODELS`, `OSM_META_BASE_URL` | `muse-ember-1.1` | Primary unified default across all 7 polyglot maintainers (pay-as-you-go Muse lane; $0.07/1M in, $0.35/1M out, cached $0.002) | `max_tokens: 262144`, **omits `response_format: json_object`** |
+| 1 | `deepseek` (DeepSeek Flash API) | `DEEPSEEK_API_KEY`, optional `OSM_DEEPSEEK_MODELS`, `OSM_DEEPSEEK_BASE_URL` | `deepseek-flash` | Primary unified default across all 7 polyglot maintainers (Primary unified default: `DeepSeek-V4.1-Flash-1214`, 1M context, max_tokens `1..393216`, safe cap `262144`) | `max_tokens: 262144`, **omits `response_format: json_object`** |
 | 2 | `gemini` (Google AI Studio) | `GOOGLE_API_KEY` or `GEMINI_API_KEY`, optional `OSM_GEMINI_MODEL` | `gemini-3.5-flash-lite` | Permanent free tier, no card; ~10–15 RPM, ~250k TPM, ~250–500 RPD per unbilled project | Use unbilled GCP project |
 | 3 | `vertex` (Google Cloud Vertex AI) | `GOOGLE_PROJECT_ID`, `GOOGLE_LOCATION`, `GOOGLE_VERTEX_ACCESS_TOKEN`, optional `OSM_VERTEX_MODEL` | `gemini-3.5-flash-lite` | Uses existing eligible GCP credits / Vertex AI Express Mode (90-day trial) | Hard `DailyBudgetGuard` cap |
 | 4 | `openrouter` (OpenRouter Free) | `OPENROUTER_API_KEY`, optional `OSM_OPENROUTER_MODEL` | `openrouter/free` | Permanent free tier: 20 RPM, 50 RPD (< $10 lifetime top-up) or 1,000 RPD (>= $10 lifetime top-up) | **Code rejects any model not equal to `openrouter/free` or ending in `:free`** |

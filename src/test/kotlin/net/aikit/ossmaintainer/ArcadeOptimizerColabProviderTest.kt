@@ -185,12 +185,12 @@ class ArcadeOptimizerColabProviderTest {
     fun `optimizer retries once on transient LLM timeout and fails fast on 401`() {
         var transientCalls = 0
         val flaky = object : FreeLlmPort {
-            override val providerName: String = "meta-model-api"
-            override val modelName: String = "muse-ember-1.1"
+            override val providerName: String = "deepseek"
+            override val modelName: String = "deepseek-flash"
             override fun complete(request: LlmCompletionRequest): LlmCompletionResponse {
                 transientCalls++
                 if (transientCalls == 1) {
-                    throw LlmProviderException(providerName, null, "meta-model-api timed out after 90s")
+                    throw LlmProviderException(providerName, null, "deepseek timed out after 90s")
                 }
                 return LlmCompletionResponse(text = "{}", provider = providerName, model = modelName)
             }
@@ -209,8 +209,8 @@ class ArcadeOptimizerColabProviderTest {
 
         var permCalls = 0
         val authFail = object : FreeLlmPort {
-            override val providerName: String = "meta-model-api"
-            override val modelName: String = "muse-ember-1.1"
+            override val providerName: String = "deepseek"
+            override val modelName: String = "deepseek-flash"
             override fun complete(request: LlmCompletionRequest): LlmCompletionResponse {
                 permCalls++
                 throw LlmProviderException(providerName, 401, "unauthorized")

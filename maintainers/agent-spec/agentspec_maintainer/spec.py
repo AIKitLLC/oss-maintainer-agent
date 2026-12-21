@@ -51,9 +51,9 @@ def build_maintainer_agent_spec(generation: int = 0) -> dict[str, Any]:
         "llm_config": {
             "component_type": "VllmConfig",
             "id": "oss-maintainer-llm-config",
-            "name": "meta-muse-ember-1.1",
-            "model_id": "muse-ember-1.1",
-            "url": "https://api.meta.ai/v1",
+            "name": "deepseek-flash",
+            "model_id": "deepseek-flash",
+            "url": "https://api.deepseek.com/v1",
         },
         "tools": [
             {

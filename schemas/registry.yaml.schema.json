@@ -777,24 +777,15 @@
         },
         "api_key_envs": {
           "type": "array",
-          "minItems": 2,
+          "minItems": 1,
           "uniqueItems": true,
           "items": {
             "type": "string",
             "pattern": "^[A-Z][A-Z0-9_]*$"
           },
-          "allOf": [
-            {
-              "contains": {
-                "const": "META_API_KEY"
-              }
-            },
-            {
-              "contains": {
-                "const": "MODEL_API_KEY"
-              }
-            }
-          ]
+          "contains": {
+            "const": "DEEPSEEK_API_KEY"
+          }
         },
         "models_env": {
           "type": "string",

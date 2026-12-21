@@ -82,11 +82,11 @@ on:
         type: string
         required: false
         default: ""
-      meta_models:
-        description: "Meta Model API Muse chain (primary default: muse-ember-1.1 on https://api.meta.ai/v1)"
+      deepseek_models:
+        description: "DeepSeek Flash model chain (primary default: deepseek-flash on https://api.deepseek.com/v1)"
         type: string
         required: false
-        default: "muse-ember-1.1"
+        default: "deepseek-flash"
 
 permissions:
   contents: read
@@ -157,10 +157,10 @@ jobs:
           INPUT_CODEGRAPH_MAX_BLAST_RADIUS: ${{ inputs.codegraph_max_blast_radius }}
           INPUT_STUDIO_ORG: ${{ inputs.studio_org }}
           INPUT_STUDIO_PROJECT: ${{ inputs.studio_project }}
-          META_API_KEY: ${{ secrets.META_API_KEY }}
-          MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
-          OSM_META_MODELS: ${{ inputs.meta_models || 'muse-ember-1.1' }}
-          OSM_LLM_PROVIDERS: "meta,openrouter,gemini"
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_MODEL: "deepseek-flash"
+          OSM_DEEPSEEK_MODELS: ${{ inputs.deepseek_models || 'deepseek-flash' }}
+          OSM_LLM_PROVIDERS: "deepseek,openrouter,gemini"
           GH_TOKEN: ${{ github.token }}
           ARCADE_FQN_NAMES: "1"
           ARCADE_RECOVERY_MODE: "maven-modules"
@@ -174,7 +174,7 @@ jobs:
             --enable-fork-auto-merge="${INPUT_ENABLE_FORK_AUTO_MERGE}"
             --gate-profile "${INPUT_GATE_PROFILE}"
             --auto-rebuild-rerun="${INPUT_AUTO_REBUILD_RERUN}"
-            --meta-models "${OSM_META_MODELS}"
+            --deepseek-models "${OSM_DEEPSEEK_MODELS}"
             --output-dir "${OSM_OUTPUT_DIR}"
           )
           if [ -n "${INPUT_ISSUE_NUMBER}" ]; then

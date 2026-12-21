@@ -235,16 +235,16 @@ sealed interface LlmProviderEndpoint {
     }
 
     /**
-     * Meta Model API (dev.meta.ai) — OpenAI-compatible Chat Completions endpoint hosting
-     * Muse models. Pay-as-you-go; Muse Ember 1.1 is the cheapest ($0.07 in / $0.35 out per 1M).
-     * Chat Completions only supports json_schema structured output, so the json_object
-     * response_format is omitted for this provider and the prompt's raw-JSON contract is used.
+     * DeepSeek API — OpenAI-compatible Chat Completions endpoint hosting DeepSeek Flash
+     * (`deepseek-flash` -> DeepSeek-V4.1-Flash-1214, 1M context, max_tokens 1..393,216, safe cap 262,144).
+     * Omits `response_format: { type: "json_object" }` to avoid DeepSeek U+0020 space replacement on
+     * non-json prompts; callers rely on the prompt's raw-JSON contract.
      */
-    data class MetaModelApi(
+    data class DeepSeekApi(
         override val model: String = DEFAULT_MODEL,
         val baseUrl: String = DEFAULT_BASE_URL,
     ) : LlmProviderEndpoint {
-        override val providerName: String = "meta-model-api"
+        override val providerName: String = "deepseek"
 
         init {
             validateId("model", model)
@@ -252,9 +252,8 @@ sealed interface LlmProviderEndpoint {
         }
 
         companion object {
-            const val DEFAULT_MODEL = "muse-ember-1.1"
-            const val DEFAULT_BASE_URL = "https://api.meta.ai/v1"
-            /** Muse Ember max output is 524,288 tokens; use a 256K output cap for the optimizer turns. */
+            const val DEFAULT_MODEL = "deepseek-flash"
+            const val DEFAULT_BASE_URL = "https://api.deepseek.com/v1"
             const val MAX_OUTPUT_TOKENS = 262_144
         }
     }
@@ -479,11 +478,11 @@ class OpenAiCompatibleFreeLlmPort(
         is LlmProviderEndpoint.OpenRouterFree -> URI.create("${endpoint.baseUrl.trimEnd('/')}/chat/completions")
         is LlmProviderEndpoint.NvidiaNimFree -> URI.create("${endpoint.baseUrl.trimEnd('/')}/chat/completions")
         is LlmProviderEndpoint.GroqFree -> URI.create("${endpoint.baseUrl.trimEnd('/')}/chat/completions")
-        is LlmProviderEndpoint.MetaModelApi -> URI.create("${endpoint.baseUrl.trimEnd('/')}/chat/completions")
+        is LlmProviderEndpoint.DeepSeekApi -> URI.create("${endpoint.baseUrl.trimEnd('/')}/chat/completions")
         is LlmProviderEndpoint.ColabNinfer -> endpoint.resolvedChatCompletionsUri()
         is LlmProviderEndpoint.CustomOpenAiCompatible -> URI.create("${endpoint.baseUrl.trimEnd('/')}/chat/completions")
         else -> throw IllegalArgumentException(
-            "OpenAiCompatibleFreeLlmPort only supports OpenRouterFree, NvidiaNimFree, GroqFree, MetaModelApi, ColabNinfer, or CustomOpenAiCompatible",
+            "OpenAiCompatibleFreeLlmPort only supports OpenRouterFree, NvidiaNimFree, GroqFree, DeepSeekApi, ColabNinfer, or CustomOpenAiCompatible",
         )
     }
 
@@ -502,8 +501,8 @@ class OpenAiCompatibleFreeLlmPort(
         }
 
         val uri = completionsUri
-        val effectiveMaxOutputTokens = if (endpoint is LlmProviderEndpoint.MetaModelApi) {
-            maxOf(request.maxOutputTokens, LlmProviderEndpoint.MetaModelApi.MAX_OUTPUT_TOKENS)
+        val effectiveMaxOutputTokens = if (endpoint is LlmProviderEndpoint.DeepSeekApi) {
+            maxOf(request.maxOutputTokens, LlmProviderEndpoint.DeepSeekApi.MAX_OUTPUT_TOKENS)
         } else {
             request.maxOutputTokens
         }
@@ -514,7 +513,7 @@ class OpenAiCompatibleFreeLlmPort(
         )
         val supportsJsonObjectResponseFormat = when (endpoint) {
             is LlmProviderEndpoint.OpenRouterFree -> endpoint.supportsJsonObject
-            is LlmProviderEndpoint.MetaModelApi -> false
+            is LlmProviderEndpoint.DeepSeekApi -> false
             else -> true
         }
         if (supportsJsonObjectResponseFormat) {
@@ -637,7 +636,7 @@ class GcpMetadataIdTokenSupplier(
 /** Builds a guarded, ordered free-tier / self-hosted provider chain solely from runtime environment variables. */
 object FreeLlmProviders {
 
-    val DEFAULT_ORDER = listOf("colab", "custom", "meta", "gemini", "vertex", "openrouter", "nvidia", "groq")
+    val DEFAULT_ORDER = listOf("colab", "custom", "deepseek", "gemini", "vertex", "openrouter", "nvidia", "groq")
 
     private val COLAB_CONNECT_TIMEOUT: Duration = Duration.ofSeconds(3)
     private val COLAB_REQUEST_TIMEOUT: Duration = Duration.ofSeconds(15)
@@ -710,22 +709,25 @@ object FreeLlmProviders {
                         }
                     }
                 }
-                "meta", "meta-model-api" -> {
-                    val key = nonBlank(env, "META_API_KEY") ?: nonBlank(env, "MODEL_API_KEY")
+                "deepseek" -> {
+                    val key = nonBlank(env, "DEEPSEEK_API_KEY")
                     if (key != null) {
-                        val baseUrl = nonBlank(env, "OSM_META_BASE_URL") ?: LlmProviderEndpoint.MetaModelApi.DEFAULT_BASE_URL
-                        val rawModels = nonBlank(env, "OSM_META_MODELS")
-                            ?: nonBlank(env, "OSM_META_MODEL")
-                            ?: LlmProviderEndpoint.MetaModelApi.DEFAULT_MODEL
+                        val baseUrl = nonBlank(env, "OSM_DEEPSEEK_BASE_URL")
+                            ?: nonBlank(env, "DEEPSEEK_BASE_URL")
+                            ?: LlmProviderEndpoint.DeepSeekApi.DEFAULT_BASE_URL
+                        val rawModels = nonBlank(env, "OSM_DEEPSEEK_MODELS")
+                            ?: nonBlank(env, "OSM_DEEPSEEK_MODEL")
+                            ?: nonBlank(env, "DEEPSEEK_MODEL")
+                            ?: LlmProviderEndpoint.DeepSeekApi.DEFAULT_MODEL
                         val models = rawModels.split(",")
                             .map { it.trim() }
                             .filter { it.isNotEmpty() }
                             .distinct()
-                            .ifEmpty { listOf(LlmProviderEndpoint.MetaModelApi.DEFAULT_MODEL) }
+                            .ifEmpty { listOf(LlmProviderEndpoint.DeepSeekApi.DEFAULT_MODEL) }
                         for (model in models) {
                             val raw = OpenAiCompatibleFreeLlmPort(
-                                endpoint = LlmProviderEndpoint.MetaModelApi(model = model, baseUrl = baseUrl),
-                                apiKeySupplier = { nonBlank(env, "META_API_KEY") ?: nonBlank(env, "MODEL_API_KEY") },
+                                endpoint = LlmProviderEndpoint.DeepSeekApi(model = model, baseUrl = baseUrl),
+                                apiKeySupplier = { nonBlank(env, "DEEPSEEK_API_KEY") },
                             )
                             ports += GuardedLlmPort(raw, gate, dailyBudget)
                         }

@@ -35,9 +35,9 @@ class TestAgentSpecMaintainer(unittest.TestCase):
     def test_maintainer_agent_spec_contract_and_serde(self) -> None:
         doc = build_maintainer_agent_spec(generation=2)
         self.assertEqual(doc["component_type"], "Agent")
-        self.assertEqual(doc["llm_config"]["name"], "meta-muse-ember-1.1")
-        self.assertEqual(doc["llm_config"]["model_id"], "muse-ember-1.1")
-        self.assertEqual(doc["llm_config"]["url"], "https://api.meta.ai/v1")
+        self.assertEqual(doc["llm_config"]["name"], "deepseek-flash")
+        self.assertEqual(doc["llm_config"]["model_id"], "deepseek-flash")
+        self.assertEqual(doc["llm_config"]["url"], "https://api.deepseek.com/v1")
         self.assertEqual(validate_agent_spec_document(doc), [])
         tool_names = [t["name"] for t in doc["tools"]]
         for req in REQUIRED_TOOL_NAMES:

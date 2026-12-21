@@ -10,7 +10,7 @@
     "./rul-codegraph-client": "./src/rul-codegraph-client.ts",
     "./ts-graph-extractor": "./src/ts-graph-extractor.ts",
     "./self-rebuild-loop": "./src/self-rebuild-loop.ts",
-    "./meta-muse-client": "./src/meta-muse-client.ts"
+    "./deepseek-flash-client": "./src/deepseek-flash-client.ts"
   },
   "engines": {
     "node": ">=22.0.0"
