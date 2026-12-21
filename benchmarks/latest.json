@@ -4,21 +4,21 @@
   "baselinePrincipleAlignmentScore" : 0.6507,
   "baselineTotalSmells" : 30,
   "baselineCyclicDependencies" : 0,
-  "snapshotCount" : 88,
+  "snapshotCount" : 89,
   "latest" : {
     "repo" : "AIKitLLC/embabel-agent",
-    "commitSha" : "560e9a2c914b4b413d05dfe060ba717adc24d65c",
-    "workflowRunId" : 50772784821,
-    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50772784821",
-    "analyzedAt" : "2026-12-21T09:44:05.629933Z",
+    "commitSha" : "4abc22b4c843482d45c5ecd0fb5411d030287f22",
+    "workflowRunId" : 50785339759,
+    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/50785339759",
+    "analyzedAt" : "2026-12-21T10:57:59.938655Z",
     "components" : 52,
-    "entities" : 7249,
-    "edges" : 44099,
-    "balancedArchitectureScore" : 0.4474,
+    "entities" : 7251,
+    "edges" : 44086,
+    "balancedArchitectureScore" : 0.4476,
     "principleAlignmentScore" : 0.6505,
     "dependencyHealth" : 0.9936,
-    "rci" : 0.7441,
-    "turboMq" : 14.333,
+    "rci" : 0.7446,
+    "turboMq" : 14.3416,
     "twoWayPairRatio" : 0.0,
     "totalSmells" : 21,
     "cyclicDependencies" : 0,
@@ -28,9 +28,9 @@
       "Link/Upstream Overload" : 2
     },
     "level1HighSmells" : 8,
-    "level2TotalSmells" : 89,
+    "level2TotalSmells" : 88,
     "level2HighSmells" : 39,
     "level2CyclicDependencies" : 2,
-    "level2CleanModules" : 42
+    "level2CleanModules" : 43
   }
 }
