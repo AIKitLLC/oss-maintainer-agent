@@ -120,13 +120,13 @@ class ArcadeOptimizerHarnessTest {
 
         // Optimizer and ForkPrReviewMergeAgent diff caps stay in sync
         assertEquals(25, net.aikit.ossmaintainer.triage.ForkPrReviewRequest.DEFAULT_MAX_FILES)
-        assertEquals(650, net.aikit.ossmaintainer.triage.ForkPrReviewRequest.DEFAULT_MAX_CHANGED_LINES)
+        assertEquals(2_000, net.aikit.ossmaintainer.triage.ForkPrReviewRequest.DEFAULT_MAX_CHANGED_LINES)
         assertEquals(35, net.aikit.ossmaintainer.triage.ForkPrReviewRequest.DEFAULT_CYCLE_MAX_FILES)
-        assertEquals(1_000, net.aikit.ossmaintainer.triage.ForkPrReviewRequest.DEFAULT_CYCLE_MAX_CHANGED_LINES)
+        assertEquals(2_000, net.aikit.ossmaintainer.triage.ForkPrReviewRequest.DEFAULT_CYCLE_MAX_CHANGED_LINES)
         assertEquals(35, OptimizationRunRequest.maxFilesForTask("cycle"))
         assertEquals(25, OptimizationRunRequest.maxFilesForTask("high_smell"))
-        assertEquals(1_000, OptimizationRunRequest.maxChangedLinesForTask("cycle"))
-        assertEquals(650, OptimizationRunRequest.maxChangedLinesForTask("high_smell"))
+        assertEquals(2_000, OptimizationRunRequest.maxChangedLinesForTask("cycle"))
+        assertEquals(2_000, OptimizationRunRequest.maxChangedLinesForTask("high_smell"))
 
         val scorecard = InstructionRegistry.computeScorecard(metrics, activeLessonsCount = 2)
         assertEquals(3, scorecard.totalRuns)

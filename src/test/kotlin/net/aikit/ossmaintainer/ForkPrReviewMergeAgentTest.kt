@@ -473,7 +473,7 @@ class ForkPrReviewMergeAgentTest {
                 )
             }
 
-        // Cycle PR: 31 files, 800 lines -> allowed under 35 files / 1000 lines
+        // Cycle PR: 31 files, 800 lines -> allowed under 35 files / 2000 lines
         val cycleOkPr = samplePr(number = 40, draft = false, headRef = "auto/arcade-cycle-embabel-agent-ai", headSha = "aaaa1111")
         val cycleOkFiles = kotlinFiles(count = 30, additionsPerFile = 16, deletionsPerFile = 10) + listOf(
             ForkPrFile(
@@ -514,5 +514,36 @@ class ForkPrReviewMergeAgentTest {
         )
         val smellTooManyReport = ForkPrReviewMergeAgent(portSmellTooMany, killOff, clock = fixedClock).reviewAll(ForkPrReviewRequest(autoMerge = true))
         assertEquals(ForkPrAuditStatus.BLOCKED_DIFF_POLICY, smellTooManyReport.outcomes.first().auditStatus)
+
+        // Non-cycle smell PR: 12 files, 1200 lines -> allowed under 25 files / 2000 lines
+        val smellLargeOkPr = samplePr(number = 43, draft = false, headRef = "auto/arcade-med-embabel-agent-ollama-autoconfigure-ollama", headSha = "dddd4444")
+        val portSmellLargeOk = FakeForkPrPort(
+            prs = mutableListOf(smellLargeOkPr),
+            filesByPr = mutableMapOf(43 to kotlinFiles(count = 12, additionsPerFile = 50, deletionsPerFile = 50)),
+            jobsBySha = mutableMapOf(smellLargeOkPr.headSha to allGreenJobs()),
+        )
+        val smellLargeOkReport = ForkPrReviewMergeAgent(portSmellLargeOk, killOff, clock = fixedClock).reviewAll(ForkPrReviewRequest(autoMerge = true))
+        assertEquals(ForkPrAuditStatus.APPROVED, smellLargeOkReport.outcomes.first().auditStatus)
+        assertEquals(ForkPrExecutionAction.MERGED, smellLargeOkReport.outcomes.first().actionTaken)
+
+        // PR with 2001 changed lines -> blocked under maxChangedLines=2000
+        val smellOverMaxPr = samplePr(number = 44, draft = false, headRef = "auto/arcade-med-embabel-agent-ollama-autoconfigure-ollama", headSha = "eeee5555")
+        val overMaxFiles = kotlinFiles(count = 20, additionsPerFile = 50, deletionsPerFile = 50) + listOf(
+            ForkPrFile(
+                filename = "embabel-agent-common/embabel-agent-ai/src/main/kotlin/com/embabel/common/ai/OneMore.kt",
+                status = "modified",
+                additions = 1,
+                deletions = 0,
+                changes = 1,
+                patch = "@@ -1 +1 @@\n+val extra = 1",
+            ),
+        )
+        val portSmellOverMax = FakeForkPrPort(
+            prs = mutableListOf(smellOverMaxPr),
+            filesByPr = mutableMapOf(44 to overMaxFiles),
+            jobsBySha = mutableMapOf(smellOverMaxPr.headSha to allGreenJobs()),
+        )
+        val smellOverMaxReport = ForkPrReviewMergeAgent(portSmellOverMax, killOff, clock = fixedClock).reviewAll(ForkPrReviewRequest(autoMerge = true))
+        assertEquals(ForkPrAuditStatus.BLOCKED_DIFF_POLICY, smellOverMaxReport.outcomes.first().auditStatus)
     }
 }
