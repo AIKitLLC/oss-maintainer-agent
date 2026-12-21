@@ -135,6 +135,7 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+          cache-dependency-path: pom.xml
 
       - name: Restore cached runtime JAR and libs
         id: osm-jar-cache

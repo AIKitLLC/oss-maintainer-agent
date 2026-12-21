@@ -108,6 +108,7 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+          cache-dependency-path: pom.xml
 
       - name: Restore cached target-repo Maven artifacts
         id: target-m2-cache
