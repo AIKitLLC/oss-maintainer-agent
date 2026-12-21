@@ -121,17 +121,17 @@ class MultiRepoWorkflowContractTest {
         assertTrue(content.contains("codegraph_max_blast_radius:"), "Missing codegraph_max_blast_radius input")
         assertTrue(content.contains("studio_org:"), "Missing studio_org input")
         assertTrue(content.contains("studio_project:"), "Missing studio_project input")
-        assertTrue(content.contains("meta_models:"), "Missing meta_models input")
-        assertTrue(content.contains("default: \"muse-ember-1.1\""), "meta_models must default to muse-ember-1.1")
-        assertTrue(content.contains("META_API_KEY: \${{ secrets.META_API_KEY }}"), "Must pass META_API_KEY secret via env:")
-        assertTrue(content.contains("MODEL_API_KEY: \${{ secrets.MODEL_API_KEY }}"), "Must pass MODEL_API_KEY secret via env:")
+        assertTrue(content.contains("deepseek_models:"), "Missing deepseek_models input")
+        assertTrue(content.contains("default: \"deepseek-flash\""), "deepseek_models must default to deepseek-flash")
+        assertTrue(content.contains("DEEPSEEK_API_KEY: \${{ secrets.DEEPSEEK_API_KEY }}"), "Must pass DEEPSEEK_API_KEY secret via env:")
+        assertTrue(content.contains("DEEPSEEK_MODEL: \"deepseek-flash\""), "Must pass DEEPSEEK_MODEL via env:")
         assertTrue(
-            content.contains("OSM_META_MODELS: \${{ inputs.meta_models || 'muse-ember-1.1' }}"),
-            "Must pass OSM_META_MODELS via env:",
+            content.contains("OSM_DEEPSEEK_MODELS: \${{ inputs.deepseek_models || 'deepseek-flash' }}"),
+            "Must pass OSM_DEEPSEEK_MODELS via env:",
         )
         assertTrue(
-            content.contains("OSM_LLM_PROVIDERS: \"meta,openrouter,gemini\""),
-            "Must set OSM_LLM_PROVIDERS with meta first",
+            content.contains("OSM_LLM_PROVIDERS: \"deepseek,openrouter,gemini\""),
+            "Must set OSM_LLM_PROVIDERS with deepseek first",
         )
 
         // rulite-mcp cache and bootstrap wiring.
@@ -202,8 +202,8 @@ class MultiRepoWorkflowContractTest {
         assertTrue(content.contains("--codegraph-max-blast-radius"), "Missing --codegraph-max-blast-radius flag")
         assertTrue(content.contains("--studio-org"), "Missing --studio-org flag")
         assertTrue(content.contains("--studio-project"), "Missing --studio-project flag")
-        assertTrue(content.contains("--meta-models"), "Missing --meta-models flag")
-        assertTrue(content.contains("OSM_META_MODELS"), "Missing OSM_META_MODELS export")
+        assertTrue(content.contains("--deepseek-models"), "Missing --deepseek-models flag")
+        assertTrue(content.contains("OSM_DEEPSEEK_MODELS"), "Missing OSM_DEEPSEEK_MODELS export")
         assertTrue(content.contains("registry.yaml"), "Runner script must reference registry.yaml")
         assertTrue(content.contains("schemas/"), "Runner script must validate against schemas/")
         assertTrue(content.contains("triage-state/"), "Runner script must reference triage-state/")

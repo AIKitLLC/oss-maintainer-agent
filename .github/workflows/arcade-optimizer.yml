@@ -15,10 +15,10 @@ on:
         description: "OpenRouter :free escalation chain ('auto' = live total token volume order, or comma-separated ':free' IDs)"
         type: string
         default: "auto"
-      meta_models:
-        description: "Meta Model API Muse chain (cheapest default: muse-ember-1.1)"
+      deepseek_models:
+        description: "DeepSeek Flash model chain (default: deepseek-flash)"
         type: string
-        default: "muse-ember-1.1"
+        default: "deepseek-flash"
       max_turns:
         description: "Max tool-using turns per optimization task (1..100; default 65 from measured max win 56t)"
         type: string
@@ -193,14 +193,14 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_TARGET_REPO: ${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}
           INPUT_MODELS: ${{ inputs.models || 'gemini-helium,gemini-3.8-flash,gemini-3.5-flash-lite' }}
-          INPUT_META_MODELS: ${{ inputs.meta_models || 'muse-ember-1.1' }}
+          INPUT_DEEPSEEK_MODELS: ${{ inputs.deepseek_models || 'deepseek-flash' }}
           INPUT_MAX_TURNS: ${{ inputs.max_turns || '65' }}
           INPUT_MAX_TASKS: ${{ inputs.max_tasks || '2' }}
           INPUT_INSTRUCTIONS: ${{ inputs.instructions || 'instructions/arcade-optimizer/v2.md' }}
           INPUT_TASK_ID: ${{ inputs.task_id }}
           INPUT_OPEN_PR: ${{ inputs.open_pr }}
-          META_API_KEY: ${{ secrets.META_API_KEY }}
-          OSM_META_MODELS: ${{ inputs.meta_models || 'muse-ember-1.1' }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          OSM_DEEPSEEK_MODELS: ${{ inputs.deepseek_models || 'deepseek-flash' }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           OSM_OPENROUTER_MODELS: ${{ inputs.openrouter_models || 'auto' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -236,7 +236,7 @@ jobs:
             --target-repo="${INPUT_TARGET_REPO}" \
             --instructions="${INPUT_INSTRUCTIONS}" \
             --models="${INPUT_MODELS}" \
-            --meta-models="${INPUT_META_MODELS}" \
+            --deepseek-models="${INPUT_DEEPSEEK_MODELS}" \
             --max-turns="${INPUT_MAX_TURNS}" \
             --max-tasks="${INPUT_MAX_TASKS}" \
             --rulite=auto \

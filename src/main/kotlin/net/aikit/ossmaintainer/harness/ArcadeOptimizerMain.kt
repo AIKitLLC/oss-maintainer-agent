@@ -81,7 +81,7 @@ data class OptimizerCliOptions(
     val instructionsPath: Path? = Path.of("instructions/arcade-optimizer/v2.md"),
     val models: List<String> = DEFAULT_FREE_GEMINI_MODELS,
     val openRouterModels: String = DEFAULT_OPENROUTER_MODELS,
-    val metaModels: String = DEFAULT_META_MODELS,
+    val deepseekModels: String = DEFAULT_DEEPSEEK_MODELS,
     val maxTurns: Int = OptimizationRunRequest.DEFAULT_MAX_TURNS,
     val maxTasks: Int = 1,
     val openPr: Boolean = false,
@@ -100,7 +100,7 @@ data class OptimizerCliOptions(
             "gemini-3.5-flash-lite",
         )
         const val DEFAULT_OPENROUTER_MODELS = "auto"
-        const val DEFAULT_META_MODELS = "muse-ember-1.1"
+        const val DEFAULT_DEEPSEEK_MODELS = "deepseek-flash"
 
         fun parse(args: Array<String>, env: (String) -> String? = System::getenv): OptimizerCliOptions {
             var targetDir = env("OSM_OPTIMIZE_TARGET_DIR")?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
@@ -115,10 +115,12 @@ data class OptimizerCliOptions(
                 ?: DEFAULT_FREE_GEMINI_MODELS
             var openRouterModels = env("OSM_OPENROUTER_MODELS")?.trim()?.ifEmpty { null }
                 ?: DEFAULT_OPENROUTER_MODELS
-            var metaModels = env("OSM_META_MODELS")?.trim()?.ifEmpty { null }
-                ?: DEFAULT_META_MODELS
-            var maxTurns = env("OSM_OPTIMIZE_MAX_TURNS")?.toIntOrNull() ?: OptimizationRunRequest.DEFAULT_MAX_TURNS
+            var deepseekModels = env("OSM_DEEPSEEK_MODELS")?.trim()?.ifEmpty { null }
+                ?: env("OSM_DEEPSEEK_MODEL")?.trim()?.ifEmpty { null }
+                ?: env("DEEPSEEK_MODEL")?.trim()?.ifEmpty { null }
+                ?: DEFAULT_DEEPSEEK_MODELS
             var maxTasks = env("OSM_OPTIMIZE_MAX_TASKS")?.toIntOrNull() ?: 1
+            var maxTurns = env("OSM_OPTIMIZE_MAX_TURNS")?.toIntOrNull() ?: OptimizationRunRequest.DEFAULT_MAX_TURNS
             var openPr = env("OSM_OPTIMIZE_OPEN_PR").equals("true", ignoreCase = true)
             var persistState = env("OSM_PERSIST_STATE").equals("true", ignoreCase = true)
             var summaryOut = env("OSM_OPTIMIZE_SUMMARY_OUT")?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
@@ -140,7 +142,7 @@ data class OptimizerCliOptions(
                     arg.startsWith("--instructions=") -> instructionsPath = Path.of(arg.removePrefix("--instructions="))
                     arg.startsWith("--models=") -> models = arg.removePrefix("--models=").split(',').map { it.trim() }.filter { it.isNotEmpty() }
                     arg.startsWith("--openrouter-models=") -> openRouterModels = arg.removePrefix("--openrouter-models=").trim().ifEmpty { DEFAULT_OPENROUTER_MODELS }
-                    arg.startsWith("--meta-models=") -> metaModels = arg.removePrefix("--meta-models=").trim().ifEmpty { DEFAULT_META_MODELS }
+                    arg.startsWith("--deepseek-models=") -> deepseekModels = arg.removePrefix("--deepseek-models=").trim().ifEmpty { DEFAULT_DEEPSEEK_MODELS }
                     arg.startsWith("--max-turns=") -> maxTurns = arg.removePrefix("--max-turns=").toInt()
                     arg.startsWith("--max-tasks=") -> maxTasks = arg.removePrefix("--max-tasks=").toInt()
                     arg == "--open-pr" -> openPr = true
@@ -165,7 +167,7 @@ data class OptimizerCliOptions(
                 instructionsPath = instructionsPath,
                 models = models,
                 openRouterModels = openRouterModels,
-                metaModels = metaModels,
+                deepseekModels = deepseekModels,
                 maxTurns = maxTurns.coerceIn(1, OptimizationRunRequest.MAX_TURNS_LIMIT),
                 maxTasks = maxTasks.coerceIn(1, 3),
                 openPr = openPr,
@@ -184,7 +186,7 @@ data class OptimizerCliOptions(
 /**
  * Resolves the LLM endpoint chain for the ARCADE optimizer:
  * 1. Optional Colab/NInfer endpoint (when both OSM_COLAB_LLM_URL and OSM_COLAB_LLM_API_KEY are set)
- * 2. Meta Model API Muse chain (when META_API_KEY or MODEL_API_KEY is set; default muse-ember-1.1)
+ * 2. DeepSeek Flash chain (when DEEPSEEK_API_KEY is set; default deepseek-flash)
  * 3. OpenRouter `$0` `:free` models ordered descending by total token volume (when OPENROUTER_API_KEY is set)
  * 4. Google Free Gemini chain (when GEMINI_API_KEY is set)
  *
@@ -210,11 +212,15 @@ internal fun resolveArcadeOptimizerEndpoints(
             .ifEmpty { LlmProviderEndpoint.ColabNinfer.DEFAULT_MODEL }
         endpoints += LlmProviderEndpoint.ColabNinfer(baseUrl = colabUrl, model = colabModel)
     }
-    val metaApiKey = env("META_API_KEY")?.trim().orEmpty().ifEmpty { env("MODEL_API_KEY")?.trim().orEmpty() }
-    if (metaApiKey.isNotEmpty()) {
-        val metaModels = options.metaModels.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-            .ifEmpty { listOf(LlmProviderEndpoint.MetaModelApi.DEFAULT_MODEL) }
-        endpoints += metaModels.map { LlmProviderEndpoint.MetaModelApi(model = it) }
+    val deepseekApiKey = env("DEEPSEEK_API_KEY")?.trim().orEmpty()
+    if (deepseekApiKey.isNotEmpty()) {
+        val deepseekBaseUrl = env("OSM_DEEPSEEK_BASE_URL")?.trim().orEmpty()
+            .ifEmpty { env("DEEPSEEK_BASE_URL")?.trim().orEmpty() }
+            .ifEmpty { LlmProviderEndpoint.DeepSeekApi.DEFAULT_BASE_URL }
+        val deepseekModels = options.deepseekModels.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            .distinct()
+            .ifEmpty { listOf(LlmProviderEndpoint.DeepSeekApi.DEFAULT_MODEL) }
+        endpoints += deepseekModels.map { LlmProviderEndpoint.DeepSeekApi(model = it, baseUrl = deepseekBaseUrl) }
     }
     val openRouterApiKey = env("OPENROUTER_API_KEY")?.trim().orEmpty()
     if (openRouterApiKey.isNotEmpty()) {
@@ -239,7 +245,7 @@ internal fun resolveArcadeOptimizerEndpoints(
         endpoints += options.models.map { LlmProviderEndpoint.GeminiApiFree(model = it) }
     }
     require(endpoints.isNotEmpty()) {
-        "Set META_API_KEY, OPENROUTER_API_KEY, GEMINI_API_KEY, or both OSM_COLAB_LLM_URL and OSM_COLAB_LLM_API_KEY, to run the ARCADE optimizer"
+        "Set DEEPSEEK_API_KEY, OPENROUTER_API_KEY, GEMINI_API_KEY, or both OSM_COLAB_LLM_URL and OSM_COLAB_LLM_API_KEY, to run the ARCADE optimizer"
     }
     return endpoints
 }
@@ -265,8 +271,8 @@ private const val OPENROUTER_TIMEOUT_SEC = 90L
 private val OPENROUTER_DISABLE_STATUS_CODES = setOf(400, 401, 402, 403, 404)
 private val RATE_LIMIT_COOLDOWN_STATUS_CODES = setOf(429)
 private val RATE_LIMIT_COOLDOWN_DURATION: Duration = Duration.ofSeconds(90)
-private const val META_TIMEOUT_SEC = 90L
-private val META_DISABLE_STATUS_CODES = setOf(400, 401, 402, 403, 404)
+private const val DEEPSEEK_TIMEOUT_SEC = 90L
+private val DEEPSEEK_DISABLE_STATUS_CODES = setOf(400, 401, 402, 403, 404)
 private val COLAB_DISABLE_STATUS_CODES = setOf(400, 401, 402, 403, 404)
 
 /**
@@ -474,8 +480,7 @@ object ArcadeOptimizerMain {
         val endpoints = resolveArcadeOptimizerEndpoints(options)
         println("Resolved LLM chain (${endpoints.size}): " + endpoints.joinToString(" -> ") { "${it.providerName}:${it.model}" })
         val openRouterApiKey = System.getenv("OPENROUTER_API_KEY")?.trim().orEmpty()
-        val metaApiKey = System.getenv("META_API_KEY")?.trim().orEmpty()
-            .ifEmpty { System.getenv("MODEL_API_KEY")?.trim().orEmpty() }
+        val deepseekApiKey = System.getenv("DEEPSEEK_API_KEY")?.trim().orEmpty()
         val geminiApiKey = System.getenv("GEMINI_API_KEY")?.trim().orEmpty()
         val colabApiKey = System.getenv("OSM_COLAB_LLM_API_KEY")?.trim().orEmpty()
         val colabTimeoutSec = resolveColabTimeoutSec()
@@ -504,20 +509,20 @@ object ArcadeOptimizerMain {
                     clock = clock,
                 )
 
-                is LlmProviderEndpoint.MetaModelApi -> DisableAfterFailureLlmPort(
+                is LlmProviderEndpoint.DeepSeekApi -> DisableAfterFailureLlmPort(
                     delegate = GuardedLlmPort(
                         delegate = DeadlineFreeLlmPort(
                             delegate = OpenAiCompatibleFreeLlmPort(
                                 endpoint = endpoint,
-                                apiKeySupplier = { metaApiKey },
-                                requestTimeout = Duration.ofSeconds(META_TIMEOUT_SEC),
+                                apiKeySupplier = { deepseekApiKey },
+                                requestTimeout = Duration.ofSeconds(DEEPSEEK_TIMEOUT_SEC),
                             ),
-                            timeout = Duration.ofSeconds(META_TIMEOUT_SEC),
+                            timeout = Duration.ofSeconds(DEEPSEEK_TIMEOUT_SEC),
                         ),
                         gate = gate,
                         dailyBudget = dailyBudget,
                     ),
-                    disableOn = { it.statusCode in META_DISABLE_STATUS_CODES },
+                    disableOn = { it.statusCode in DEEPSEEK_DISABLE_STATUS_CODES },
                     cooldownOn = { it.statusCode in RATE_LIMIT_COOLDOWN_STATUS_CODES },
                     cooldownDuration = RATE_LIMIT_COOLDOWN_DURATION,
                     clock = clock,

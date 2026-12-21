@@ -219,12 +219,12 @@ class PairRegistryTest {
         )
 
         val llm = registry.llmProvider
-        assertEquals("meta-model-api", llm.provider)
-        assertEquals("https://api.meta.ai/v1", llm.baseUrl)
-        assertEquals("muse-ember-1.1", llm.defaultModel)
-        assertEquals(listOf("muse-ember-1.1", "muse-ember-1.0"), llm.modelChain)
-        assertTrue(llm.apiKeyEnvs.containsAll(listOf("META_API_KEY", "MODEL_API_KEY")))
-        assertEquals("OSM_META_MODELS", llm.modelsEnv)
+        assertEquals("deepseek", llm.provider)
+        assertEquals("https://api.deepseek.com/v1", llm.baseUrl)
+        assertEquals("deepseek-flash", llm.defaultModel)
+        assertEquals(listOf("deepseek-flash"), llm.modelChain)
+        assertTrue(llm.apiKeyEnvs.containsAll(listOf("DEEPSEEK_API_KEY")))
+        assertEquals("OSM_DEEPSEEK_MODELS", llm.modelsEnv)
         assertEquals(262_144, llm.maxOutputTokens)
         assertTrue(llm.omitJsonObjectResponseFormat)
     }
@@ -312,7 +312,7 @@ class PairRegistryTest {
                 .validate().any { it.contains("omit_json_object_response_format") },
         )
         assertTrue(
-            base.copy(llmProvider = base.llmProvider.copy(apiKeyEnvs = listOf("META_API_KEY")))
+            base.copy(llmProvider = base.llmProvider.copy(apiKeyEnvs = listOf("OTHER_KEY")))
                 .validate().any { it.contains("api_key_envs") },
         )
         assertTrue(

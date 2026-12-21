@@ -132,13 +132,13 @@ data class LlmProviderConfig(
     val omitJsonObjectResponseFormat: Boolean = true,
 ) {
     companion object {
-        const val DEFAULT_PROVIDER = "meta-model-api"
-        const val DEFAULT_BASE_URL = LlmProviderEndpoint.MetaModelApi.DEFAULT_BASE_URL
-        const val DEFAULT_MODEL = LlmProviderEndpoint.MetaModelApi.DEFAULT_MODEL
-        val DEFAULT_MODEL_CHAIN: List<String> = listOf("muse-ember-1.1", "muse-ember-1.0")
-        val DEFAULT_API_KEY_ENVS: List<String> = listOf("META_API_KEY", "MODEL_API_KEY")
-        const val DEFAULT_MODELS_ENV = "OSM_META_MODELS"
-        const val DEFAULT_MAX_OUTPUT_TOKENS = LlmProviderEndpoint.MetaModelApi.MAX_OUTPUT_TOKENS
+        const val DEFAULT_PROVIDER = "deepseek"
+        const val DEFAULT_BASE_URL = LlmProviderEndpoint.DeepSeekApi.DEFAULT_BASE_URL
+        const val DEFAULT_MODEL = LlmProviderEndpoint.DeepSeekApi.DEFAULT_MODEL
+        val DEFAULT_MODEL_CHAIN: List<String> = listOf("deepseek-flash")
+        val DEFAULT_API_KEY_ENVS: List<String> = listOf("DEEPSEEK_API_KEY")
+        const val DEFAULT_MODELS_ENV = "OSM_DEEPSEEK_MODELS"
+        const val DEFAULT_MAX_OUTPUT_TOKENS = LlmProviderEndpoint.DeepSeekApi.MAX_OUTPUT_TOKENS
     }
 }
 

@@ -122,9 +122,9 @@ test("runOpenBotSelfCheck passes end-to-end and emits schema-valid codegraph rec
     });
     assert.equal(report.passed, true, JSON.stringify(report.gates, null, 2));
     assert.equal(report.project, "openbot");
-    assert.equal(report.llmProvider.provider, "meta-model-api");
-    assert.equal(report.llmProvider.default_model, "muse-ember-1.1");
-    assert.equal(report.llmProvider.base_url, "https://api.meta.ai/v1");
+    assert.equal(report.llmProvider.provider, "deepseek");
+    assert.equal(report.llmProvider.default_model, "deepseek-flash");
+    assert.equal(report.llmProvider.base_url, "https://api.deepseek.com/v1");
     assert.equal(report.llmProvider.max_output_tokens, 262_144);
     assert.equal(report.llmProvider.omit_json_object_response_format, true);
     if (report.receipt) {

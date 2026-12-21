@@ -66,22 +66,22 @@ export type {
 } from "./self-rebuild-loop.ts";
 
 export {
-  META_API_KEY_ENVS,
+  DEEPSEEK_API_KEY_ENVS,
   META_DEFAULT_BASE_URL,
-  META_DEFAULT_MODEL,
-  META_DEFAULT_MODEL_CHAIN,
-  META_MAX_OUTPUT_TOKENS,
-  META_MODELS_ENV,
-  META_PROVIDER_NAME,
-  MetaMuseClient,
-  MetaMuseError,
+  DEEPSEEK_DEFAULT_MODEL,
+  DEEPSEEK_DEFAULT_MODEL_CHAIN,
+  DEEPSEEK_MAX_OUTPUT_TOKENS,
+  DEEPSEEK_MODELS_ENV,
+  DEEPSEEK_PROVIDER_NAME,
+  DeepSeekFlashClient,
+  DeepSeekFlashError,
   isAllowedMetaBaseUrl,
-  resolveMetaMuseConfig,
-  summarizeMetaMuseReadiness,
-} from "./meta-muse-client.ts";
+  resolveDeepSeekFlashConfig,
+  summarizeDeepSeekFlashReadiness,
+} from "./deepseek-flash-client.ts";
 export type {
   MetaCompletionRequest,
   MetaCompletionResponse,
-  MetaMuseConfig,
-  MetaMuseReadiness,
-} from "./meta-muse-client.ts";
+  DeepSeekFlashConfig,
+  DeepSeekFlashReadiness,
+} from "./deepseek-flash-client.ts";

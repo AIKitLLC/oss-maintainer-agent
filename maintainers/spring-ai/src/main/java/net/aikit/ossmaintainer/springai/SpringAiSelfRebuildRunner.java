@@ -191,7 +191,7 @@ public final class SpringAiSelfRebuildRunner {
             out.put("project", "spring-ai");
             out.put("fork_linked", forkStatus.linked());
             out.put("fork_class", forkStatus.advisorClassName());
-            out.put("llm_provider", MetaMuseLlmClient.readiness(System.getenv()));
+            out.put("llm_provider", DeepSeekFlashLlmClient.readiness(System.getenv()));
             out.put("gates", List.of(
                     Map.of("id", g1.gateId(), "passed", g1.passed(), "detail", g1.detail()),
                     Map.of("id", g2.gateId(), "passed", g2.passed(), "detail", g2.detail())

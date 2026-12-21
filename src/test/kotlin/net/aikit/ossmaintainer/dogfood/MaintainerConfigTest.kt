@@ -41,12 +41,12 @@ class MaintainerConfigTest {
             assertEquals(spec.project, cfg.project)
             assertEquals(spec.language, cfg.language)
             assertEquals(spec.langTag, cfg.langTag)
-            assertEquals("meta-model-api", cfg.llmProvider.provider)
-            assertEquals("https://api.meta.ai/v1", cfg.llmProvider.baseUrl)
-            assertEquals("muse-ember-1.1", cfg.llmProvider.defaultModel)
-            assertEquals(listOf("muse-ember-1.1", "muse-ember-1.0"), cfg.llmProvider.modelChain)
-            assertEquals(listOf("META_API_KEY", "MODEL_API_KEY"), cfg.llmProvider.apiKeyEnvs)
-            assertEquals("OSM_META_MODELS", cfg.llmProvider.modelsEnv)
+            assertEquals("deepseek", cfg.llmProvider.provider)
+            assertEquals("https://api.deepseek.com/v1", cfg.llmProvider.baseUrl)
+            assertEquals("deepseek-flash", cfg.llmProvider.defaultModel)
+            assertEquals(listOf("deepseek-flash"), cfg.llmProvider.modelChain)
+            assertEquals(listOf("DEEPSEEK_API_KEY"), cfg.llmProvider.apiKeyEnvs)
+            assertEquals("OSM_DEEPSEEK_MODELS", cfg.llmProvider.modelsEnv)
             assertEquals(262_144, cfg.llmProvider.maxOutputTokens)
             assertTrue(cfg.llmProvider.omitJsonObjectResponseFormat)
             assertEquals(12, cfg.gates.vitalRequired.toSet().size)
@@ -85,7 +85,7 @@ class MaintainerConfigTest {
                     "threshold.max_changed_files_per_task" to "10",
                     "policy.max_generations" to "5",
                     "rul_codegraph.max_blast_radius_nodes" to "42",
-                    "llm.default_model" to "muse-ember-1.2",
+                    "llm.default_model" to "deepseek-v4",
                     "llm.base_url" to "http://127.0.0.1:8089/v1",
                 ),
                 enabledGates = setOf("GATE-CUSTOM-OPTIONAL"),
@@ -94,7 +94,7 @@ class MaintainerConfigTest {
                     "OSM_THRESHOLD_MAX_CHANGED_FILES_PER_TASK" to "25",
                     "OSM_THRESHOLD_MAX_SYNC_LAG_HOURS" to "72",
                     "OSM_CODEGRAPH_MAX_BLAST_RADIUS" to "99",
-                    "OSM_META_MODELS" to "muse-ember-1.0,muse-ember-1.1",
+                    "OSM_DEEPSEEK_MODELS" to "deepseek-reasoner,deepseek-flash",
                 ),
             ),
         )
@@ -104,8 +104,8 @@ class MaintainerConfigTest {
         assertEquals(72, overridden.gates.intThreshold("max_sync_lag_hours", -1))
         assertEquals(5, overridden.dogfood.selfRebuildPolicy.maxGenerations)
         assertEquals(42, overridden.rulCodegraphMcp.maxBlastRadiusNodes)
-        assertEquals("muse-ember-1.2", overridden.llmProvider.defaultModel)
-        assertEquals(listOf("muse-ember-1.2", "muse-ember-1.0", "muse-ember-1.1"), overridden.llmProvider.modelChain)
+        assertEquals("deepseek-v4", overridden.llmProvider.defaultModel)
+        assertEquals(listOf("deepseek-v4", "deepseek-reasoner", "deepseek-flash"), overridden.llmProvider.modelChain)
         assertEquals("http://127.0.0.1:8089/v1", overridden.llmProvider.baseUrl)
         assertTrue(overridden.gates.customGates.first { it.id == "GATE-CUSTOM-OPTIONAL" }.enabled)
         assertEquals(
@@ -113,12 +113,12 @@ class MaintainerConfigTest {
             overridden.resolveForkDir(MaintainerConfigOverrides(env = mapOf("SPRING_AI_FORK_DIR" to "/tmp/spring-ai-fork"))),
         )
 
-        // Env-only OSM_META_MODELS updates both defaultModel and modelChain
+        // Env-only OSM_DEEPSEEK_MODELS updates both defaultModel and modelChain
         val envOnly = base.applyOverrides(
-            MaintainerConfigOverrides(env = mapOf("OSM_META_MODELS" to "muse-ember-1.0,muse-ember-1.1")),
+            MaintainerConfigOverrides(env = mapOf("OSM_DEEPSEEK_MODELS" to "deepseek-reasoner,deepseek-flash")),
         )
-        assertEquals("muse-ember-1.0", envOnly.llmProvider.defaultModel)
-        assertEquals(listOf("muse-ember-1.0", "muse-ember-1.1"), envOnly.llmProvider.modelChain)
+        assertEquals("deepseek-reasoner", envOnly.llmProvider.defaultModel)
+        assertEquals(listOf("deepseek-reasoner", "deepseek-flash"), envOnly.llmProvider.modelChain)
     }
 
     @Test
@@ -140,10 +140,10 @@ class MaintainerConfigTest {
         assertThrows(IllegalArgumentException::class.java) {
             valid.applyOverrides(MaintainerConfigOverrides(setValues = mapOf("llm.base_url" to "http://remote.example.com/v1")))
         }
-        val badChain = valid.copy(llmProvider = valid.llmProvider.copy(modelChain = listOf("muse-ember-1.0")))
+        val badChain = valid.copy(llmProvider = valid.llmProvider.copy(modelChain = listOf("deepseek-reasoner")))
         assertTrue(badChain.validate().any { it.contains("llm_provider.model_chain") })
-        val missingKeyEnv = valid.copy(llmProvider = valid.llmProvider.copy(apiKeyEnvs = listOf("META_API_KEY")))
-        assertTrue(missingKeyEnv.validate().any { it.contains("MODEL_API_KEY") })
+        val missingKeyEnv = valid.copy(llmProvider = valid.llmProvider.copy(apiKeyEnvs = listOf("OTHER_KEY")))
+        assertTrue(missingKeyEnv.validate().any { it.contains("DEEPSEEK_API_KEY") })
         val badMaxTokens = valid.copy(llmProvider = valid.llmProvider.copy(maxOutputTokens = 0))
         assertTrue(badMaxTokens.validate().any { it.contains("max_output_tokens") })
         val badJsonFlag = valid.copy(llmProvider = valid.llmProvider.copy(omitJsonObjectResponseFormat = false))
@@ -193,12 +193,12 @@ class MaintainerConfigTest {
 
         for (cfg in configs) {
             assertTrue(cfg.validate(requireKnownProject = true).isEmpty())
-            assertEquals("meta-model-api", cfg.llmProvider.provider)
-            assertEquals("https://api.meta.ai/v1", cfg.llmProvider.baseUrl)
-            assertEquals("muse-ember-1.1", cfg.llmProvider.defaultModel)
-            assertEquals(listOf("muse-ember-1.1", "muse-ember-1.0"), cfg.llmProvider.modelChain)
-            assertEquals(listOf("META_API_KEY", "MODEL_API_KEY"), cfg.llmProvider.apiKeyEnvs)
-            assertEquals("OSM_META_MODELS", cfg.llmProvider.modelsEnv)
+            assertEquals("deepseek", cfg.llmProvider.provider)
+            assertEquals("https://api.deepseek.com/v1", cfg.llmProvider.baseUrl)
+            assertEquals("deepseek-flash", cfg.llmProvider.defaultModel)
+            assertEquals(listOf("deepseek-flash"), cfg.llmProvider.modelChain)
+            assertEquals(listOf("DEEPSEEK_API_KEY"), cfg.llmProvider.apiKeyEnvs)
+            assertEquals("OSM_DEEPSEEK_MODELS", cfg.llmProvider.modelsEnv)
             assertEquals(262_144, cfg.llmProvider.maxOutputTokens)
             assertTrue(cfg.llmProvider.omitJsonObjectResponseFormat)
             assertEquals(12, cfg.gates.vitalRequired.toSet().size)
@@ -281,16 +281,14 @@ lang_tag: "${spec.langTag}"
 upstream_repo: "${spec.upstreamRepo}"
 fork_repo: "${spec.forkRepo}"
 llm_provider:
-  provider: "meta-model-api"
-  base_url: "https://api.meta.ai/v1"
-  default_model: "muse-ember-1.1"
+  provider: "deepseek"
+  base_url: "https://api.deepseek.com/v1"
+  default_model: "deepseek-flash"
   model_chain:
-    - "muse-ember-1.1"
-    - "muse-ember-1.0"
+    - "deepseek-flash"
   api_key_envs:
-    - "META_API_KEY"
-    - "MODEL_API_KEY"
-  models_env: "OSM_META_MODELS"
+    - "DEEPSEEK_API_KEY"
+  models_env: "OSM_DEEPSEEK_MODELS"
   max_output_tokens: 262144
   omit_json_object_response_format: true
 dogfood:

@@ -151,7 +151,7 @@ class SpringAiDogfoodMaintainerTest {
     }
 
     @Test
-    void metaMuseClientSendsExactWirePayloadAndFallbackChain() throws Exception {
+    void deepSeekFlashClientSendsExactWirePayloadAndFallbackChain() throws Exception {
         java.util.List<String> requestedModels = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
         java.util.concurrent.atomic.AtomicReference<String> lastAuth = new java.util.concurrent.atomic.AtomicReference<>("");
         java.util.concurrent.atomic.AtomicReference<String> lastBody = new java.util.concurrent.atomic.AtomicReference<>("");
@@ -164,7 +164,7 @@ class SpringAiDogfoodMaintainerTest {
             Map<String, Object> parsed = MiniJson.parseObject(body);
             String model = MiniJson.asString(parsed.get("model"), "");
             requestedModels.add(model);
-            if ("muse-ember-1.1".equals(model)) {
+            if ("deepseek-flash".equals(model)) {
                 byte[] err = "{\"error\":\"cold\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 exchange.sendResponseHeaders(503, err.length);
                 try (var os = exchange.getResponseBody()) {
@@ -183,24 +183,24 @@ class SpringAiDogfoodMaintainerTest {
         try {
             String dummyAliasValue = "meta-alias" + "-unit-value";
             Map<String, String> env = Map.of(
-                    "MODEL_API_KEY", dummyAliasValue,
-                    "OSM_META_MODELS", "muse-ember-1.1,muse-ember-1.0",
-                    "OSM_META_BASE_URL", "http://127.0.0.1:" + server.getAddress().getPort() + "/v1"
+                    "DEEPSEEK_API_KEY", dummyAliasValue,
+                    "OSM_DEEPSEEK_MODELS", "deepseek-flash,deepseek-reasoner",
+                    "OSM_DEEPSEEK_BASE_URL", "http://127.0.0.1:" + server.getAddress().getPort() + "/v1"
             );
-            Map<String, Object> info = MetaMuseLlmClient.readiness(env);
-            assertEquals("meta-model-api", info.get("provider"));
-            assertEquals("muse-ember-1.1", info.get("default_model"));
+            Map<String, Object> info = DeepSeekFlashLlmClient.readiness(env);
+            assertEquals("deepseek", info.get("provider"));
+            assertEquals("deepseek-flash", info.get("default_model"));
             assertEquals(262_144, info.get("max_output_tokens"));
             assertEquals(true, info.get("omit_json_object_response_format"));
-            assertEquals("MODEL_API_KEY", info.get("api_key_source"));
+            assertEquals("DEEPSEEK_API_KEY", info.get("api_key_source"));
             assertFalse(MiniJson.stringify(info).contains(dummyAliasValue));
 
-            MetaMuseLlmClient client = MetaMuseLlmClient.fromEnv(env, Duration.ofSeconds(5));
+            DeepSeekFlashLlmClient client = DeepSeekFlashLlmClient.fromEnv(env, Duration.ofSeconds(5));
             var result = client.complete("sys prompt", "audit #7661");
-            assertEquals("muse-ember-1.0", result.model());
+            assertEquals("deepseek-reasoner", result.model());
             assertEquals("meta-spring-ai-ok", result.content());
             assertEquals(2, result.attempts());
-            assertEquals(java.util.List.of("muse-ember-1.1", "muse-ember-1.0"), requestedModels);
+            assertEquals(java.util.List.of("deepseek-flash", "deepseek-reasoner"), requestedModels);
             assertEquals("Bearer " + dummyAliasValue, lastAuth.get());
             assertTrue(lastBody.get().contains("\"max_tokens\":262144"), lastBody.get());
             assertFalse(lastBody.get().contains("\"response_format\""), "response_format must be omitted");

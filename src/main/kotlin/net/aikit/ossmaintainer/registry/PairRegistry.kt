@@ -527,23 +527,23 @@ data class PairRegistry(
     }
 
     private fun validateLlmProvider(errors: MutableList<String>) {
-        if (llmProvider.provider != "meta-model-api") {
-            errors += "llm_provider.provider must be 'meta-model-api', got '${llmProvider.provider}'"
+        if (llmProvider.provider != "deepseek") {
+            errors += "llm_provider.provider must be 'deepseek', got '${llmProvider.provider}'"
         }
         if (!llmProvider.baseUrl.startsWith("https://")) {
             errors += "llm_provider.base_url must use https://, got '${llmProvider.baseUrl}'"
         }
-        if (llmProvider.defaultModel != "muse-ember-1.1") {
-            errors += "llm_provider.default_model must be 'muse-ember-1.1', got '${llmProvider.defaultModel}'"
+        if (llmProvider.defaultModel != "deepseek-flash") {
+            errors += "llm_provider.default_model must be 'deepseek-flash', got '${llmProvider.defaultModel}'"
         }
         if (llmProvider.modelChain.isEmpty() || llmProvider.modelChain.first() != llmProvider.defaultModel) {
             errors += "llm_provider.model_chain must be non-empty and start with default_model '${llmProvider.defaultModel}'"
         }
-        if (!llmProvider.apiKeyEnvs.containsAll(listOf("META_API_KEY", "MODEL_API_KEY"))) {
-            errors += "llm_provider.api_key_envs must include META_API_KEY and MODEL_API_KEY, got ${llmProvider.apiKeyEnvs}"
+        if (!llmProvider.apiKeyEnvs.contains("DEEPSEEK_API_KEY")) {
+            errors += "llm_provider.api_key_envs must include DEEPSEEK_API_KEY, got ${llmProvider.apiKeyEnvs}"
         }
-        if (llmProvider.modelsEnv != "OSM_META_MODELS") {
-            errors += "llm_provider.models_env must be 'OSM_META_MODELS', got '${llmProvider.modelsEnv}'"
+        if (llmProvider.modelsEnv != "OSM_DEEPSEEK_MODELS") {
+            errors += "llm_provider.models_env must be 'OSM_DEEPSEEK_MODELS', got '${llmProvider.modelsEnv}'"
         }
         if (llmProvider.maxOutputTokens <= 0) {
             errors += "llm_provider.max_output_tokens must be > 0, got ${llmProvider.maxOutputTokens}"
