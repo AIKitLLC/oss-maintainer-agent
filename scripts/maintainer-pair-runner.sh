@@ -10,6 +10,7 @@
 #   - dogfood-selfcheck
 #   - self-rebuild-rerun
 #   - register-studio-mcp
+#   - fleet-status
 #
 # Hard safety invariants:
 #   1. Dry-run is true by default.
@@ -33,6 +34,7 @@ ISSUE_NUMBER=""
 DRY_RUN="true"
 ENABLE_FORK_AUTO_MERGE="false"
 ALLOW_CLOSED_ISSUE="false"
+OFFLINE_SMOKE="false"
 GATE_PROFILE="standard"
 AUTO_REBUILD_RERUN="true"
 CODEGRAPH_MAX_BLAST_RADIUS=""
@@ -51,9 +53,10 @@ Usage: scripts/maintainer-pair-runner.sh [OPTIONS]
 Options:
   --repo-root <dir>                  Repository root containing registry.yaml (default: parent of scripts/)
   --project <id|all>                 Target pair ID from registry.yaml or 'all' (default: all)
-  --mode <mode>                      sync-fork | arcade-improve | bug-fix-scaffold | cross-compare | dogfood-selfcheck | self-rebuild-rerun | register-studio-mcp (default: cross-compare)
+  --mode <mode>                      sync-fork | arcade-improve | bug-fix-scaffold | cross-compare | dogfood-selfcheck | self-rebuild-rerun | register-studio-mcp | fleet-status (default: cross-compare)
   --issue-number <n>                 Upstream issue number for bug-fix-scaffold (read-only metadata lookup)
   --dry-run[=true|false]             Report-only mode without mutating remotes or tracked state (default: true)
+  --offline-smoke                    Zero-network deterministic mode (used by fleet-status CI/local tests)
   --enable-fork-auto-merge[=true|false]
                                      Allow fork-only auto-merge on auto/arcade-* or auto/fix-* when 100% Vital + blocking Custom Gates pass (default: false)
   --gate-profile <profile>           standard | strict | all-custom (default: standard)
@@ -182,6 +185,10 @@ parse_args() {
         ;;
       --allow-closed-issue)
         ALLOW_CLOSED_ISSUE="true"
+        shift
+        ;;
+      --offline-smoke)
+        OFFLINE_SMOKE="true"
         shift
         ;;
       --target-dir)
@@ -1274,6 +1281,31 @@ EOF
   append_summary "${report_md}"
 }
 
+run_fleet_status() {
+  local fleet_script="${REPO_ROOT}/scripts/fleet-health-report.sh"
+  if [[ ! -f "${fleet_script}" ]]; then
+    echo "ERROR: Missing fleet health report script: ${fleet_script}" >&2
+    exit 1
+  fi
+
+  local out_json="${OUTPUT_DIR}/fleet-status-${PROJECT}.json"
+  local out_md="${OUTPUT_DIR}/fleet-status-${PROJECT}.md"
+  local args=(
+    --repo-root "${REPO_ROOT}"
+    --project "${PROJECT}"
+    --output-json "${out_json}"
+    --output-md "${out_md}"
+  )
+  if [[ "${OFFLINE_SMOKE}" == "true" ]]; then
+    args+=(--offline-smoke)
+  fi
+
+  echo "==> Dispatching ${fleet_script} ${args[*]}"
+  bash "${fleet_script}" "${args[@]}"
+  append_summary "${out_md}"
+  echo "==> fleet-status complete: json=${out_json} md=${out_md}"
+}
+
 main() {
   parse_args "$@"
   validate_registry_and_state
@@ -1309,8 +1341,12 @@ main() {
       resolve_pair_ids >/dev/null
       run_register_studio_mcp
       ;;
+    fleet-status)
+      resolve_pair_ids >/dev/null
+      run_fleet_status
+      ;;
     *)
-      echo "ERROR: Invalid mode '${MODE}'. Valid modes: sync-fork, arcade-improve, bug-fix-scaffold, cross-compare, dogfood-selfcheck, self-rebuild-rerun, register-studio-mcp" >&2
+      echo "ERROR: Invalid mode '${MODE}'. Valid modes: sync-fork, arcade-improve, bug-fix-scaffold, cross-compare, dogfood-selfcheck, self-rebuild-rerun, register-studio-mcp, fleet-status" >&2
       exit 2
       ;;
   esac

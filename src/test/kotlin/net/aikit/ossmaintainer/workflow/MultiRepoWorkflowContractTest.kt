@@ -50,6 +50,7 @@ class MultiRepoWorkflowContractTest {
         "dogfood-selfcheck",
         "self-rebuild-rerun",
         "register-studio-mcp",
+        "fleet-status",
     )
 
     private val expectedGateProfiles = listOf(
@@ -303,6 +304,81 @@ class MultiRepoWorkflowContractTest {
                 Regex("""(?m)^jobs:""").containsMatchIn(content),
                 "Existing workflow $fileName must have a valid jobs: block",
             )
+        }
+    }
+
+    @Test
+    fun `fleet-health-report script is executable and produces deterministic offline-smoke scorecard for all 7 pairs`() {
+        val fleetScript = repoRoot.resolve("scripts/fleet-health-report.sh")
+        assertTrue(Files.isRegularFile(fleetScript), "Missing $fleetScript")
+        assertTrue(Files.isExecutable(fleetScript), "scripts/fleet-health-report.sh must be executable (+x)")
+        assertTrue(
+            Files.readString(runnerScript).contains("scripts/fleet-health-report.sh"),
+            "Runner script must dispatch scripts/fleet-health-report.sh",
+        )
+
+        val tempDir = Files.createTempDirectory("osm-fleet-test-")
+        try {
+            val json1 = tempDir.resolve("fleet-1.json")
+            val md1 = tempDir.resolve("fleet-1.md")
+            val json2 = tempDir.resolve("fleet-2.json")
+            val md2 = tempDir.resolve("fleet-2.md")
+
+            for ((j, m) in listOf(json1 to md1, json2 to md2)) {
+                val proc = ProcessBuilder(
+                    "bash",
+                    fleetScript.toString(),
+                    "--repo-root",
+                    repoRoot.toString(),
+                    "--project",
+                    "all",
+                    "--offline-smoke",
+                    "--output-json",
+                    j.toString(),
+                    "--output-md",
+                    m.toString(),
+                )
+                    .directory(repoRoot.toFile())
+                    .redirectErrorStream(true)
+                    .start()
+                val out = proc.inputStream.bufferedReader().readText()
+                val rc = proc.waitFor()
+                assertEquals(0, rc, "fleet-health-report.sh --offline-smoke failed:\n$out")
+            }
+
+            val jText = Files.readString(json1)
+            val mText = Files.readString(md1)
+            assertEquals(jText, Files.readString(json2), "Fleet Scorecard JSON must be byte-for-byte deterministic")
+            assertEquals(mText, Files.readString(md2), "Fleet Scorecard Markdown must be byte-for-byte deterministic")
+
+            assertTrue(jText.contains("\"mode\": \"offline-smoke\""), "Expected offline-smoke mode")
+            assertTrue(jText.contains("\"pair_count\": 7"), "Expected 7 pairs in Fleet Scorecard")
+            assertTrue(jText.contains("\"ahead_by\""), "Expected ahead_by lag field")
+            assertTrue(jText.contains("\"behind_by\""), "Expected behind_by lag field")
+
+            val expectedMaintainerRepos = listOf(
+                "AIKitLLC/oss-maintainer-agent",
+                "AIKitLLC/spring-ai-maintainer-agent",
+                "AIKitLLC/adk-java-maintainer-agent",
+                "AIKitLLC/cloudflare-agents-maintainer",
+                "AIKitLLC/wayflow-maintainer-agent",
+                "AIKitLLC/agent-spec-maintainer",
+                "AIKitLLC/openbot-maintainer",
+            )
+            for (repo in expectedMaintainerRepos) {
+                assertTrue(jText.contains(repo), "Missing maintainer_repo '$repo' in Fleet JSON")
+                assertTrue(mText.contains(repo), "Missing maintainer_repo '$repo' in Fleet Markdown")
+            }
+            for (pair in expectedProjects.filter { it != "all" }) {
+                assertTrue(jText.contains("\"$pair\""), "Missing pair '$pair' in Fleet JSON")
+                assertTrue(mText.contains("`$pair`"), "Missing pair '$pair' in Fleet Markdown")
+            }
+            for (wf in listOf("ci.yml", "arcade-agent-analysis.yml", "redteam-doctrine.yml", "maintainer-loop.yml")) {
+                assertTrue(jText.contains("\"$wf\""), "Missing workflow '$wf' in Fleet JSON")
+                assertTrue(mText.contains("`$wf`"), "Missing workflow '$wf' in Fleet Markdown")
+            }
+        } finally {
+            tempDir.toFile().deleteRecursively()
         }
     }
 }
