@@ -51,6 +51,8 @@ data class ForkPrReviewRequest(
     val requireApacheHeaderOnNewKotlin: Boolean = true,
     val maxFiles: Int = DEFAULT_MAX_FILES,
     val maxChangedLines: Int = DEFAULT_MAX_CHANGED_LINES,
+    val cycleMaxFiles: Int = DEFAULT_CYCLE_MAX_FILES,
+    val cycleMaxChangedLines: Int = DEFAULT_CYCLE_MAX_CHANGED_LINES,
     val markReady: Boolean = true,
     val autoMerge: Boolean = false,
     val deleteBranchAfterMerge: Boolean = true,
@@ -66,16 +68,29 @@ data class ForkPrReviewRequest(
         }
         require(maxFiles in 1..50) { "maxFiles must be 1..50" }
         require(maxChangedLines in 1..2_000) { "maxChangedLines must be 1..2000" }
+        require(cycleMaxFiles in 1..50) { "cycleMaxFiles must be 1..50" }
+        require(cycleMaxChangedLines in 1..2_000) { "cycleMaxChangedLines must be 1..2000" }
         require(limit in 1..50) { "limit must be 1..50" }
     }
 
     fun matchingPrefix(headRef: String): String? =
         branchPrefixes.firstOrNull { headRef.startsWith(it) }
 
+    fun isCycleBranch(headRef: String): Boolean = headRef.startsWith(CYCLE_BRANCH_PREFIX)
+
+    fun effectiveMaxFiles(headRef: String): Int =
+        if (isCycleBranch(headRef)) maxOf(maxFiles, cycleMaxFiles) else maxFiles
+
+    fun effectiveMaxChangedLines(headRef: String): Int =
+        if (isCycleBranch(headRef)) maxOf(maxChangedLines, cycleMaxChangedLines) else maxChangedLines
+
     companion object {
         const val DEFAULT_BRANCH_PREFIX = "auto/arcade-"
+        const val CYCLE_BRANCH_PREFIX = "auto/arcade-cycle-"
         const val DEFAULT_MAX_FILES = 25
         const val DEFAULT_MAX_CHANGED_LINES = 650
+        const val DEFAULT_CYCLE_MAX_FILES = 35
+        const val DEFAULT_CYCLE_MAX_CHANGED_LINES = 1_000
         val DEFAULT_ALLOWED_AUTHORS = setOf(
             "tuannx",
             "aikit-oss-maintainer[bot]",
@@ -293,7 +308,7 @@ class ForkPrReviewMergeAgent(
         }
 
         // Gate 4 + Gate 5: Deterministic path allowlist, size bounds, and code-safety scan
-        val diffBlockers = evaluateDiffPolicy(candidate.files, request)
+        val diffBlockers = evaluateDiffPolicy(candidate.files, pr.headRef, request)
         if (diffBlockers.isNotEmpty()) {
             return ForkPrAuditDecision(
                 candidate.repo,
@@ -512,18 +527,20 @@ class ForkPrReviewMergeAgent(
         }
     }
 
-    private fun evaluateDiffPolicy(files: List<ForkPrFile>, request: ForkPrReviewRequest): List<String> {
+    private fun evaluateDiffPolicy(files: List<ForkPrFile>, headRef: String, request: ForkPrReviewRequest): List<String> {
         val blockers = mutableListOf<String>()
         if (files.isEmpty()) {
             blockers += "PR contains zero changed files"
             return blockers
         }
-        if (files.size > request.maxFiles) {
-            blockers += "Changed file count ${files.size} exceeds maxFiles=${request.maxFiles}"
+        val maxFiles = request.effectiveMaxFiles(headRef)
+        if (files.size > maxFiles) {
+            blockers += "Changed file count ${files.size} exceeds maxFiles=$maxFiles"
         }
         val totalChanges = files.sumOf { it.additions + it.deletions }
-        if (totalChanges > request.maxChangedLines) {
-            blockers += "Total changed lines $totalChanges exceeds maxChangedLines=${request.maxChangedLines}"
+        val maxChangedLines = request.effectiveMaxChangedLines(headRef)
+        if (totalChanges > maxChangedLines) {
+            blockers += "Total changed lines $totalChanges exceeds maxChangedLines=$maxChangedLines"
         }
         val removedLineCounts = mutableMapOf<String, Int>()
         for (file in files) {

@@ -458,4 +458,61 @@ class ForkPrReviewMergeAgentTest {
         val report2 = ForkPrReviewMergeAgent(port2, killOff, clock = fixedClock).reviewAll(ForkPrReviewRequest(autoMerge = true))
         assertEquals(ForkPrAuditStatus.BLOCKED_DIFF_POLICY, report2.outcomes.first().auditStatus)
     }
+
+    @Test
+    fun `cycle branches allow 35 files and 1000 lines while smell branches stay at 25 files`() {
+        fun kotlinFiles(count: Int, additionsPerFile: Int, deletionsPerFile: Int): List<ForkPrFile> =
+            (1..count).map { idx ->
+                ForkPrFile(
+                    filename = "embabel-agent-common/embabel-agent-ai/src/main/kotlin/com/embabel/common/ai/File$idx.kt",
+                    status = "modified",
+                    additions = additionsPerFile,
+                    deletions = deletionsPerFile,
+                    changes = additionsPerFile + deletionsPerFile,
+                    patch = "@@ -1 +1 @@\n-val x$idx = 1\n+val x$idx = 2",
+                )
+            }
+
+        // Cycle PR: 31 files, 800 lines -> allowed under 35 files / 1000 lines
+        val cycleOkPr = samplePr(number = 40, draft = false, headRef = "auto/arcade-cycle-embabel-agent-ai", headSha = "aaaa1111")
+        val cycleOkFiles = kotlinFiles(count = 30, additionsPerFile = 16, deletionsPerFile = 10) + listOf(
+            ForkPrFile(
+                filename = "embabel-agent-common/embabel-agent-ai/src/main/kotlin/com/embabel/common/ai/Extra.kt",
+                status = "modified",
+                additions = 10,
+                deletions = 10,
+                changes = 20,
+                patch = "@@ -1 +1 @@\n-val ex = 1\n+val ex = 2",
+            ),
+        )
+        // 30 files with 16+10=26 each + 1 extra file (20 lines) = 31 files, 800 lines
+        val portOk = FakeForkPrPort(
+            prs = mutableListOf(cycleOkPr),
+            filesByPr = mutableMapOf(40 to cycleOkFiles),
+            jobsBySha = mutableMapOf(cycleOkPr.headSha to allGreenJobs()),
+        )
+        val okReport = ForkPrReviewMergeAgent(portOk, killOff, clock = fixedClock).reviewAll(ForkPrReviewRequest(autoMerge = true))
+        assertEquals(ForkPrAuditStatus.APPROVED, okReport.outcomes.first().auditStatus)
+        assertEquals(ForkPrExecutionAction.MERGED, okReport.outcomes.first().actionTaken)
+
+        // Cycle PR: 36 files -> blocked under cycleMaxFiles=35
+        val cycleTooManyPr = samplePr(number = 41, draft = false, headRef = "auto/arcade-cycle-embabel-agent-ai", headSha = "bbbb2222")
+        val portCycleTooMany = FakeForkPrPort(
+            prs = mutableListOf(cycleTooManyPr),
+            filesByPr = mutableMapOf(41 to kotlinFiles(count = 36, additionsPerFile = 5, deletionsPerFile = 5)),
+            jobsBySha = mutableMapOf(cycleTooManyPr.headSha to allGreenJobs()),
+        )
+        val cycleTooManyReport = ForkPrReviewMergeAgent(portCycleTooMany, killOff, clock = fixedClock).reviewAll(ForkPrReviewRequest(autoMerge = true))
+        assertEquals(ForkPrAuditStatus.BLOCKED_DIFF_POLICY, cycleTooManyReport.outcomes.first().auditStatus)
+
+        // Non-cycle smell PR: 26 files -> still blocked under maxFiles=25
+        val smellTooManyPr = samplePr(number = 42, draft = false, headRef = "auto/arcade-smell-embabel-agent-rag-core", headSha = "cccc3333")
+        val portSmellTooMany = FakeForkPrPort(
+            prs = mutableListOf(smellTooManyPr),
+            filesByPr = mutableMapOf(42 to kotlinFiles(count = 26, additionsPerFile = 5, deletionsPerFile = 5)),
+            jobsBySha = mutableMapOf(smellTooManyPr.headSha to allGreenJobs()),
+        )
+        val smellTooManyReport = ForkPrReviewMergeAgent(portSmellTooMany, killOff, clock = fixedClock).reviewAll(ForkPrReviewRequest(autoMerge = true))
+        assertEquals(ForkPrAuditStatus.BLOCKED_DIFF_POLICY, smellTooManyReport.outcomes.first().auditStatus)
+    }
 }
