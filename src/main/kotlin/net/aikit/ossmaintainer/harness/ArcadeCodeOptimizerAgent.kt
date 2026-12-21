@@ -106,6 +106,7 @@ class ArcadeCodeOptimizerAgent(
     private val killSwitch: KillSwitch,
     private val clock: Clock = Clock.systemUTC(),
     private val transientLlmRetryBackoffMs: Long = 3_000L,
+    private val deepSeekReasoningEffort: String? = null,
 ) {
     private val mapper: JsonMapper = JsonMapper.builder().build()
     private val codegraphToolNames = setOf("graph_lookup", "graph_blast_radius", "semantic_search")
@@ -227,6 +228,7 @@ class ArcadeCodeOptimizerAgent(
                         userPrompt = userPrompt,
                         maxOutputTokens = 8192,
                         temperature = 0.0,
+                        reasoningEffort = deepSeekReasoningEffort,
                     ),
                     onCall = { llmCalls++ },
                 )
@@ -632,6 +634,7 @@ class ArcadeCodeOptimizerAgent(
                     userPrompt = user,
                     maxOutputTokens = 256,
                     temperature = 0.0,
+                    reasoningEffort = "low",
                 ),
             )
             val node = parseActionJson(resp.text) ?: return null to "general"

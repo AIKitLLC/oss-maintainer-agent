@@ -340,6 +340,7 @@ class FixPlanner(
                     userPrompt = userPrompt,
                     maxOutputTokens = 512,
                     temperature = 0.0,
+                    reasoningEffort = "low",
                 ),
             )
         } catch (e: KillSwitchEngaged) {

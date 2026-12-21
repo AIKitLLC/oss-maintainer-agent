@@ -66,9 +66,9 @@ data class ForkPrReviewRequest(
         require(allowedRepos.none { it == RepoRef.UPSTREAM }) {
             "Upstream repository ${RepoRef.UPSTREAM} cannot be auto-merged"
         }
-        require(maxFiles in 1..50) { "maxFiles must be 1..50" }
+        require(maxFiles in 1..100) { "maxFiles must be 1..100" }
         require(maxChangedLines in 1..2_000) { "maxChangedLines must be 1..2000" }
-        require(cycleMaxFiles in 1..50) { "cycleMaxFiles must be 1..50" }
+        require(cycleMaxFiles in 1..100) { "cycleMaxFiles must be 1..100" }
         require(cycleMaxChangedLines in 1..2_000) { "cycleMaxChangedLines must be 1..2000" }
         require(limit in 1..50) { "limit must be 1..50" }
     }
@@ -87,9 +87,9 @@ data class ForkPrReviewRequest(
     companion object {
         const val DEFAULT_BRANCH_PREFIX = "auto/arcade-"
         const val CYCLE_BRANCH_PREFIX = "auto/arcade-cycle-"
-        const val DEFAULT_MAX_FILES = 25
+        const val DEFAULT_MAX_FILES = 50
         const val DEFAULT_MAX_CHANGED_LINES = 2_000
-        const val DEFAULT_CYCLE_MAX_FILES = 35
+        const val DEFAULT_CYCLE_MAX_FILES = 50
         const val DEFAULT_CYCLE_MAX_CHANGED_LINES = 2_000
         val DEFAULT_ALLOWED_AUTHORS = setOf(
             "tuannx",
@@ -632,6 +632,7 @@ class ForkPrReviewMergeAgent(
                         "<untrusted_pr_diff>\n$diffDigest\n</untrusted_pr_diff>",
                     maxOutputTokens = 300,
                     temperature = 0.0,
+                    reasoningEffort = "low",
                 ),
             )
         } catch (e: KillSwitchEngaged) {

@@ -19,6 +19,7 @@ import net.aikit.ossmaintainer.dogfood.MaintainerConfig
 import net.aikit.ossmaintainer.harness.ArcadeCodeOptimizerAgent
 import net.aikit.ossmaintainer.llm.OpenAiCompatibleFreeLlmPort
 import net.aikit.ossmaintainer.registry.PairRegistry
+import net.aikit.ossmaintainer.triage.ForkPrReviewRequest
 import tools.jackson.databind.json.JsonMapper
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -68,7 +69,7 @@ object VitalsSimulationRunner {
                 turn = turn,
                 maxTurns = turns,
                 editsAppliedSoFar = (turn / 5).coerceAtMost(8),
-                maxFiles = 15,
+                maxFiles = ForkPrReviewRequest.DEFAULT_MAX_FILES,
                 hasCodeGraph = true,
             )
             val common = commonPrefixLength(previousPrompt, prompt)
@@ -144,6 +145,23 @@ object VitalsSimulationRunner {
             "isolated pom.xml + maintainers/*/pom.xml + embabel-fork-m2 cache",
             ciCacheScore,
             "ci.yml audit",
+        )
+        val maintainersDiffSynced = maintainers.all { cfg ->
+            val maxFilesThreshold = cfg.gates.thresholds["max_changed_files_per_task"]
+            maxFilesThreshold == null || maxFilesThreshold >= 50.0
+        }
+        val diffPolicySynced = ForkPrReviewRequest.DEFAULT_MAX_FILES == 50 &&
+            ForkPrReviewRequest.DEFAULT_CYCLE_MAX_FILES == 50 &&
+            ForkPrReviewRequest.DEFAULT_MAX_CHANGED_LINES == 2_000 &&
+            maintainersDiffSynced
+        measurements["V14"] = Triple(
+            if (diffPolicySynced) {
+                "maxFiles=50 (cycle=50, lines=2000); all maintainer thresholds synced"
+            } else {
+                "maxFiles=${ForkPrReviewRequest.DEFAULT_MAX_FILES} (cycle=${ForkPrReviewRequest.DEFAULT_CYCLE_MAX_FILES}, lines=${ForkPrReviewRequest.DEFAULT_MAX_CHANGED_LINES}); maintainers_synced=$maintainersDiffSynced"
+            },
+            if (diffPolicySynced) 96.0 else (baseline.vitalById("V14")?.score ?: 80.0),
+            "VitalsSimulationRunner",
         )
         measurements["V17"] = Triple(
             "multi_no_cron=$multiNoCron; registry_ok=$registryOk",

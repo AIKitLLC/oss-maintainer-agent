@@ -156,11 +156,25 @@ async def chat(request: Request, authorization: str | None = Header(default=None
         raw_msgs = req.get("messages") or []
         msgs = [{"role": str(m.get("role", "user")), "content": _flatten_content(m.get("content"))} for m in raw_msgs]
         prompt = tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
+        resp_fmt = req.get("response_format")
+        prime_json = isinstance(resp_fmt, dict) and resp_fmt.get("type") == "json_object"
+        if prime_json:
+            prompt = prompt + "{"
         with lock:
             inp = None
             out = None
             try:
-                inp = tok(prompt, return_tensors="pt", truncation=True, max_length=MAX_INPUT_TOKENS)
+                full_ids = tok.encode(prompt, add_special_tokens=False)
+                if len(full_ids) > MAX_INPUT_TOKENS:
+                    sep_ids = tok.encode("\n...[earlier history omitted]...\n", add_special_tokens=False)
+                    head_len = min(2048, MAX_INPUT_TOKENS // 3)
+                    tail_len = max(1, MAX_INPUT_TOKENS - head_len - len(sep_ids))
+                    kept_ids = full_ids[:head_len] + sep_ids + full_ids[-tail_len:]
+                else:
+                    kept_ids = full_ids
+                input_ids = torch.tensor([kept_ids], dtype=torch.long)
+                attention_mask = torch.ones_like(input_ids)
+                inp = {"input_ids": input_ids, "attention_mask": attention_mask}
                 if has_cuda:
                     inp = {k: v.to(mod.device) for k, v in inp.items()}
                 pt = int(inp["input_ids"].shape[1])
@@ -175,6 +189,8 @@ async def chat(request: Request, authorization: str | None = Header(default=None
                     out = mod.generate(**inp, **kw)
                 new_ids = out[0][pt:]
                 text = tok.decode(new_ids, skip_special_tokens=True)
+                if prime_json and not text.lstrip().startswith("{"):
+                    text = "{" + text
                 completion_tokens = int(new_ids.shape[0])
             finally:
                 del inp, out

@@ -119,12 +119,12 @@ class ArcadeOptimizerHarnessTest {
         assertTrue(afterWindowExpired.isEmpty())
 
         // Optimizer and ForkPrReviewMergeAgent diff caps stay in sync
-        assertEquals(25, net.aikit.ossmaintainer.triage.ForkPrReviewRequest.DEFAULT_MAX_FILES)
+        assertEquals(50, net.aikit.ossmaintainer.triage.ForkPrReviewRequest.DEFAULT_MAX_FILES)
         assertEquals(2_000, net.aikit.ossmaintainer.triage.ForkPrReviewRequest.DEFAULT_MAX_CHANGED_LINES)
-        assertEquals(35, net.aikit.ossmaintainer.triage.ForkPrReviewRequest.DEFAULT_CYCLE_MAX_FILES)
+        assertEquals(50, net.aikit.ossmaintainer.triage.ForkPrReviewRequest.DEFAULT_CYCLE_MAX_FILES)
         assertEquals(2_000, net.aikit.ossmaintainer.triage.ForkPrReviewRequest.DEFAULT_CYCLE_MAX_CHANGED_LINES)
-        assertEquals(35, OptimizationRunRequest.maxFilesForTask("cycle"))
-        assertEquals(25, OptimizationRunRequest.maxFilesForTask("high_smell"))
+        assertEquals(50, OptimizationRunRequest.maxFilesForTask("cycle"))
+        assertEquals(50, OptimizationRunRequest.maxFilesForTask("high_smell"))
         assertEquals(2_000, OptimizationRunRequest.maxChangedLinesForTask("cycle"))
         assertEquals(2_000, OptimizationRunRequest.maxChangedLinesForTask("high_smell"))
 
@@ -832,6 +832,10 @@ class ArcadeOptimizerHarnessTest {
             val trackedPath = tmpDir.resolve(trackedRel)
             Files.createDirectories(trackedPath.parent)
             Files.writeString(trackedPath, "/* Apache License, Version 2.0 */\npackage com.example\nclass Tracked\n")
+            val resourceRel = "$mod/src/test/resources/fixture.json"
+            val resourcePath = tmpDir.resolve(resourceRel)
+            Files.createDirectories(resourcePath.parent)
+            Files.writeString(resourcePath, "{\"v\":1}\n")
             git("add", ".")
             git("commit", "-m", "initial")
 
@@ -839,12 +843,16 @@ class ArcadeOptimizerHarnessTest {
             assertTrue(tools.editFile(trackedRel, "class Tracked", "class Tracked(val x: Int)").ok)
             val untrackedRel = "$mod/src/main/kotlin/com/example/Extra.kt"
             assertTrue(tools.createFile(untrackedRel, "/* Apache License, Version 2.0 */\npackage com.example\nclass Extra\n").ok)
-            assertEquals(2, tools.gitDiffStats().changedFiles.size)
+            Files.writeString(resourcePath, "{\"v\":2}\n")
+            assertEquals(3, tools.gitDiffStats().changedFiles.size)
 
-            // Out-of-module revert is rejected
+            // Out-of-module and .github reverts are rejected
             assertFalse(tools.revertFile("other-mod/src/main/kotlin/com/example/Other.kt").ok)
+            assertFalse(tools.revertFile(".github/workflows/ci.yml").ok)
 
-            // Reverting both tracked and untracked files brings changedFiles back to 0
+            // Reverting tracked source, untracked source, AND modified test resource inside the module brings changedFiles back to 0
+            assertTrue(tools.revertFile(resourceRel).ok)
+            assertEquals("{\"v\":1}\n", Files.readString(resourcePath))
             assertTrue(tools.revertFile(untrackedRel).ok)
             assertEquals(1, tools.gitDiffStats().changedFiles.size)
             assertTrue(tools.revertFile(trackedRel).ok)

@@ -104,7 +104,15 @@ jobs:
                 --arg prefix "<!-- osm-pr-audit:${short_sha}" \
                 --arg approved "<!-- osm-pr-audit:${short_sha}:APPROVED -->" \
                 --argjson failed "${FAILED}" \
-                '[.[] | select(.user.login == "aikit-oss-maintainer[bot]" and ((.body // "") | contains($prefix)) and (((.body // "") | contains($approved)) | not) and ($failed > 0 or (((.body // "") | contains("BLOCKED_CI_FAILED")) | not)))] | length')"
+                '[.[] | select(
+                  .user.login == "aikit-oss-maintainer[bot]"
+                  and ((.body // "") | contains($prefix))
+                  and (((.body // "") | contains($approved)) | not)
+                  and (
+                    $failed > 0
+                    or ((.body // "") | test(":(BLOCKED_SCOPE|BLOCKED_MERGE_CONFLICT|BLOCKED_DIFF_POLICY|BLOCKED_LLM_CONCERN) -->"))
+                  )
+                )] | length')"
               if [ "${PERM_BLOCKED}" -gt 0 ]; then
                 echo "PR #${pr_num} (${short_sha}): already audited BLOCKED — skipping"
                 continue

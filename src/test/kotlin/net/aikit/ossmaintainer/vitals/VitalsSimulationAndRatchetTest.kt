@@ -17,6 +17,7 @@ package net.aikit.ossmaintainer.vitals
 
 import com.sun.net.httpserver.HttpServer
 import net.aikit.ossmaintainer.harness.ArcadeCodeOptimizerAgent
+import net.aikit.ossmaintainer.llm.GoogleGenAiRestLlmPort
 import net.aikit.ossmaintainer.llm.LlmCompletionRequest
 import net.aikit.ossmaintainer.llm.LlmProviderEndpoint
 import net.aikit.ossmaintainer.llm.OpenAiCompatibleFreeLlmPort
@@ -100,6 +101,21 @@ class VitalsSimulationAndRatchetTest {
     }
 
     @Test
+    fun `GoogleGenAiRestLlmPort parses Gemini usageMetadata cached and thoughts tokens`() {
+        val mapper = tools.jackson.databind.json.JsonMapper.builder().build()
+        val usage = GoogleGenAiRestLlmPort.parseGeminiUsage(
+            mapper.readTree("""{"promptTokenCount":2000,"candidatesTokenCount":300,"cachedContentTokenCount":1600,"thoughtsTokenCount":120}"""),
+        )
+        assertNotNull(usage)
+        assertEquals(2000, usage!!.promptTokens)
+        assertEquals(300, usage.completionTokens)
+        assertEquals(1600, usage.promptCacheHitTokens)
+        assertEquals(400, usage.promptCacheMissTokens)
+        assertEquals(120, usage.reasoningTokens)
+        assertEquals(80.0, usage.promptCacheHitRatePct, 0.01)
+    }
+
+    @Test
     fun `monotonic ratchet passes on improvement and blocks composite or security vital regression`() {
         val repoRoot = Path.of(".").toAbsolutePath().normalize()
         val baseline = VitalsReportRenderer.fromJson(
@@ -113,6 +129,7 @@ class VitalsSimulationAndRatchetTest {
         assertTrue(pass.passed, "Expected simulated improvement to pass ratchet: ${pass.violations}")
         assertTrue(candidate.compositeScore > baseline.compositeScore, "${candidate.compositeScore} <= ${baseline.compositeScore}")
         assertTrue(candidate.vitalById("V05")!!.score >= 90.0)
+        assertEquals(96.0, candidate.vitalById("V14")!!.score)
 
         // Regress V05 -> composite drops below baseline -> BLOCK
         val regressedComposite = baseline.copy(
