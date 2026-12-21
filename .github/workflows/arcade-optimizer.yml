@@ -103,6 +103,9 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    permissions:
+      contents: read
+      issues: write
     steps:
       - name: Checkout oss-maintainer-agent
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -260,3 +263,25 @@ jobs:
           java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
             net.aikit.ossmaintainer.cli.OssMaintainerCli \
             --dispatch-speed-loop
+
+      - name: Append optimizer DeepSeek cache & run delta to living Issue #91 (non-fatal)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPENED_PRS: ${{ steps.optimize.outputs.opened_prs || '0' }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set +e
+          LOG="${RUNNER_TEMP}/arcade-optimizer.log"
+          CACHE_LINE="$(grep -m1 'Prompt Cache Hit Rate' "${LOG}" 2>/dev/null || echo '- **Prompt Cache Hit Rate:** unavailable')"
+          COMMENT_FILE="${RUNNER_TEMP}/vitals-opt-comment.md"
+          {
+            echo "### Optimizer Run Delta — run \`${RUN_ID}\`"
+            echo "- **Opened PRs:** \`${OPENED_PRS}\` · [Workflow Run](${RUN_URL})"
+            echo "${CACHE_LINE}"
+          } > "${COMMENT_FILE}"
+          bash scripts/update-vitals-issue.sh \
+            --repo AIKitLLC/oss-maintainer-agent \
+            --issue 91 \
+            --comment-file "${COMMENT_FILE}" || echo "::warning::Non-fatal: failed to comment optimizer vitals delta on #91"

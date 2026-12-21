@@ -74,7 +74,21 @@ data class OptimizationRunResult(
     val finalSnapshot: ArcadeRepoSnapshot?,
     val diffStats: DiffStats,
     val turnLog: List<String>,
-)
+    val promptTokens: Int = 0,
+    val completionTokens: Int = 0,
+    val promptCacheHitTokens: Int = 0,
+    val promptCacheMissTokens: Int = 0,
+) {
+    val promptCacheHitRatePct: Double
+        get() {
+            val denom = if (promptCacheHitTokens + promptCacheMissTokens > 0) {
+                promptCacheHitTokens + promptCacheMissTokens
+            } else {
+                promptTokens
+            }
+            return if (denom <= 0) 0.0 else ((promptCacheHitTokens.toDouble() * 100.0) / denom).coerceIn(0.0, 100.0)
+        }
+}
 
 /**
  * Embabel GOAP `@Agent` driving a multi-turn, tool-using architectural optimization loop
@@ -187,6 +201,10 @@ class ArcadeCodeOptimizerAgent(
             taskHeader
         }
 
+        var totalPromptTokens = 0
+        var totalCompletionTokens = 0
+        var totalPromptCacheHitTokens = 0
+        var totalPromptCacheMissTokens = 0
         var finishTriggeredAndPassed = false
         for (turn in 1..request.maxTurns) {
             killSwitch.check()
@@ -220,11 +238,17 @@ class ArcadeCodeOptimizerAgent(
                 break
             }
             lastModel = "${response.provider}/${response.model}"
+            response.usage?.let { u ->
+                totalPromptTokens += u.promptTokens
+                totalCompletionTokens += u.completionTokens
+                totalPromptCacheHitTokens += u.promptCacheHitTokens
+                totalPromptCacheMissTokens += u.promptCacheMissTokens
+            }
 
             val actionNode = parseActionJson(response.text)
             if (actionNode == null) {
                 val errObs = "ERROR: Response was not valid JSON matching {\"thought\",\"actions\":[{\"tool\",\"args\"}]}. Return strictly ONE raw JSON object."
-                history += "### Turn $turn (INVALID JSON)\nObservation: $errObs"
+                history += capHistoryEntry("### Turn $turn (INVALID JSON)\nObservation: $errObs")
                 turnLog += "Turn $turn: invalid JSON from model"
                 logTurnHeartbeat(turn, request.maxTurns, request.task.taskId, "invalid_json")
                 continue
@@ -234,7 +258,7 @@ class ArcadeCodeOptimizerAgent(
             val actionItems = extractActionItems(actionNode)
             if (actionItems.isEmpty()) {
                 val errObs = "ERROR: JSON missing non-empty 'actions' array (or 'tool' field). Example: {\"thought\":\"...\",\"actions\":[{\"tool\":\"read_file\",\"args\":{\"path\":\"...\"}}]}"
-                history += "### Turn $turn (EMPTY ACTIONS)\nThought: $thought\nObservation: $errObs"
+                history += capHistoryEntry("### Turn $turn (EMPTY ACTIONS)\nThought: $thought\nObservation: $errObs")
                 turnLog += "Turn $turn [empty]: $thought"
                 logTurnHeartbeat(turn, request.maxTurns, request.task.taskId, "empty_actions")
                 continue
@@ -304,7 +328,7 @@ class ArcadeCodeOptimizerAgent(
             }
             if (turnObsParts.isNotEmpty()) {
                 turnLog += "Turn $turn [${turnToolsUsed.joinToString("+")}]: $thought"
-                history += "### Turn $turn (${turnToolsUsed.joinToString(", ")})\nThought: $thought\n" + turnObsParts.joinToString("\n\n")
+                history += capHistoryEntry("### Turn $turn (${turnToolsUsed.joinToString(", ")})\nThought: $thought\n" + turnObsParts.joinToString("\n\n"))
                 logTurnHeartbeat(turn, request.maxTurns, request.task.taskId, turnToolsUsed.joinToString("+"))
             }
         }
@@ -391,6 +415,10 @@ class ArcadeCodeOptimizerAgent(
             finalSnapshot = latestSnapshot,
             diffStats = finalDiff,
             turnLog = turnLog,
+            promptTokens = totalPromptTokens,
+            completionTokens = totalCompletionTokens,
+            promptCacheHitTokens = totalPromptCacheHitTokens,
+            promptCacheMissTokens = totalPromptCacheMissTokens,
         )
     }
 
@@ -615,7 +643,7 @@ class ArcadeCodeOptimizerAgent(
         }
     }
 
-    private fun buildTurnPrompt(
+    internal fun buildTurnPrompt(
         taskHeader: String,
         history: List<String>,
         turn: Int,
@@ -623,45 +651,75 @@ class ArcadeCodeOptimizerAgent(
         editsAppliedSoFar: Int,
         maxFiles: Int = OptimizationRunRequest.maxFilesForTask("high_smell"),
         hasCodeGraph: Boolean = false,
-    ): String = buildString {
-        appendLine(taskHeader)
-        if (hasCodeGraph) {
-            appendLine()
-            appendLine("### Codegraph Sidecar ALREADY INDEXED — USE IT FIRST (`rul-sqlite`)")
-            appendLine("Turn 1 MUST include at least one codegraph action before any `read_file`:")
-            appendLine("- `graph_blast_radius` (query, k=5, hops=2)")
-            appendLine("- `graph_lookup` (name, exact=false)")
-            appendLine("- `semantic_search` (query, k=8)")
-            appendLine("These return affected symbols, fan-in hubs and related files in milliseconds; then read only the files they point to.")
-            if (turn == 1) {
-                appendLine("FIRST TURN REQUIREMENT: begin your actions array with `graph_blast_radius` (plus optional graph_lookup/semantic_search). Do NOT start with five read_file calls.")
+    ): String = renderTurnPrompt(
+        taskHeader = taskHeader,
+        history = history,
+        turn = turn,
+        maxTurns = maxTurns,
+        editsAppliedSoFar = editsAppliedSoFar,
+        maxFiles = maxFiles,
+        hasCodeGraph = hasCodeGraph,
+    )
+
+    companion object {
+        internal const val MAX_HISTORY_ENTRY_CHARS = 4_000
+
+        internal fun capHistoryEntry(rawEntry: String): String =
+            if (rawEntry.length <= MAX_HISTORY_ENTRY_CHARS) {
+                rawEntry
+            } else {
+                rawEntry.take(MAX_HISTORY_ENTRY_CHARS - 24) + "\n...[entry truncated]"
             }
-        }
-        if (history.isNotEmpty()) {
-            appendLine()
-            appendLine("## Execution History (${history.size} previous turn(s))")
-            // Keep up to 12 most recent turns in full detail (Gemini has massive context window)
-            val recentStart = (history.size - 12).coerceAtLeast(0)
-            history.forEachIndexed { idx, entry ->
-                if (idx < recentStart) {
-                    appendLine(entry.lineSequence().take(3).joinToString(" | ").take(260))
-                } else {
+
+        /**
+         * KV-cache-stable turn prompt builder:
+         * 1. Static prefix (`taskHeader` + codegraph sidecar instructions) is 100% byte-identical across ALL turns.
+         * 2. History header is constant (`## Execution History`) — never embeds `history.size`.
+         * 3. History entries are strictly append-only (capped once at append time, never retroactively truncated).
+         * 4. Turn-specific reminders (including the Turn-1 requirement) live strictly in the dynamic tail.
+         */
+        internal fun renderTurnPrompt(
+            taskHeader: String,
+            history: List<String>,
+            turn: Int,
+            maxTurns: Int,
+            editsAppliedSoFar: Int,
+            maxFiles: Int = OptimizationRunRequest.maxFilesForTask("high_smell"),
+            hasCodeGraph: Boolean = false,
+        ): String = buildString {
+            appendLine(taskHeader)
+            if (hasCodeGraph) {
+                appendLine()
+                appendLine("### Codegraph Sidecar ALREADY INDEXED — USE IT FIRST (`rul-sqlite`)")
+                appendLine("Turn 1 MUST include at least one codegraph action before any `read_file`:")
+                appendLine("- `graph_blast_radius` (query, k=5, hops=2)")
+                appendLine("- `graph_lookup` (name, exact=false)")
+                appendLine("- `semantic_search` (query, k=8)")
+                appendLine("These return affected symbols, fan-in hubs and related files in milliseconds; then read only the files they point to.")
+            }
+            if (history.isNotEmpty()) {
+                appendLine()
+                appendLine("## Execution History")
+                history.forEach { entry ->
                     appendLine(entry)
                 }
             }
+            appendLine()
+            appendLine("## Turn $turn of $maxTurns (files edited so far: $editsAppliedSoFar / $maxFiles)")
+            if (hasCodeGraph && turn == 1) {
+                appendLine("FIRST TURN REQUIREMENT: begin your actions array with `graph_blast_radius` (plus optional graph_lookup/semantic_search). Do NOT start with five read_file calls.")
+            }
+            if (editsAppliedSoFar > maxFiles) {
+                appendLine("BUDGET EXCEEDED: $editsAppliedSoFar changed files exceeds maxFiles=$maxFiles! Call `git_diff_summary` and `revert_file` on non-essential files to bring changed files <= $maxFiles before calling `finish`.")
+            }
+            if (turn >= 4 && editsAppliedSoFar == 0) {
+                appendLine("ACTION REQUIRED: You have made 0 file edits so far. Stop reading and start applying concrete `create_file` / `edit_file` refactoring actions NOW!")
+            }
+            if (turn >= maxTurns - 2) {
+                appendLine("URGENT: You are near the turn limit. Run `run_spotless_apply`, `run_maven`, `run_arcade`, and call `finish` if green!")
+            }
+            appendLine("Return strictly ONE raw JSON object: {\"thought\": \"...\", \"actions\": [{\"tool\": \"...\", \"args\": {...}}]} (1..10 actions per turn).")
         }
-        appendLine()
-        appendLine("## Turn $turn of $maxTurns (files edited so far: $editsAppliedSoFar / $maxFiles)")
-        if (editsAppliedSoFar > maxFiles) {
-            appendLine("BUDGET EXCEEDED: $editsAppliedSoFar changed files exceeds maxFiles=$maxFiles! Call `git_diff_summary` and `revert_file` on non-essential files to bring changed files <= $maxFiles before calling `finish`.")
-        }
-        if (turn >= 4 && editsAppliedSoFar == 0) {
-            appendLine("ACTION REQUIRED: You have made 0 file edits so far. Stop reading and start applying concrete `create_file` / `edit_file` refactoring actions NOW!")
-        }
-        if (turn >= maxTurns - 2) {
-            appendLine("URGENT: You are near the turn limit. Run `run_spotless_apply`, `run_maven`, `run_arcade`, and call `finish` if green!")
-        }
-        appendLine("Return strictly ONE raw JSON object: {\"thought\": \"...\", \"actions\": [{\"tool\": \"...\", \"args\": {...}}]} (1..10 actions per turn).")
     }
 
     private fun extractActionItems(actionNode: JsonNode): List<Pair<String, JsonNode>> {
