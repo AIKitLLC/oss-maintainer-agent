@@ -251,6 +251,7 @@ class SemanticTriageClassifier(
                 userPrompt = userPrompt,
                 maxOutputTokens = 200,
                 temperature = 0.0,
+                reasoningEffort = "low",
             ),
         )
         return parseClassification(response.text, response.provider, response.model)

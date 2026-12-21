@@ -192,4 +192,38 @@ class DeepSeekFlashProviderTest {
             server.stop(0)
         }
     }
+
+    @Test
+    fun `DeepSeek sends reasoning_effort when specified and omits it when null`() {
+        val seenBodies = Collections.synchronizedList(mutableListOf<String>())
+        val dsKey = listOf("ds", "effort", "test", "value").joinToString("-")
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/v1/chat/completions") { exchange ->
+            seenBodies.add(exchange.requestBody.readBytes().toString(StandardCharsets.UTF_8))
+            val resp = """{"choices":[{"message":{"content":"{\"ok\":true}"}}],"usage":{"input_tokens":500,"output_tokens":100,"input_tokens_details":{"cached_tokens":420},"output_tokens_details":{"reasoning_tokens":35}}}"""
+                .toByteArray(StandardCharsets.UTF_8)
+            exchange.sendResponseHeaders(200, resp.size.toLong())
+            exchange.responseBody.use { it.write(resp) }
+        }
+        server.start()
+        try {
+            val port = OpenAiCompatibleFreeLlmPort(
+                endpoint = LlmProviderEndpoint.DeepSeekApi(baseUrl = "http://127.0.0.1:${server.address.port}/v1"),
+                apiKeySupplier = { dsKey },
+            )
+            val rNull = port.complete(LlmCompletionRequest("sys", "usr"))
+            assertFalse(seenBodies[0].contains("\"reasoning_effort\""), "expected reasoning_effort omitted: ${seenBodies[0]}")
+            assertNotNull(rNull.usage)
+            assertEquals(500, rNull.usage!!.promptTokens)
+            assertEquals(100, rNull.usage!!.completionTokens)
+            assertEquals(420, rNull.usage!!.promptCacheHitTokens)
+            assertEquals(80, rNull.usage!!.promptCacheMissTokens)
+            assertEquals(35, rNull.usage!!.reasoningTokens)
+
+            port.complete(LlmCompletionRequest("sys", "usr", reasoningEffort = "low"))
+            assertTrue(seenBodies[1].contains("\"reasoning_effort\":\"low\""), "expected reasoning_effort=low: ${seenBodies[1]}")
+        } finally {
+            server.stop(0)
+        }
+    }
 }

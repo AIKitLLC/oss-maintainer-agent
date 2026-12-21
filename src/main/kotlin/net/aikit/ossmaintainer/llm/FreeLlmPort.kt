@@ -42,12 +42,20 @@ data class LlmCompletionRequest(
     val userPrompt: String,
     val maxOutputTokens: Int = 256,
     val temperature: Double = 0.0,
+    val reasoningEffort: String? = null,
 ) {
     init {
         require(systemPrompt.isNotBlank()) { "systemPrompt must not be blank" }
         require(userPrompt.isNotBlank()) { "userPrompt must not be blank" }
         require(maxOutputTokens in 1..8192) { "maxOutputTokens must be 1..8192" }
         require(temperature in 0.0..1.0) { "temperature must be 0.0..1.0" }
+        require(reasoningEffort == null || reasoningEffort in ALLOWED_REASONING_EFFORTS) {
+            "reasoningEffort must be one of $ALLOWED_REASONING_EFFORTS (got '$reasoningEffort')"
+        }
+    }
+
+    companion object {
+        val ALLOWED_REASONING_EFFORTS: Set<String> = setOf("none", "minimal", "low", "medium", "high", "max")
     }
 }
 
@@ -56,6 +64,7 @@ data class LlmTokenUsage(
     val completionTokens: Int = 0,
     val promptCacheHitTokens: Int = 0,
     val promptCacheMissTokens: Int = 0,
+    val reasoningTokens: Int = 0,
 ) {
     /** Prompt cache hit percentage (0.0..100.0), preferring hit/(hit+miss) when present. */
     val promptCacheHitRatePct: Double
@@ -465,13 +474,37 @@ class GoogleGenAiRestLlmPort(
         if (text.isBlank()) {
             throw LlmProviderException(providerName, response.statusCode(), "$providerName returned empty candidate text")
         }
-        return LlmCompletionResponse(text = text, provider = providerName, model = modelName)
+        return LlmCompletionResponse(
+            text = text,
+            provider = providerName,
+            model = modelName,
+            usage = parseGeminiUsage(root.path("usageMetadata")),
+        )
     }
 
     private fun parseJson(text: String): JsonNode = try {
         mapper.readTree(text)
     } catch (e: Exception) {
         throw LlmProviderException(providerName, null, "$providerName returned invalid JSON", e)
+    }
+
+    internal companion object {
+        fun parseGeminiUsage(usageNode: JsonNode): LlmTokenUsage? {
+            if (usageNode.isMissingNode || usageNode.isNull || !usageNode.isObject) return null
+            val promptTokens = usageNode.path("promptTokenCount").asInt(0).coerceAtLeast(0)
+            val completionTokens = usageNode.path("candidatesTokenCount").asInt(0).coerceAtLeast(0)
+            val cachedTokens = usageNode.path("cachedContentTokenCount").asInt(0).coerceAtLeast(0)
+            val reasoningTokens = usageNode.path("thoughtsTokenCount").asInt(0).coerceAtLeast(0)
+            val cacheMiss = (promptTokens - cachedTokens).coerceAtLeast(0)
+            if (promptTokens == 0 && completionTokens == 0 && cachedTokens == 0 && reasoningTokens == 0) return null
+            return LlmTokenUsage(
+                promptTokens = promptTokens,
+                completionTokens = completionTokens,
+                promptCacheHitTokens = cachedTokens,
+                promptCacheMissTokens = cacheMiss,
+                reasoningTokens = reasoningTokens,
+            )
+        }
     }
 }
 
@@ -538,6 +571,12 @@ class OpenAiCompatibleFreeLlmPort(
         if (supportsJsonObjectResponseFormat) {
             payload["response_format"] = mapOf("type" to "json_object")
         }
+        if (endpoint is LlmProviderEndpoint.DeepSeekApi && request.reasoningEffort != null) {
+            payload["reasoning_effort"] = request.reasoningEffort
+        }
+        if (endpoint is LlmProviderEndpoint.OpenRouterFree) {
+            payload["provider"] = mapOf("sort" to "throughput", "allow_fallbacks" to true)
+        }
         payload["messages"] = listOf(
             mapOf("role" to "system", "content" to request.systemPrompt),
             mapOf("role" to "user", "content" to request.userPrompt),
@@ -551,6 +590,7 @@ class OpenAiCompatibleFreeLlmPort(
         }
 
         if (endpoint is LlmProviderEndpoint.OpenRouterFree) {
+            builder.header("HTTP-Referer", "https://github.com/AIKitLLC/oss-maintainer-agent")
             builder.header("X-Title", "oss-maintainer-agent")
         }
 
@@ -595,30 +635,52 @@ class OpenAiCompatibleFreeLlmPort(
     internal companion object {
         fun parseOpenAiUsage(usageNode: tools.jackson.databind.JsonNode): LlmTokenUsage? {
             if (usageNode.isMissingNode || usageNode.isNull || !usageNode.isObject) return null
-            val promptTokens = usageNode.path("prompt_tokens").asInt(0).coerceAtLeast(0)
-            val completionTokens = usageNode.path("completion_tokens").asInt(0).coerceAtLeast(0)
+            val promptNode = usageNode.path("prompt_tokens")
+            val inputNode = usageNode.path("input_tokens")
+            val promptTokens = when {
+                !promptNode.isMissingNode && !promptNode.isNull -> promptNode.asInt(0).coerceAtLeast(0)
+                !inputNode.isMissingNode && !inputNode.isNull -> inputNode.asInt(0).coerceAtLeast(0)
+                else -> 0
+            }
+            val completionNode = usageNode.path("completion_tokens")
+            val outputNode = usageNode.path("output_tokens")
+            val completionTokens = when {
+                !completionNode.isMissingNode && !completionNode.isNull -> completionNode.asInt(0).coerceAtLeast(0)
+                !outputNode.isMissingNode && !outputNode.isNull -> outputNode.asInt(0).coerceAtLeast(0)
+                else -> 0
+            }
             val dsHitNode = usageNode.path("prompt_cache_hit_tokens")
             val dsMissNode = usageNode.path("prompt_cache_miss_tokens")
             val oaiCachedNode = usageNode.path("prompt_tokens_details").path("cached_tokens")
+            val inputCachedNode = usageNode.path("input_tokens_details").path("cached_tokens")
             val hasDs = !dsHitNode.isMissingNode && !dsHitNode.isNull
             val hasOai = !oaiCachedNode.isMissingNode && !oaiCachedNode.isNull
+            val hasInputCached = !inputCachedNode.isMissingNode && !inputCachedNode.isNull
             val cacheHit = when {
                 hasDs -> dsHitNode.asInt(0).coerceAtLeast(0)
                 hasOai -> oaiCachedNode.asInt(0).coerceAtLeast(0)
+                hasInputCached -> inputCachedNode.asInt(0).coerceAtLeast(0)
                 else -> 0
             }
             val cacheMiss = when {
                 !dsMissNode.isMissingNode && !dsMissNode.isNull -> dsMissNode.asInt(0).coerceAtLeast(0)
-                hasOai -> (promptTokens - cacheHit).coerceAtLeast(0)
-                hasDs -> (promptTokens - cacheHit).coerceAtLeast(0)
+                hasOai || hasInputCached || hasDs -> (promptTokens - cacheHit).coerceAtLeast(0)
                 else -> 0
             }
-            if (promptTokens == 0 && completionTokens == 0 && cacheHit == 0 && cacheMiss == 0) return null
+            val compReasoningNode = usageNode.path("completion_tokens_details").path("reasoning_tokens")
+            val outReasoningNode = usageNode.path("output_tokens_details").path("reasoning_tokens")
+            val reasoningTokens = when {
+                !compReasoningNode.isMissingNode && !compReasoningNode.isNull -> compReasoningNode.asInt(0).coerceAtLeast(0)
+                !outReasoningNode.isMissingNode && !outReasoningNode.isNull -> outReasoningNode.asInt(0).coerceAtLeast(0)
+                else -> 0
+            }
+            if (promptTokens == 0 && completionTokens == 0 && cacheHit == 0 && cacheMiss == 0 && reasoningTokens == 0) return null
             return LlmTokenUsage(
                 promptTokens = promptTokens,
                 completionTokens = completionTokens,
                 promptCacheHitTokens = cacheHit,
                 promptCacheMissTokens = cacheMiss,
+                reasoningTokens = reasoningTokens,
             )
         }
     }

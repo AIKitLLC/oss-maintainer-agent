@@ -150,10 +150,12 @@ class OpenRouterFreeCatalogTest {
     fun `OpenAiCompatibleFreeLlmPort omits response_format only when OpenRouterFree disables json object mode`() {
         val lastBody = AtomicReference("")
         val lastTitle = AtomicReference("")
+        val lastReferer = AtomicReference("")
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/v1/chat/completions") { exchange ->
             lastBody.set(exchange.requestBody.readBytes().toString(StandardCharsets.UTF_8))
             lastTitle.set(exchange.requestHeaders.getFirst("X-Title").orEmpty())
+            lastReferer.set(exchange.requestHeaders.getFirst("HTTP-Referer").orEmpty())
             val resp = """{"choices":[{"message":{"content":"{\"ok\":true}"}}]}""".toByteArray(StandardCharsets.UTF_8)
             exchange.sendResponseHeaders(200, resp.size.toLong())
             exchange.responseBody.use { it.write(resp) }
@@ -171,7 +173,9 @@ class OpenRouterFreeCatalogTest {
             )
             noJsonPort.complete(LlmCompletionRequest("sys", "usr"))
             assertFalse(lastBody.get().contains("response_format"), "expected response_format omitted: ${lastBody.get()}")
+            assertTrue(lastBody.get().contains("\"provider\":{\"sort\":\"throughput\",\"allow_fallbacks\":true}"), "expected provider routing: ${lastBody.get()}")
             assertEquals("oss-maintainer-agent", lastTitle.get())
+            assertEquals("https://github.com/AIKitLLC/oss-maintainer-agent", lastReferer.get())
 
             val jsonPort = OpenAiCompatibleFreeLlmPort(
                 endpoint = LlmProviderEndpoint.OpenRouterFree(
@@ -321,5 +325,42 @@ class OpenRouterFreeCatalogTest {
         val dead = assertThrows(LlmProviderException::class.java) { port.complete(LlmCompletionRequest("s", "u")) }
         assertEquals(3, attempts)
         assertTrue(dead.message.orEmpty().contains("disabled after an earlier failure"), dead.message)
+    }
+
+    @Test
+    fun `DisableAfterFailureLlmPort cools down null-status timeouts when cooldownOn matches null`() {
+        var now = java.time.Instant.parse("2026-12-21T16:00:00Z")
+        val mutableClock = object : java.time.Clock() {
+            override fun getZone(): java.time.ZoneId = java.time.ZoneOffset.UTC
+            override fun withZone(zone: java.time.ZoneId): java.time.Clock = this
+            override fun instant(): java.time.Instant = now
+        }
+        var attempts = 0
+        var shouldTimeout = true
+        val flaky = object : FreeLlmPort {
+            override val providerName: String = "openrouter-free"
+            override val modelName: String = "nvidia/nemotron-3.5-super-vl:free"
+            override fun complete(request: LlmCompletionRequest): LlmCompletionResponse {
+                attempts++
+                if (shouldTimeout) throw LlmProviderException(providerName, null, "timed out after 45s")
+                return LlmCompletionResponse("{\"ok\":true}", providerName, modelName)
+            }
+        }
+        val port = DisableAfterFailureLlmPort(
+            delegate = flaky,
+            disableOn = { it.statusCode in setOf(400, 401, 402, 403, 404) },
+            cooldownOn = { it.statusCode == null || it.statusCode in setOf(429, 502, 503, 504) },
+            cooldownDuration = java.time.Duration.ofSeconds(180),
+            clock = mutableClock,
+        )
+        assertThrows(LlmProviderException::class.java) { port.complete(LlmCompletionRequest("s", "u")) }
+        assertEquals(1, attempts)
+        val cooling = assertThrows(LlmProviderException::class.java) { port.complete(LlmCompletionRequest("s", "u")) }
+        assertEquals(1, attempts)
+        assertTrue(cooling.message.orEmpty().contains("timeout/transient"), cooling.message)
+        now = now.plusSeconds(181)
+        shouldTimeout = false
+        assertEquals("{\"ok\":true}", port.complete(LlmCompletionRequest("s", "u")).text)
+        assertEquals(2, attempts)
     }
 }

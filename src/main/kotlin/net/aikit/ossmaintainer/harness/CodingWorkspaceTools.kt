@@ -303,8 +303,8 @@ class CodingWorkspaceTools(
     }
 
     fun revertFile(relPath: String): ToolResult {
-        val target = resolveWriteSourcePath(relPath)
-            ?: return ToolResult(false, "ERROR: Revert disallowed for '$relPath' (must be Kotlin/Java inside module '$allowedModulePrefix')")
+        val target = resolveRevertablePath(relPath)
+            ?: return ToolResult(false, "ERROR: Revert disallowed for '$relPath' (must be inside module '$allowedModulePrefix' and outside .git/.github)")
         val normRel = normalizedRoot.relativize(target).toString().replace('\\', '/')
         val inHead = runProcess(listOf("git", "cat-file", "-e", "HEAD:$normRel"), timeoutSec = 10).first == 0
         if (inHead) {
@@ -660,6 +660,16 @@ class CodingWorkspaceTools(
         val normRel = normalizedRoot.relativize(p).toString().replace('\\', '/')
         if (normalizedModulePrefix.isNotEmpty() && !normRel.startsWith(normalizedModulePrefix)) return null
         if (!ALLOWED_SOURCE_PATH.matches(normRel)) return null
+        return p
+    }
+
+    private fun resolveRevertablePath(relPath: String): Path? {
+        val p = resolveReadPath(relPath) ?: return null
+        val normRel = normalizedRoot.relativize(p).toString().replace('\\', '/')
+        if (normRel.isEmpty() || normRel == ".git" || normRel.startsWith(".git/") || normRel == ".github" || normRel.startsWith(".github/")) {
+            return null
+        }
+        if (normalizedModulePrefix.isNotEmpty() && !normRel.startsWith(normalizedModulePrefix)) return null
         return p
     }
 

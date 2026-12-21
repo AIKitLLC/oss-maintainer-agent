@@ -262,16 +262,24 @@ internal fun resolveColabTimeoutSec(env: (String) -> String? = System::getenv): 
     env("OSM_COLAB_LLM_TIMEOUT_SEC")?.toLongOrNull()?.coerceIn(MIN_COLAB_TIMEOUT_SEC, MAX_COLAB_TIMEOUT_SEC)
         ?: DEFAULT_COLAB_TIMEOUT_SEC
 
+internal fun resolveDeepSeekReasoningEffort(env: (String) -> String? = System::getenv): String {
+    val raw = env("OSM_DEEPSEEK_REASONING_EFFORT")?.trim()?.lowercase().orEmpty()
+    return if (raw in LlmCompletionRequest.ALLOWED_REASONING_EFFORTS) raw else DEFAULT_DEEPSEEK_REASONING_EFFORT
+}
+
 private const val DEFAULT_COLAB_TIMEOUT_SEC = 120L
 private const val MIN_COLAB_TIMEOUT_SEC = 30L
 private const val MAX_COLAB_TIMEOUT_SEC = 300L
 private const val COLAB_CONNECT_TIMEOUT_SEC = 3L
 private const val DEFAULT_OPENROUTER_MAX_MODELS = 8
-private const val OPENROUTER_TIMEOUT_SEC = 90L
+private const val OPENROUTER_TIMEOUT_SEC = 45L
 private val OPENROUTER_DISABLE_STATUS_CODES = setOf(400, 401, 402, 403, 404)
+private val OPENROUTER_COOLDOWN_STATUS_CODES = setOf(429, 502, 503, 504)
+private val OPENROUTER_TIMEOUT_COOLDOWN_DURATION: Duration = Duration.ofSeconds(180)
 private val RATE_LIMIT_COOLDOWN_STATUS_CODES = setOf(429)
 private val RATE_LIMIT_COOLDOWN_DURATION: Duration = Duration.ofSeconds(90)
 private const val DEEPSEEK_TIMEOUT_SEC = 90L
+private const val DEFAULT_DEEPSEEK_REASONING_EFFORT = "medium"
 private val DEEPSEEK_DISABLE_STATUS_CODES = setOf(400, 401, 402, 403, 404)
 private val COLAB_DISABLE_STATUS_CODES = setOf(400, 401, 402, 403, 404)
 
@@ -348,12 +356,14 @@ internal class DisableAfterFailureLlmPort(
     override val providerName: String get() = delegate.providerName
     override val modelName: String get() = delegate.modelName
 
+    private fun statusLabel(code: Int?): String = code?.let { "HTTP $it" } ?: "timeout/transient"
+
     override fun complete(request: LlmCompletionRequest): LlmCompletionResponse {
         if (disabled.get()) {
             throw LlmProviderException(
                 providerName,
                 lastStatus.get(),
-                "$providerName:$modelName disabled after an earlier failure in this run (HTTP ${lastStatus.get()})",
+                "$providerName:$modelName disabled after an earlier failure in this run (${statusLabel(lastStatus.get())})",
             )
         }
         val remainingMs = cooldownUntilMs.get() - clock.millis()
@@ -362,7 +372,7 @@ internal class DisableAfterFailureLlmPort(
             throw LlmProviderException(
                 providerName,
                 lastStatus.get(),
-                "$providerName:$modelName in cooldown (${remainingSec}s left after HTTP ${lastStatus.get()})",
+                "$providerName:$modelName in cooldown (${remainingSec}s left after ${statusLabel(lastStatus.get())})",
             )
         }
         try {
@@ -370,17 +380,18 @@ internal class DisableAfterFailureLlmPort(
         } catch (e: LlmProviderException) {
             lastStatus.set(e.statusCode)
             val detail = Redactor.excerpt(e.message.orEmpty(), 140)
+            val label = statusLabel(e.statusCode)
             when {
                 disableOn(e) -> {
                     disabled.set(true)
-                    println("LLM breaker DISABLED $providerName:$modelName (HTTP ${e.statusCode}): $detail")
+                    println("LLM breaker DISABLED $providerName:$modelName ($label): $detail")
                 }
                 cooldownOn(e) -> {
                     cooldownUntilMs.set(clock.millis() + cooldownDuration.toMillis())
-                    println("LLM breaker COOLDOWN ${cooldownDuration.toSeconds()}s for $providerName:$modelName (HTTP ${e.statusCode}): $detail")
+                    println("LLM breaker COOLDOWN ${cooldownDuration.toSeconds()}s for $providerName:$modelName ($label): $detail")
                 }
                 else -> {
-                    println("LLM transient failure $providerName:$modelName (HTTP ${e.statusCode}): $detail")
+                    println("LLM transient failure $providerName:$modelName ($label): $detail")
                 }
             }
             throw e
@@ -542,8 +553,8 @@ object ArcadeOptimizerMain {
                         dailyBudget = dailyBudget,
                     ),
                     disableOn = { it.statusCode in OPENROUTER_DISABLE_STATUS_CODES },
-                    cooldownOn = { it.statusCode in RATE_LIMIT_COOLDOWN_STATUS_CODES },
-                    cooldownDuration = RATE_LIMIT_COOLDOWN_DURATION,
+                    cooldownOn = { it.statusCode == null || it.statusCode in OPENROUTER_COOLDOWN_STATUS_CODES },
+                    cooldownDuration = OPENROUTER_TIMEOUT_COOLDOWN_DURATION,
                     clock = clock,
                 )
 
@@ -669,6 +680,7 @@ object ArcadeOptimizerMain {
                 reflectorLlm = reflectorLlm,
                 killSwitch = killSwitch,
                 clock = clock,
+                deepSeekReasoningEffort = resolveDeepSeekReasoningEffort(),
             )
 
             for (task in selectedTasks) {
