@@ -1,0 +1,475 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aikit.net/schemas/oss-maintainer-agent/maintainer-config.yaml.schema.json",
+  "title": "OSS Maintainer Agent Per-Pair Dogfooding Maintainer Configuration",
+  "description": "Schema validating maintainers/<project>/maintainer.yaml defining self-dogfooding runtime lifecycle, drift detection, rul-codegraph MCP integration, and vital/extended/custom gates.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "project",
+    "language",
+    "lang_tag",
+    "upstream_repo",
+    "fork_repo",
+    "dogfood",
+    "rul_codegraph_mcp",
+    "llm_provider",
+    "gates"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "project": {
+      "$ref": "#/$defs/projectId"
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "jvm-kotlin",
+        "jvm-java",
+        "typescript",
+        "python"
+      ]
+    },
+    "lang_tag": {
+      "type": "string",
+      "enum": [
+        "JVM",
+        "TS",
+        "PY"
+      ]
+    },
+    "upstream_repo": {
+      "$ref": "#/$defs/repoSlug"
+    },
+    "fork_repo": {
+      "$ref": "#/$defs/repoSlug"
+    },
+    "dogfood": {
+      "$ref": "#/$defs/dogfoodConfig"
+    },
+    "rul_codegraph_mcp": {
+      "$ref": "#/$defs/rulCodegraphMcpConfig"
+    },
+    "llm_provider": {
+      "$ref": "#/$defs/llmProviderConfig"
+    },
+    "gates": {
+      "$ref": "#/$defs/gatesConfig"
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "projectId": {
+      "type": "string",
+      "enum": [
+        "embabel-agent",
+        "spring-ai",
+        "adk-java",
+        "cloudflare-agents",
+        "wayflow",
+        "agent-spec",
+        "openbot"
+      ]
+    },
+    "repoSlug": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    },
+    "dogfoodConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runtime_name",
+        "runtime_artifact",
+        "fork_env_var",
+        "manifest_path",
+        "drift_detection",
+        "lifecycle_commands",
+        "self_rebuild_policy"
+      ],
+      "properties": {
+        "runtime_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runtime_artifact": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fork_env_var": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        "manifest_path": {
+          "type": "string",
+          "pattern": "^triage-state/[a-z0-9-]+/runtime-manifest\\.json$"
+        },
+        "drift_detection": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "check_git_head_sha",
+            "check_source_tree_hash",
+            "check_upstream_lag",
+            "watched_paths"
+          ],
+          "properties": {
+            "check_git_head_sha": {
+              "type": "boolean"
+            },
+            "check_source_tree_hash": {
+              "type": "boolean"
+            },
+            "check_upstream_lag": {
+              "type": "boolean"
+            },
+            "watched_paths": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "lifecycle_commands": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "build_fork_runtime",
+            "link_or_install_runtime",
+            "build_maintainer",
+            "run_maintainer_selfcheck",
+            "run_maintainer_improve"
+          ],
+          "properties": {
+            "build_fork_runtime": {
+              "type": "string",
+              "minLength": 1
+            },
+            "link_or_install_runtime": {
+              "type": "string",
+              "minLength": 1
+            },
+            "build_maintainer": {
+              "type": "string",
+              "minLength": 1
+            },
+            "run_maintainer_selfcheck": {
+              "type": "string",
+              "minLength": 1
+            },
+            "run_maintainer_improve": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "self_rebuild_policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "auto_rebuild_on_drift",
+            "rerun_after_patch",
+            "max_generations",
+            "rollback_on_gate_failure"
+          ],
+          "properties": {
+            "auto_rebuild_on_drift": {
+              "type": "boolean"
+            },
+            "rerun_after_patch": {
+              "type": "boolean"
+            },
+            "max_generations": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "rollback_on_gate_failure": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    "rulCodegraphMcpConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "binary_path",
+        "bootstrap_script",
+        "ingest_lang",
+        "receipt_path",
+        "mandatory_turn1_blast_radius",
+        "blast_radius_k",
+        "blast_radius_hops",
+        "max_blast_radius_nodes",
+        "min_codegraph_calls",
+        "protected_hub_patterns",
+        "seed_queries"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "binary_path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "bootstrap_script": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ingest_lang": {
+          "type": "string",
+          "enum": [
+            "jvm",
+            "kotlin",
+            "java",
+            "ts",
+            "typescript",
+            "py",
+            "python"
+          ]
+        },
+        "receipt_path": {
+          "type": "string",
+          "pattern": "^triage-state/[a-z0-9-]+/benchmarks/codegraph-receipt\\.json$"
+        },
+        "mandatory_turn1_blast_radius": {
+          "type": "boolean"
+        },
+        "blast_radius_k": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "blast_radius_hops": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_blast_radius_nodes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "min_codegraph_calls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "protected_hub_patterns": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "seed_queries": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "customGateDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "blocking",
+        "description",
+        "verify_cmd"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^GATE-CUSTOM-[A-Z0-9-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "blocking": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "verify_cmd": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "gatesConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "vital_required",
+        "extended_blocking",
+        "thresholds",
+        "custom_gates"
+      ],
+      "properties": {
+        "vital_required": {
+          "type": "array",
+          "minItems": 12,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "GATE-BUILD-TEST",
+              "GATE-LINT-FORMAT",
+              "GATE-ARCADE-L1-L2",
+              "GATE-ARCADE-ATTEST",
+              "GATE-REDTEAM-DOCTRINE",
+              "GATE-DEFECT-PERSISTENCE-SYMMETRY",
+              "GATE-DEFECT-MULTIPASS-GUARD",
+              "GATE-DEFECT-EXCEPTION-CONTRACT",
+              "GATE-DEFECT-OBSERVABILITY-TRAJECTORY",
+              "GATE-RUL-CODEGRAPH",
+              "GATE-DOGFOOD-SELFHOST",
+              "GATE-SELF-REBUILD-RERUN"
+            ]
+          }
+        },
+        "extended_blocking": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^GATE-[A-Z0-9-]+$"
+          }
+        },
+        "thresholds": {
+          "type": "object",
+          "properties": {
+            "max_new_cycles": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max_new_high_smells": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "min_balanced_architecture_score_delta": {
+              "type": "number"
+            },
+            "max_changed_files_per_task": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_changed_lines_per_task": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_sync_lag_hours": {
+              "type": "number",
+              "minimum": 0
+            },
+            "min_codegraph_calls": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": {
+            "type": [
+              "number",
+              "integer",
+              "boolean",
+              "string"
+            ]
+          }
+        },
+        "custom_gates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/customGateDef"
+          }
+        }
+      }
+    },
+    "llmProviderConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "base_url",
+        "default_model",
+        "model_chain",
+        "api_key_envs",
+        "models_env",
+        "max_output_tokens",
+        "omit_json_object_response_format"
+      ],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "base_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^(https://|http://(127\\.0\\.0\\.1|localhost|\\[::1\\])(:[0-9]+)?(/.*)?)"
+        },
+        "default_model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model_chain": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "api_key_envs": {
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$"
+          },
+          "allOf": [
+            {
+              "contains": {
+                "const": "META_API_KEY"
+              }
+            },
+            {
+              "contains": {
+                "const": "MODEL_API_KEY"
+              }
+            }
+          ]
+        },
+        "models_env": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        "max_output_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "omit_json_object_response_format": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

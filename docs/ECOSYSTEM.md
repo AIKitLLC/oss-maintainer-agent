@@ -77,3 +77,33 @@ On owned/org repositories (`AIKitLLC/*`, `tuannx/*`; never unsolicited on third-
 - **Contributor-welcoming issues**: Proactively file actionable issues tagged `good first issue`, `help wanted`, or `agent-welcome` with scoped files, failing reproduction steps, and verification commands so human and AI contributors can ship quickly.
 - **Reproducible benchmarks & competitive ARCADE scorecards**: Run standardized performance benchmarks alongside `arcade-agent` 2-level FQN analysis to measure before/after improvement on target forks and compare architectural/runtime health against peer and competing repositories (pinned to exact commit SHAs and reproducible commands).
 - **Proactive GitHub Wiki & progress articles**: Continuously synthesize verified architectural, performance, and reliability breakthroughs into GitHub Wiki pages and technical progress articles — even when driven autonomously — with reproducible evidence and explicit AI-assisted disclosure.
+
+## 6. Bidirectional AI Kit Studio MCP v2 Integration (`net.aikit.ossmaintainer.studiomcp`)
+
+`oss-maintainer-agent` acts as both an **outbound MCP v2 client** driving AI Kit Studio (`https://studio-api.ai-kit.net/mcp/v2`) and an **inbound MCP server** (`oss-maintainer-mcp`) exposing deterministic harness operations to `aikit-bridge`, AI Kit Studio (`/mcp-servers`), Claude Code, Codex, Gemini CLI, and Cursor.
+
+### 6.1 Outbound Driver, 1-Click Cloud OAuth (`BP-M10`) & Scope (`ADR-025`)
+
+- **Endpoints**: Streamable HTTP `https://studio-api.ai-kit.net/mcp/v2` (plus `/mcp/v2/read`, `/mcp/v2/read/orgs/{orgId}`), loopback HTTP (`127.0.0.1` / `localhost` only for local dev/tests; plain `http://` to non-loopback hosts is refused), or a `0600` local Unix domain socket proxy (`--unix-socket`). Protocol version: `2025-06-18` (`Accept: application/json, text/event-stream`).
+- **Non-Friction 1-Click Cloud OAuth (`BP-M10`)**: `StudioCloudOAuthClient.kt` generates a 64-byte PKCE `code_verifier` + `S256` `code_challenge`, starts a session at `POST /oauth/cloud/start` returning `verification_uri` (`/oauth/verify/<id>`), and polls `POST /oauth/cloud/poll` at `max(interval, 5)`s (honoring HTTP 429 `Retry-After` and failing closed on `access_denied` / `expired_token`). Tokens live strictly in RAM (`CharArray`-backed `InMemoryBearerToken` with `wipe()` and redacted `toString()` — never written to disk or logs).
+- **Main Brain Handshake**: `StudioMcpHttpClient.kt` enforces `initialize` → `studio_get_started` once before `studio_search` or `studio_execute` / `studio_execute_read`, supports batch `studio_execute`, and surfaces two-step Fleet confirmation payloads (`user_confirmation_required`, `questionForUser`, `confirmationToken`) without ever auto-confirming.
+- **Mandatory `(orgId, projectId)` Scope (`ADR-025`)**: `StudioMcpRegistrar.kt` resolves both `organization_id` and `project_id` before syncing pairs, Guild channels, or repositories (zero orphan resources). The registration receipt (`triage-state/studio-mcp-registration.json`, validated by `schemas/studio-mcp-registration.json.schema.json`) enforces `organization_id != null && project_id != null` whenever `status == "registered"`.
+
+### 6.2 Inbound `oss-maintainer-mcp` Server & 6 Exposed Tools
+
+`OssMaintainerMcpServer.kt` negotiates MCP protocol versions (`2025-06-18`, `2025-03-26`, `2024-11-05`) over **stdio** (`--mode serve-stdio`) or **Streamable HTTP** (`--mode serve-http` at `POST /mcp`, optional constant-time bearer auth via `MessageDigest.isEqual`):
+
+| Tool Name | Read-Only? | Purpose |
+| --- | --- | --- |
+| `osm.list_pairs` | Yes | Returns registered pairs, adapters, 12 Vital + 2 Extended + Custom Gates, and `runtime-manifest.json` state |
+| `osm.detect_drift` | Yes | Runs `RuntimeDriftDetector` across one or all pairs |
+| `osm.run_dogfood_selfcheck` | No (fork/local) | Runs `SelfRebuildDogfoodOrchestrator` `selfcheck` |
+| `osm.self_rebuild_rerun` | No (fork/local) | Runs `gen N → N+1` runtime rebuild & re-run state machine |
+| `osm.cross_compare` | Yes | Runs `CrossFrameworkLearningEngine` returning deterministic comparison & `JVM+Cross` / `TS+Py+Cross` Guild feeds |
+| `osm.query_lessons` | Yes | Filters transferable lessons & bidirectional `xref-index.json` entries |
+
+### 6.3 CLI, Wrapper & Config Generation
+
+- CLI entrypoint: `net.aikit.ossmaintainer.studiomcp.StudioMcpMainKt` (`--mode <oauth-login-and-register|register|serve-stdio|serve-http|emit-mcp-config|dry-run-plan>`, `--studio-origin`, `--unix-socket`, `--org`, `--studio-project`, `--public-mcp-url`, `--write-receipt`).
+- Wrapper script: `scripts/register-studio-mcp.sh` (invoked manually via `.github/workflows/multi-repo-maintainer.yml` mode `register-studio-mcp`, strictly `workflow_dispatch` only).
+- `--mode emit-mcp-config <path>` writes a ready-to-use `.mcp.json` wiring `oss-maintainer-mcp` (stdio), `rul-codegraph-mcp` (`~/.local/bin/rulite-mcp --rows 0`), and `aikit-studio` (`https://studio-api.ai-kit.net/mcp/v2`).

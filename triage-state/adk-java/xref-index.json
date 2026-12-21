@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "project": "adk-java",
+  "upstream_repo": "google/adk-java",
+  "fork_repo": "tuannx/adk-java",
+  "entries": []
+}

@@ -1,0 +1,106 @@
+# Copyright 2026 AI Kit LLC. Apache-2.0.
+schema_version: "1.0"
+project: "adk-java"
+language: "jvm-java"
+lang_tag: "JVM"
+upstream_repo: "google/adk-java"
+fork_repo: "tuannx/adk-java"
+
+llm_provider:
+  provider: "meta-model-api"
+  base_url: "https://api.meta.ai/v1"
+  default_model: "muse-ember-1.1"
+  model_chain:
+    - "muse-ember-1.1"
+    - "muse-ember-1.0"
+  api_key_envs:
+    - "META_API_KEY"
+    - "MODEL_API_KEY"
+  models_env: "OSM_META_MODELS"
+  max_output_tokens: 262144
+  omit_json_object_response_format: true
+
+dogfood:
+  runtime_name: "google-adk"
+  runtime_artifact: "com.google.adk:google-adk:0.2.0-SNAPSHOT"
+  fork_env_var: "ADK_JAVA_FORK_DIR"
+  manifest_path: "triage-state/adk-java/runtime-manifest.json"
+  drift_detection:
+    check_git_head_sha: true
+    check_source_tree_hash: true
+    check_upstream_lag: true
+    watched_paths:
+      - "core/src/main/java"
+      - "pom.xml"
+  lifecycle_commands:
+    build_fork_runtime: "bash scripts/dogfood-jvm-runtime.sh --project adk-java --mode rebuild-and-rerun --step build-fork"
+    link_or_install_runtime: "bash scripts/dogfood-jvm-runtime.sh --project adk-java --mode rebuild-and-rerun --step link-fork"
+    build_maintainer: "mvn -B -ntp -f maintainers/adk-java/pom.xml test-compile"
+    run_maintainer_selfcheck: "mvn -B -ntp -f maintainers/adk-java/pom.xml test"
+    run_maintainer_improve: "bash scripts/dogfood-jvm-runtime.sh --project adk-java --mode codegraph-improve"
+  self_rebuild_policy:
+    auto_rebuild_on_drift: true
+    rerun_after_patch: true
+    max_generations: 3
+    rollback_on_gate_failure: true
+
+rul_codegraph_mcp:
+  enabled: true
+  binary_path: "~/.local/bin/rulite-mcp"
+  bootstrap_script: "scripts/build-rulite-mcp.sh"
+  ingest_lang: "jvm"
+  receipt_path: "triage-state/adk-java/benchmarks/codegraph-receipt.json"
+  mandatory_turn1_blast_radius: true
+  blast_radius_k: 5
+  blast_radius_hops: 1
+  max_blast_radius_nodes: 160
+  min_codegraph_calls: 2
+  protected_hub_patterns:
+    - "LlmAgent"
+    - "InMemoryRunner"
+    - "BaseSessionService"
+    - "Event"
+    - "McpToolset"
+    - "Runner"
+  seed_queries:
+    - "LlmAgent InMemoryRunner execute event loop"
+    - "Session Event persistence restore symmetry"
+    - "McpToolset stdio tool invocation cleanup"
+    - "Apache-2.0 license header compliance"
+
+gates:
+  vital_required:
+    - "GATE-BUILD-TEST"
+    - "GATE-LINT-FORMAT"
+    - "GATE-ARCADE-L1-L2"
+    - "GATE-ARCADE-ATTEST"
+    - "GATE-REDTEAM-DOCTRINE"
+    - "GATE-DEFECT-PERSISTENCE-SYMMETRY"
+    - "GATE-DEFECT-MULTIPASS-GUARD"
+    - "GATE-DEFECT-EXCEPTION-CONTRACT"
+    - "GATE-DEFECT-OBSERVABILITY-TRAJECTORY"
+    - "GATE-RUL-CODEGRAPH"
+    - "GATE-DOGFOOD-SELFHOST"
+    - "GATE-SELF-REBUILD-RERUN"
+  extended_blocking:
+    - "GATE-PUBLIC-API-COMPAT"
+    - "GATE-SUPPLYCHAIN-HYGIENE"
+  thresholds:
+    max_new_cycles: 0
+    max_new_high_smells: 0
+    min_balanced_architecture_score_delta: 0.0
+    max_changed_files_per_task: 15
+    max_changed_lines_per_task: 400
+    max_sync_lag_hours: 168
+    min_codegraph_calls: 2
+  custom_gates:
+    - id: "GATE-CUSTOM-ADK-SESSION-EVENT-SYMMETRY"
+      name: "ADK session and event persistence symmetry"
+      blocking: true
+      description: "Guards PROB-ALL-PERSISTENCE-ASYMMETRY: verifies session metadata, state map, invocation IDs, and event ordering survive serialize/restore round-trip."
+      verify_cmd: "mvn -B -ntp -f maintainers/adk-java/pom.xml -Dtest=AdkJavaDogfoodMaintainerTest#sessionEventPersistenceRoundTripIsSymmetric test"
+    - id: "GATE-CUSTOM-ADK-LICENSE-HEADER"
+      name: "ADK Apache-2.0 license header check"
+      blocking: true
+      description: "Verifies Java sources in maintainers/adk-java (and fork checkout when linked) carry the Apache-2.0 license header."
+      verify_cmd: "mvn -B -ntp -f maintainers/adk-java/pom.xml -Dtest=AdkJavaDogfoodMaintainerTest#allJavaSourcesCarryApacheLicenseHeader test"

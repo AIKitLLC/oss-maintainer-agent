@@ -1,0 +1,74 @@
+{
+  "schema_version": "1.0",
+  "project": "spring-ai",
+  "language_family": "JVM",
+  "guild_channels": [
+    "OSS/Agent-Harness Guild (JVM+Cross)"
+  ],
+  "lessons": [
+    {
+      "lesson_id": "LESSON-SPRINGAI-MULTI-SYSTEM-CONTEXT-DROP",
+      "problem_id": "PROB-ALL-CONTEXT-DROP",
+      "gate_ids": [
+        "GATE-BUILD-TEST",
+        "GATE-DEFECT-PERSISTENCE-SYMMETRY"
+      ],
+      "scope": "cross-framework",
+      "title": "Preserve all system message blocks when forwarding through tool-calling advisors",
+      "invariant": "When internal conversation history is disabled, middleware/advisors must preserve every SystemMessage block in order rather than forwarding only the first block.",
+      "detection_signal": "Advisor or middleware selects first/head SystemMessage (e.g. findFirst()) when assembling prompt context for multi-block system caching with session memory.",
+      "fix_pattern": "Forward the complete ordered list of system instructions/blocks and verify multi-block preservation with a regression test covering disabled internal history.",
+      "applicable_projects": [
+        "adk-java",
+        "agent-spec",
+        "cloudflare-agents",
+        "embabel-agent",
+        "openbot",
+        "spring-ai",
+        "wayflow"
+      ],
+      "evidence": {
+        "upstream_issues": [
+          "spring-projects/spring-ai#7661"
+        ],
+        "fork_prs": [],
+        "arcade_prs": [],
+        "sources": [
+          "spring-projects/spring-ai#7661"
+        ]
+      }
+    },
+    {
+      "lesson_id": "LESSON-SPRINGAI-EMPTY-STREAM-CONTEXT-LOSS",
+      "problem_id": "PROB-ALL-EMPTY-STREAM",
+      "gate_ids": [
+        "GATE-BUILD-TEST",
+        "GATE-DEFECT-OBSERVABILITY-TRAJECTORY"
+      ],
+      "scope": "cross-framework",
+      "title": "Propagate session ID consistently across streaming completions to avoid empty-stream context loss",
+      "invariant": "Streaming completion hooks and session-memory advisors must retain the originating session identifier even when a stream completes empty or terminates early.",
+      "detection_signal": "Missing session ID on streaming completion callback causes memory persistence skip or silent empty-stream context loss.",
+      "fix_pattern": "Bind session ID in immutable stream context prior to subscribing and assert session persistence/observability across empty-stream completion paths.",
+      "applicable_projects": [
+        "adk-java",
+        "agent-spec",
+        "cloudflare-agents",
+        "embabel-agent",
+        "openbot",
+        "spring-ai",
+        "wayflow"
+      ],
+      "evidence": {
+        "upstream_issues": [
+          "spring-projects/spring-ai#7510"
+        ],
+        "fork_prs": [],
+        "arcade_prs": [],
+        "sources": [
+          "spring-projects/spring-ai#7510 (closed 2026-12-02T12:12:08Z; historical provenance only)"
+        ]
+      }
+    }
+  ]
+}

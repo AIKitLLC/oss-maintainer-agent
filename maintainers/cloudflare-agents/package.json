@@ -1,0 +1,16 @@
+{
+  "name": "@oss-maintainer/cloudflare-agents",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Self-dogfooding OSS maintainer agent package for cloudflare/agents <-> tuannx/agents.",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "test:bun": "bun test test/*.test.ts",
+    "selfcheck": "node --experimental-strip-types src/cf-agents-maintainer.ts --mode selfcheck"
+  }
+}

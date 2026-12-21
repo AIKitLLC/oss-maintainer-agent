@@ -1,0 +1,199 @@
+name: Multi-Repo Maintainer Harness
+
+# Manual dispatch only — zero automatic timer triggers.
+# Supports all 7 registered upstream/fork pairs defined in registry.yaml,
+# polyglot self-dogfooding runtimes (JVM, TypeScript, Python), rul-codegraph MCP,
+# customizable gate profiles, and automatic drift-detect -> rebuild -> re-run cycles.
+# Upstream PRs, issues, and comments are NEVER automated (owner tuannx approval required).
+# Fork auto-merge is restricted to auto/arcade-* and auto/fix-* branches when 100% of
+# Vital Gates (12/12) and all blocking Custom Gates pass.
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: "Target pair ID from registry.yaml (or 'all' for all 7 pairs)"
+        type: choice
+        required: true
+        default: all
+        options:
+          - all
+          - embabel-agent
+          - spring-ai
+          - adk-java
+          - cloudflare-agents
+          - wayflow
+          - agent-spec
+          - openbot
+      mode:
+        description: "Maintenance workflow mode"
+        type: choice
+        required: true
+        default: cross-compare
+        options:
+          - sync-fork
+          - arcade-improve
+          - bug-fix-scaffold
+          - cross-compare
+          - dogfood-selfcheck
+          - self-rebuild-rerun
+          - register-studio-mcp
+      issue_number:
+        description: "Upstream issue number for bug-fix-scaffold (read-only lookup, e.g. 7661 for spring-ai)"
+        type: string
+        required: false
+        default: ""
+      dry_run:
+        description: "Dry-run mode (report only; do not mutate remotes, branches, or tracked triage-state)"
+        type: boolean
+        required: false
+        default: true
+      enable_fork_auto_merge:
+        description: "Allow fork-only auto-merge on auto/arcade-* or auto/fix-* when 100% Vital Gates + blocking Custom Gates pass (never upstream)"
+        type: boolean
+        required: false
+        default: false
+      gate_profile:
+        description: "Gate enforcement profile (standard, strict, or all-custom)"
+        type: choice
+        required: false
+        default: standard
+        options:
+          - standard
+          - strict
+          - all-custom
+      auto_rebuild_rerun:
+        description: "Automatically detect runtime drift, rebuild new runtime version, and re-run maintainer on the new build"
+        type: boolean
+        required: false
+        default: true
+      codegraph_max_blast_radius:
+        description: "Optional override for rul-codegraph MCP max_blast_radius_nodes threshold (blank = maintainer.yaml default)"
+        type: string
+        required: false
+        default: ""
+      studio_org:
+        description: "Optional AI Kit Studio organization slug or ID for register-studio-mcp (ADR-025)"
+        type: string
+        required: false
+        default: "AIKitLLC"
+      studio_project:
+        description: "Optional AI Kit Studio project ID or name for register-studio-mcp (blank = org Default Project)"
+        type: string
+        required: false
+        default: ""
+      meta_models:
+        description: "Meta Model API Muse chain (primary default: muse-ember-1.1 on https://api.meta.ai/v1)"
+        type: string
+        required: false
+        default: "muse-ember-1.1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: multi-repo-maintainer-${{ inputs.project }}-${{ inputs.mode }}
+  cancel-in-progress: false
+
+jobs:
+  run-maintainer:
+    name: "Run ${{ inputs.mode }} (${{ inputs.project }})"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: read
+    steps:
+      - name: Checkout oss-maintainer-agent
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Set up JDK 21 (Maven cache)
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install schema validation dependencies
+        run: python3 -m pip install --quiet pyyaml jsonschema rfc3339-validator
+
+      - name: Restore cached rulite-mcp sidecar
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.local/bin/rulite-mcp
+          key: rulite-mcp-${{ runner.os }}-335377d12e39bdb2fb3679701c72936473c71ad2
+
+      - name: Ensure rulite-mcp sidecar (version-gated) & export env
+        run: |
+          bash scripts/build-rulite-mcp.sh
+          echo "OSM_RULITE_MODE=auto" >> "$GITHUB_ENV"
+          echo "OSM_RULITE_MCP_BIN=$HOME/.local/bin/rulite-mcp" >> "$GITHUB_ENV"
+
+      - name: Configure public Maven Central settings & fork artifacts
+        run: |
+          mkdir -p ~/.m2
+          cp .mvn/public-maven-settings.xml ~/.m2/settings.xml
+          bash scripts/install-fork-embabel.sh
+
+      - name: Run multi-repo maintainer runner
+        env:
+          INPUT_PROJECT: ${{ inputs.project }}
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_ISSUE_NUMBER: ${{ inputs.issue_number }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_ENABLE_FORK_AUTO_MERGE: ${{ inputs.enable_fork_auto_merge }}
+          INPUT_GATE_PROFILE: ${{ inputs.gate_profile }}
+          INPUT_AUTO_REBUILD_RERUN: ${{ inputs.auto_rebuild_rerun }}
+          INPUT_CODEGRAPH_MAX_BLAST_RADIUS: ${{ inputs.codegraph_max_blast_radius }}
+          INPUT_STUDIO_ORG: ${{ inputs.studio_org }}
+          INPUT_STUDIO_PROJECT: ${{ inputs.studio_project }}
+          META_API_KEY: ${{ secrets.META_API_KEY }}
+          MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+          OSM_META_MODELS: ${{ inputs.meta_models || 'muse-ember-1.1' }}
+          OSM_LLM_PROVIDERS: "meta,openrouter,gemini"
+          GH_TOKEN: ${{ github.token }}
+          ARCADE_FQN_NAMES: "1"
+          ARCADE_RECOVERY_MODE: "maven-modules"
+          OSM_OUTPUT_DIR: "out/multi-repo-maintainer"
+        run: |
+          args=(
+            --repo-root "."
+            --project "${INPUT_PROJECT}"
+            --mode "${INPUT_MODE}"
+            --dry-run="${INPUT_DRY_RUN}"
+            --enable-fork-auto-merge="${INPUT_ENABLE_FORK_AUTO_MERGE}"
+            --gate-profile "${INPUT_GATE_PROFILE}"
+            --auto-rebuild-rerun="${INPUT_AUTO_REBUILD_RERUN}"
+            --meta-models "${OSM_META_MODELS}"
+            --output-dir "${OSM_OUTPUT_DIR}"
+          )
+          if [ -n "${INPUT_ISSUE_NUMBER}" ]; then
+            args+=(--issue-number "${INPUT_ISSUE_NUMBER}")
+          fi
+          if [ -n "${INPUT_CODEGRAPH_MAX_BLAST_RADIUS}" ]; then
+            args+=(--codegraph-max-blast-radius "${INPUT_CODEGRAPH_MAX_BLAST_RADIUS}")
+          fi
+          if [ -n "${INPUT_STUDIO_ORG}" ]; then
+            args+=(--studio-org "${INPUT_STUDIO_ORG}")
+          fi
+          if [ -n "${INPUT_STUDIO_PROJECT}" ]; then
+            args+=(--studio-project "${INPUT_STUDIO_PROJECT}")
+          fi
+          bash scripts/maintainer-pair-runner.sh "${args[@]}"
+
+      - name: Upload multi-repo maintainer report artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: multi-repo-maintainer-${{ inputs.project }}-${{ inputs.mode }}-${{ github.run_id }}
+          path: out/multi-repo-maintainer/
+          if-no-files-found: ignore
+          retention-days: 14

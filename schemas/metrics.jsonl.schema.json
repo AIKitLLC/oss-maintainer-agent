@@ -1,0 +1,1047 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aikit.net/schemas/oss-maintainer-agent/metrics.jsonl.schema.json",
+  "title": "OSS Maintainer Agent Metrics Record (JSONL line)",
+  "description": "Schema for a single JSONL line under triage-state/<project>/metrics.jsonl tracking sync lag, all 12 Vital Gates (with before/after/delta), extended gates, custom runtime gates, and fork auto-merge eligibility.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run_id",
+    "timestamp",
+    "project",
+    "language",
+    "mode",
+    "branch",
+    "upstream_repo",
+    "fork_repo",
+    "sync_lag",
+    "vital_gates",
+    "all_vital_gates_passed",
+    "fork_auto_merge_eligible"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "description": "Metrics record schema version."
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Unique identifier for the run producing this metrics record."
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 UTC timestamp of the run."
+    },
+    "project": {
+      "$ref": "#/$defs/projectId"
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "jvm-kotlin",
+        "jvm-java",
+        "typescript",
+        "python"
+      ]
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "baseline",
+        "sync-fork",
+        "arcade-improve",
+        "bug-fix-scaffold",
+        "cross-compare",
+        "dogfood-selfcheck",
+        "self-rebuild-rerun"
+      ]
+    },
+    "branch": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Target branch for the run (e.g. main, sync/upstream-*, auto/arcade-*, auto/fix-*, fix/issue-<n>-<slug>)."
+    },
+    "upstream_repo": {
+      "$ref": "#/$defs/repoSlug"
+    },
+    "fork_repo": {
+      "$ref": "#/$defs/repoSlug"
+    },
+    "sync_lag": {
+      "$ref": "#/$defs/syncLag"
+    },
+    "vital_gates": {
+      "$ref": "#/$defs/vitalGates"
+    },
+    "extended_gates": {
+      "$ref": "#/$defs/extendedGates"
+    },
+    "custom_gates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/customGateResult"
+      }
+    },
+    "all_vital_gates_passed": {
+      "type": "boolean",
+      "description": "True only when all 12 Vital Gates (including 4 Defect Invariants, GATE-RUL-CODEGRAPH, GATE-DOGFOOD-SELFHOST, and GATE-SELF-REBUILD-RERUN) pass."
+    },
+    "fork_auto_merge_eligible": {
+      "type": "boolean",
+      "description": "True only when branch matches auto/arcade-* or auto/fix-*, target is a fork (never upstream), all_vital_gates_passed is true, and zero blocking custom gates fail."
+    },
+    "codegraph_calls": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Optional count of rulite-mcp codegraph tool calls during the run."
+    },
+    "target_issues": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+$"
+      }
+    },
+    "pull_requests": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "all_vital_gates_passed": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "fork_auto_merge_eligible": {
+            "const": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "all_vital_gates_passed": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "vital_gates": {
+            "required": [
+              "rul_codegraph",
+              "dogfood_selfhost",
+              "self_rebuild_rerun"
+            ],
+            "properties": {
+              "build_test": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              },
+              "lint_format": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              },
+              "arcade_l1_l2": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              },
+              "arcade_attest": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              },
+              "redteam_doctrine": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              },
+              "defect_invariants": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              },
+              "rul_codegraph": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              },
+              "dogfood_selfhost": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              },
+              "self_rebuild_rerun": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "fork_auto_merge_eligible": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "branch": {
+            "pattern": "^auto/(arcade|fix)-.+"
+          },
+          "all_vital_gates_passed": {
+            "const": true
+          },
+          "custom_gates": {
+            "not": {
+              "contains": {
+                "required": [
+                  "blocking",
+                  "passed"
+                ],
+                "properties": {
+                  "blocking": {
+                    "const": true
+                  },
+                  "passed": {
+                    "const": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "projectId": {
+      "type": "string",
+      "enum": [
+        "embabel-agent",
+        "spring-ai",
+        "adk-java",
+        "cloudflare-agents",
+        "wayflow",
+        "agent-spec",
+        "openbot"
+      ]
+    },
+    "repoSlug": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    },
+    "gitSha": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{7,40}$"
+    },
+    "syncLag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "m_sync_lag_commits",
+        "m_sync_lag_hours",
+        "upstream_head_sha",
+        "fork_head_sha"
+      ],
+      "properties": {
+        "m_sync_lag_commits": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "m_sync_lag_hours": {
+          "type": "number",
+          "minimum": 0
+        },
+        "upstream_head_sha": {
+          "$ref": "#/$defs/gitSha"
+        },
+        "fork_head_sha": {
+          "$ref": "#/$defs/gitSha"
+        }
+      }
+    },
+    "booleanGateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gate_id",
+        "before",
+        "after",
+        "delta",
+        "passed"
+      ],
+      "properties": {
+        "gate_id": {
+          "type": "string",
+          "pattern": "^GATE-[A-Z0-9-]+$"
+        },
+        "before": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "after": {
+          "type": "boolean"
+        },
+        "delta": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ]
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "command": {
+          "type": "string"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "arcadeL1L2Snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "l1_spec_violations",
+        "l2_cycles",
+        "high_smells",
+        "balanced_architecture_score"
+      ],
+      "properties": {
+        "l1_spec_violations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "l2_cycles": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "high_smells": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "balanced_architecture_score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      }
+    },
+    "arcadeL1L2Delta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "l1_spec_violations",
+        "l2_cycles",
+        "high_smells",
+        "balanced_architecture_score"
+      ],
+      "properties": {
+        "l1_spec_violations": {
+          "type": "integer"
+        },
+        "l2_cycles": {
+          "type": "integer"
+        },
+        "high_smells": {
+          "type": "integer"
+        },
+        "balanced_architecture_score": {
+          "type": "number"
+        }
+      }
+    },
+    "arcadeAttestSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verdict",
+        "score",
+        "decision_record_path"
+      ],
+      "properties": {
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "pass",
+            "warn",
+            "block"
+          ]
+        },
+        "score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "decision_record_path": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "redteamSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "unresolvedSymbols",
+        "secretsFound",
+        "unmappedClaims",
+        "newSmells"
+      ],
+      "properties": {
+        "unresolvedSymbols": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "secretsFound": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unmappedClaims": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "newSmells": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "redteamDelta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "unresolvedSymbols",
+        "secretsFound",
+        "unmappedClaims",
+        "newSmells"
+      ],
+      "properties": {
+        "unresolvedSymbols": {
+          "type": "integer"
+        },
+        "secretsFound": {
+          "type": "integer"
+        },
+        "unmappedClaims": {
+          "type": "integer"
+        },
+        "newSmells": {
+          "type": "integer"
+        }
+      }
+    },
+    "vitalGates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "build_test",
+        "lint_format",
+        "arcade_l1_l2",
+        "arcade_attest",
+        "redteam_doctrine",
+        "defect_invariants"
+      ],
+      "properties": {
+        "build_test": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/booleanGateResult"
+            },
+            {
+              "properties": {
+                "gate_id": {
+                  "const": "GATE-BUILD-TEST"
+                }
+              }
+            }
+          ]
+        },
+        "lint_format": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/booleanGateResult"
+            },
+            {
+              "properties": {
+                "gate_id": {
+                  "const": "GATE-LINT-FORMAT"
+                }
+              }
+            }
+          ]
+        },
+        "arcade_l1_l2": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "gate_id",
+            "before",
+            "after",
+            "delta",
+            "passed"
+          ],
+          "properties": {
+            "gate_id": {
+              "const": "GATE-ARCADE-L1-L2"
+            },
+            "before": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/arcadeL1L2Snapshot"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "after": {
+              "$ref": "#/$defs/arcadeL1L2Snapshot"
+            },
+            "delta": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/arcadeL1L2Delta"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "passed": {
+              "type": "boolean"
+            }
+          }
+        },
+        "arcade_attest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "gate_id",
+            "before",
+            "after",
+            "delta",
+            "passed"
+          ],
+          "properties": {
+            "gate_id": {
+              "const": "GATE-ARCADE-ATTEST"
+            },
+            "before": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/arcadeAttestSnapshot"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "after": {
+              "$ref": "#/$defs/arcadeAttestSnapshot"
+            },
+            "delta": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "score_delta",
+                    "verdict_changed"
+                  ],
+                  "properties": {
+                    "score_delta": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "verdict_changed": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "passed": {
+              "type": "boolean"
+            }
+          },
+          "if": {
+            "properties": {
+              "passed": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "after": {
+                "properties": {
+                  "verdict": {
+                    "const": "pass"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "redteam_doctrine": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "gate_id",
+            "before",
+            "after",
+            "delta",
+            "passed"
+          ],
+          "properties": {
+            "gate_id": {
+              "const": "GATE-REDTEAM-DOCTRINE"
+            },
+            "before": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/redteamSnapshot"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "after": {
+              "$ref": "#/$defs/redteamSnapshot"
+            },
+            "delta": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/redteamDelta"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "passed": {
+              "type": "boolean"
+            }
+          },
+          "if": {
+            "properties": {
+              "passed": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "after": {
+                "properties": {
+                  "unresolvedSymbols": {
+                    "const": 0
+                  },
+                  "secretsFound": {
+                    "const": 0
+                  },
+                  "unmappedClaims": {
+                    "const": 0
+                  },
+                  "newSmells": {
+                    "const": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "defect_invariants": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "before",
+            "after",
+            "delta",
+            "passed",
+            "persistence_restore_symmetry",
+            "multi_pass_n_plus_1_guard",
+            "exception_contract_consistency",
+            "observability_trajectory_capture"
+          ],
+          "properties": {
+            "before": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 4,
+              "description": "Count of defect invariants passing before the change (0..4)."
+            },
+            "after": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4,
+              "description": "Count of defect invariants passing after the change (0..4)."
+            },
+            "delta": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": -4,
+              "maximum": 4
+            },
+            "passed": {
+              "type": "boolean",
+              "description": "True only when all 4 defect invariant gates pass."
+            },
+            "persistence_restore_symmetry": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/booleanGateResult"
+                },
+                {
+                  "properties": {
+                    "gate_id": {
+                      "const": "GATE-DEFECT-PERSISTENCE-SYMMETRY"
+                    }
+                  }
+                }
+              ]
+            },
+            "multi_pass_n_plus_1_guard": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/booleanGateResult"
+                },
+                {
+                  "properties": {
+                    "gate_id": {
+                      "const": "GATE-DEFECT-MULTIPASS-GUARD"
+                    }
+                  }
+                }
+              ]
+            },
+            "exception_contract_consistency": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/booleanGateResult"
+                },
+                {
+                  "properties": {
+                    "gate_id": {
+                      "const": "GATE-DEFECT-EXCEPTION-CONTRACT"
+                    }
+                  }
+                }
+              ]
+            },
+            "observability_trajectory_capture": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/booleanGateResult"
+                },
+                {
+                  "properties": {
+                    "gate_id": {
+                      "const": "GATE-DEFECT-OBSERVABILITY-TRAJECTORY"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "if": {
+            "properties": {
+              "passed": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "after": {
+                "const": 4
+              },
+              "persistence_restore_symmetry": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              },
+              "multi_pass_n_plus_1_guard": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              },
+              "exception_contract_consistency": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              },
+              "observability_trajectory_capture": {
+                "properties": {
+                  "passed": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rul_codegraph": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/booleanGateResult"
+            },
+            {
+              "properties": {
+                "gate_id": {
+                  "const": "GATE-RUL-CODEGRAPH"
+                }
+              }
+            }
+          ]
+        },
+        "dogfood_selfhost": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/booleanGateResult"
+            },
+            {
+              "properties": {
+                "gate_id": {
+                  "const": "GATE-DOGFOOD-SELFHOST"
+                }
+              }
+            }
+          ]
+        },
+        "self_rebuild_rerun": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "gate_id",
+            "generation_before",
+            "generation_after",
+            "rebuilt",
+            "rerun_passed",
+            "passed"
+          ],
+          "properties": {
+            "gate_id": {
+              "const": "GATE-SELF-REBUILD-RERUN"
+            },
+            "generation_before": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "generation_after": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "rebuilt": {
+              "type": "boolean"
+            },
+            "rerun_passed": {
+              "type": "boolean"
+            },
+            "before": {
+              "type": [
+                "boolean",
+                "integer",
+                "null"
+              ]
+            },
+            "after": {
+              "type": [
+                "boolean",
+                "integer"
+              ]
+            },
+            "delta": {
+              "type": [
+                "string",
+                "integer",
+                "null"
+              ]
+            },
+            "passed": {
+              "type": "boolean"
+            },
+            "notes": {
+              "type": "string"
+            }
+          },
+          "if": {
+            "properties": {
+              "passed": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "rerun_passed": {
+                "const": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "extendedGates": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "public_api_compat": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/booleanGateResult"
+            },
+            {
+              "properties": {
+                "gate_id": {
+                  "const": "GATE-PUBLIC-API-COMPAT"
+                }
+              }
+            }
+          ]
+        },
+        "supplychain_hygiene": {
+          "allOf": [
+            {
+              "$ref": "#/$defs/booleanGateResult"
+            },
+            {
+              "properties": {
+                "gate_id": {
+                  "const": "GATE-SUPPLYCHAIN-HYGIENE"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "customGateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "passed",
+        "before",
+        "after",
+        "delta"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^GATE-CUSTOM-[A-Z0-9-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "blocking": {
+          "type": "boolean"
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "before": {
+          "type": [
+            "boolean",
+            "number",
+            "string",
+            "null"
+          ]
+        },
+        "after": {
+          "type": [
+            "boolean",
+            "number",
+            "string",
+            "null"
+          ]
+        },
+        "delta": {
+          "type": [
+            "number",
+            "string",
+            "null"
+          ]
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

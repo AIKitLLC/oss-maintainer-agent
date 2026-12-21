@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aikit.net/schemas/oss-maintainer-agent/codegraph-receipt.json.schema.json",
+  "title": "OSS Maintainer Agent rul-codegraph MCP Receipt",
+  "description": "Schema for triage-state/<project>/benchmarks/codegraph-receipt.json proving live rul-codegraph (rulite-mcp) ingestion, lookup, blast-radius analysis, and hub fan-out delta for GATE-RUL-CODEGRAPH.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "project",
+    "language",
+    "mcp_binary_version",
+    "ingested_nodes",
+    "ingested_edges",
+    "codegraph_calls",
+    "blast_radius_calls",
+    "lookup_calls",
+    "max_affected_nodes",
+    "hub_fanout_delta",
+    "passed",
+    "timestamp"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "project": {
+      "type": "string",
+      "enum": [
+        "embabel-agent",
+        "spring-ai",
+        "adk-java",
+        "cloudflare-agents",
+        "wayflow",
+        "agent-spec",
+        "openbot"
+      ]
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "jvm-kotlin",
+        "jvm-java",
+        "typescript",
+        "python"
+      ]
+    },
+    "mcp_binary_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "ingested_nodes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "ingested_edges": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "codegraph_calls": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "blast_radius_calls": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "lookup_calls": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "max_affected_nodes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "hub_fanout_delta": {
+      "type": "integer"
+    },
+    "passed": {
+      "type": "boolean"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "ingest_mode": {
+      "type": "string",
+      "minLength": 1
+    },
+    "notes": {
+      "type": "string"
+    }
+  }
+}

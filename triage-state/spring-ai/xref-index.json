@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0",
+  "project": "spring-ai",
+  "upstream_repo": "spring-projects/spring-ai",
+  "fork_repo": "AIKitLLC/spring-ai",
+  "entries": [
+    {
+      "xref_id": "XREF-SPRINGAI-7661",
+      "upstream_issue": "spring-projects/spring-ai#7661",
+      "issue_state": "open",
+      "fork_prs": [],
+      "arcade_prs": [],
+      "problem_ids": [
+        "PROB-ALL-CONTEXT-DROP"
+      ],
+      "gate_ids": [
+        "GATE-BUILD-TEST",
+        "GATE-DEFECT-PERSISTENCE-SYMMETRY"
+      ],
+      "lesson_ids": [
+        "LESSON-SPRINGAI-MULTI-SYSTEM-CONTEXT-DROP"
+      ],
+      "status": "tracked",
+      "title": "ToolCallingAdvisor forwards only the first SystemMessage when internal conversation history is disabled",
+      "notes": "Active open upstream issue (label: status: waiting-for-triage, author: shankaryadavy9). Fork AIKitLLC/spring-ai has GitHub Issues disabled.",
+      "sources": [
+        "spring-projects/spring-ai#7661"
+      ]
+    },
+    {
+      "xref_id": "XREF-SPRINGAI-7510",
+      "upstream_issue": "spring-projects/spring-ai#7510",
+      "issue_state": "closed",
+      "fork_prs": [],
+      "arcade_prs": [],
+      "problem_ids": [
+        "PROB-ALL-EMPTY-STREAM"
+      ],
+      "gate_ids": [
+        "GATE-BUILD-TEST",
+        "GATE-DEFECT-OBSERVABILITY-TRAJECTORY"
+      ],
+      "lesson_ids": [
+        "LESSON-SPRINGAI-EMPTY-STREAM-CONTEXT-LOSS"
+      ],
+      "status": "historical",
+      "title": "Missing session ID during streaming completion: possible empty-stream context loss in SessionMemoryAdvisor",
+      "notes": "Closed upstream on 2026-12-02T12:12:08Z. Excluded from active open target issues; retained solely as historical provenance for PROB-ALL-EMPTY-STREAM.",
+      "sources": [
+        "spring-projects/spring-ai#7510"
+      ]
+    }
+  ]
+}

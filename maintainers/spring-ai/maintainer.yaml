@@ -1,0 +1,108 @@
+# Copyright 2026 AI Kit LLC. Apache-2.0.
+schema_version: "1.0"
+project: "spring-ai"
+language: "jvm-java"
+lang_tag: "JVM"
+upstream_repo: "spring-projects/spring-ai"
+fork_repo: "AIKitLLC/spring-ai"
+
+llm_provider:
+  provider: "meta-model-api"
+  base_url: "https://api.meta.ai/v1"
+  default_model: "muse-ember-1.1"
+  model_chain:
+    - "muse-ember-1.1"
+    - "muse-ember-1.0"
+  api_key_envs:
+    - "META_API_KEY"
+    - "MODEL_API_KEY"
+  models_env: "OSM_META_MODELS"
+  max_output_tokens: 262144
+  omit_json_object_response_format: true
+
+dogfood:
+  runtime_name: "spring-ai-client-chat"
+  runtime_artifact: "org.springframework.ai:spring-ai-client-chat:2.0.0-SNAPSHOT"
+  fork_env_var: "SPRING_AI_FORK_DIR"
+  manifest_path: "triage-state/spring-ai/runtime-manifest.json"
+  drift_detection:
+    check_git_head_sha: true
+    check_source_tree_hash: true
+    check_upstream_lag: true
+    watched_paths:
+      - "spring-ai-client-chat/src/main/java"
+      - "spring-ai-model/src/main/java"
+      - "advisors"
+      - "pom.xml"
+  lifecycle_commands:
+    build_fork_runtime: "bash scripts/dogfood-jvm-runtime.sh --project spring-ai --mode rebuild-and-rerun --step build-fork"
+    link_or_install_runtime: "bash scripts/dogfood-jvm-runtime.sh --project spring-ai --mode rebuild-and-rerun --step link-fork"
+    build_maintainer: "mvn -B -ntp -f maintainers/spring-ai/pom.xml test-compile"
+    run_maintainer_selfcheck: "mvn -B -ntp -f maintainers/spring-ai/pom.xml test"
+    run_maintainer_improve: "bash scripts/dogfood-jvm-runtime.sh --project spring-ai --mode codegraph-improve"
+  self_rebuild_policy:
+    auto_rebuild_on_drift: true
+    rerun_after_patch: true
+    max_generations: 3
+    rollback_on_gate_failure: true
+
+rul_codegraph_mcp:
+  enabled: true
+  binary_path: "~/.local/bin/rulite-mcp"
+  bootstrap_script: "scripts/build-rulite-mcp.sh"
+  ingest_lang: "jvm"
+  receipt_path: "triage-state/spring-ai/benchmarks/codegraph-receipt.json"
+  mandatory_turn1_blast_radius: true
+  blast_radius_k: 5
+  blast_radius_hops: 1
+  max_blast_radius_nodes: 60
+  min_codegraph_calls: 2
+  protected_hub_patterns:
+    - "ToolCallingAdvisor"
+    - "ChatClient"
+    - "CallAdvisor"
+    - "StreamAdvisor"
+    - "MessageChatMemoryAdvisor"
+    - "SystemMessage"
+  seed_queries:
+    - "ToolCallingAdvisor SystemMessage internal conversation history"
+    - "StreamAdvisor session id empty stream completion"
+    - "CallAdvisorChain StreamAdvisorChain nextCall nextStream"
+    - "ChatClientRequest prompt copy context propagation"
+
+gates:
+  vital_required:
+    - "GATE-BUILD-TEST"
+    - "GATE-LINT-FORMAT"
+    - "GATE-ARCADE-L1-L2"
+    - "GATE-ARCADE-ATTEST"
+    - "GATE-REDTEAM-DOCTRINE"
+    - "GATE-DEFECT-PERSISTENCE-SYMMETRY"
+    - "GATE-DEFECT-MULTIPASS-GUARD"
+    - "GATE-DEFECT-EXCEPTION-CONTRACT"
+    - "GATE-DEFECT-OBSERVABILITY-TRAJECTORY"
+    - "GATE-RUL-CODEGRAPH"
+    - "GATE-DOGFOOD-SELFHOST"
+    - "GATE-SELF-REBUILD-RERUN"
+  extended_blocking:
+    - "GATE-PUBLIC-API-COMPAT"
+    - "GATE-SUPPLYCHAIN-HYGIENE"
+  thresholds:
+    max_new_cycles: 0
+    max_new_high_smells: 0
+    min_balanced_architecture_score_delta: 0.0
+    max_changed_files_per_task: 15
+    max_changed_lines_per_task: 400
+    max_sync_lag_hours: 168
+    min_codegraph_calls: 2
+  custom_gates:
+    - id: "GATE-CUSTOM-SPRINGAI-ADVISOR-SYSTEM-MESSAGES"
+      name: "Spring AI multi-SystemMessage preservation through advisor chain"
+      blocking: true
+      description: "Guards spring-projects/spring-ai#7661 (PROB-ALL-CONTEXT-DROP): ensures all SystemMessage blocks survive in order when internal conversation history is disabled."
+      verify_cmd: "mvn -B -ntp -f maintainers/spring-ai/pom.xml -Dtest=SpringAiDogfoodMaintainerTest#multiSystemMessagesSurviveWhenInternalHistoryDisabled test"
+    - id: "GATE-CUSTOM-SPRINGAI-STREAM-CONTEXT"
+      name: "Spring AI empty-stream session context guard"
+      blocking: true
+      description: "Guards spring-projects/spring-ai#7510 historical invariant (PROB-ALL-EMPTY-STREAM): ensures session ID survives empty or early-terminating StreamAdvisor completions."
+      verify_cmd: "mvn -B -ntp -f maintainers/spring-ai/pom.xml -Dtest=SpringAiDogfoodMaintainerTest#emptyStreamRetainsSessionContext test"

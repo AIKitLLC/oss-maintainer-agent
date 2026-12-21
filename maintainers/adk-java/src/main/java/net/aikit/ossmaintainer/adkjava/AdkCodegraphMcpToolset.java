@@ -1,0 +1,323 @@
+/*
+ * Copyright 2026 AI Kit LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package net.aikit.ossmaintainer.adkjava;
+
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.regex.Pattern;
+
+/**
+ * ADK-style MCP toolset wrapping {@code rulite-mcp --rows 0} stdio JSON-RPC 2.0 operations
+ * ({@code graph_ingest}, {@code graph_blast_radius}, {@code graph_lookup}) as named ADK tools:
+ * {@value #TOOL_BLAST_RADIUS} and {@value #TOOL_LOOKUP}.
+ */
+public final class AdkCodegraphMcpToolset implements AutoCloseable {
+
+    public static final String TOOL_BLAST_RADIUS = "rul_graph_blast_radius";
+    public static final String TOOL_LOOKUP = "rul_graph_lookup";
+
+    private static final String PROTOCOL_VERSION = "2024-11-05";
+    private static final Pattern SECRET_ENV_PATTERN = Pattern.compile(
+            "(TOKEN|KEY|SECRET|PASS|AUTH|CREDENTIAL|JDBC|DATABASE_URL|DSN|COOKIE|PRIVATE)",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private final Process process;
+    private final BufferedWriter stdin;
+    private final BufferedReader stdout;
+    private final Duration timeout;
+    private long nextId = 1L;
+    private String activeHandle;
+    private int ingestedNodes;
+    private int ingestedEdges;
+    private int codegraphCalls;
+    private int blastRadiusCalls;
+    private int lookupCalls;
+
+    private AdkCodegraphMcpToolset(Process process, BufferedWriter stdin, BufferedReader stdout, Duration timeout) {
+        this.process = process;
+        this.stdin = stdin;
+        this.stdout = stdout;
+        this.timeout = timeout;
+    }
+
+    public static Path defaultBinaryPath() {
+        String env = System.getenv("RULITE_MCP_BIN");
+        if (env != null && !env.isBlank()) {
+            return Path.of(env);
+        }
+        return Path.of(System.getProperty("user.home"), ".local", "bin", "rulite-mcp");
+    }
+
+    public static void scrubEnvironment(Map<String, String> env) {
+        List<String> remove = env.keySet().stream()
+                .filter(k -> SECRET_ENV_PATTERN.matcher(k).find())
+                .toList();
+        remove.forEach(env::remove);
+    }
+
+    public static List<String> declaredToolNames() {
+        return List.of(TOOL_BLAST_RADIUS, TOOL_LOOKUP);
+    }
+
+    public static AdkCodegraphMcpToolset start(Path binaryPath, Duration timeout) throws IOException {
+        if (!Files.isExecutable(binaryPath)) {
+            throw new IOException("rulite-mcp binary not executable at " + binaryPath);
+        }
+        ProcessBuilder pb = new ProcessBuilder(binaryPath.toString(), "--rows", "0");
+        pb.redirectError(ProcessBuilder.Redirect.DISCARD);
+        scrubEnvironment(pb.environment());
+        Process proc = pb.start();
+        BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(proc.getOutputStream(), StandardCharsets.UTF_8));
+        BufferedReader reader = new BufferedReader(new InputStreamReader(proc.getInputStream(), StandardCharsets.UTF_8));
+        AdkCodegraphMcpToolset toolset = new AdkCodegraphMcpToolset(proc, writer, reader, timeout);
+        try {
+            toolset.initialize();
+            return toolset;
+        } catch (Exception e) {
+            toolset.close();
+            if (e instanceof IOException io) {
+                throw io;
+            }
+            throw new IOException("Failed to initialize rulite-mcp: " + e.getMessage(), e);
+        }
+    }
+
+    private void initialize() throws IOException {
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("protocolVersion", PROTOCOL_VERSION);
+        params.put("capabilities", Map.of());
+        params.put("clientInfo", Map.of("name", "adk-java-dogfood-maintainer", "version", "0.1.0"));
+        rpc("initialize", params);
+        sendNotification("notifications/initialized", Map.of());
+    }
+
+    public synchronized String ingestJvmDirectory(Path sourceDir) throws IOException {
+        Path normalized = sourceDir.toAbsolutePath().normalize();
+        if (!Files.isDirectory(normalized)) {
+            throw new IllegalArgumentException("Expected directory: " + normalized);
+        }
+        Map<String, Object> res = execute("graph_ingest", Map.of(
+                "path", normalized.toString(),
+                "lang", "jvm"
+        ));
+        this.activeHandle = MiniJson.asString(res.get("handle"), "");
+        this.ingestedNodes = MiniJson.asInt(res.get("nodes"), 0);
+        this.ingestedEdges = MiniJson.asInt(res.get("edges"), 0);
+        return activeHandle;
+    }
+
+    public synchronized Map<String, Object> invokeTool(String toolName, Map<String, Object> args) throws IOException {
+        if (activeHandle == null || activeHandle.isBlank()) {
+            throw new IllegalStateException("Call ingestJvmDirectory before invoking ADK codegraph tools");
+        }
+        return switch (toolName) {
+            case TOOL_BLAST_RADIUS -> {
+                codegraphCalls++;
+                blastRadiusCalls++;
+                Map<String, Object> payload = new LinkedHashMap<>();
+                payload.put("handle", activeHandle);
+                payload.put("query_text", MiniJson.asString(args.get("query_text"), ""));
+                payload.put("k", MiniJson.asInt(args.get("k"), 5));
+                payload.put("hops", MiniJson.asInt(args.get("hops"), 2));
+                yield execute("graph_blast_radius", payload);
+            }
+            case TOOL_LOOKUP -> {
+                codegraphCalls++;
+                lookupCalls++;
+                Map<String, Object> payload = new LinkedHashMap<>();
+                payload.put("handle", activeHandle);
+                payload.put("name", MiniJson.asString(args.get("name"), ""));
+                payload.put("exact", MiniJson.asBoolean(args.get("exact"), false));
+                yield execute("graph_lookup", payload);
+            }
+            default -> throw new IllegalArgumentException("Unknown ADK codegraph tool: " + toolName);
+        };
+    }
+
+    public synchronized Map<String, Object> emitReceipt(
+            String project,
+            String language,
+            int maxAffectedNodes,
+            int maxAllowedNodes,
+            int minCodegraphCalls,
+            Path receiptPath
+    ) throws IOException {
+        Map<String, Object> desc = execute("describe", Map.of());
+        String version = MiniJson.asString(MiniJson.asObject(desc.get("build")).get("version"), "unknown");
+        boolean passed = activeHandle != null
+                && !activeHandle.isBlank()
+                && ingestedNodes > 0
+                && codegraphCalls >= minCodegraphCalls
+                && maxAffectedNodes <= maxAllowedNodes;
+
+        Map<String, Object> receipt = new LinkedHashMap<>();
+        receipt.put("schema_version", "1.0");
+        receipt.put("project", project);
+        receipt.put("language", language);
+        receipt.put("mcp_binary_version", version);
+        receipt.put("ingested_nodes", ingestedNodes);
+        receipt.put("ingested_edges", ingestedEdges);
+        receipt.put("codegraph_calls", codegraphCalls);
+        receipt.put("blast_radius_calls", blastRadiusCalls);
+        receipt.put("lookup_calls", lookupCalls);
+        receipt.put("max_affected_nodes", maxAffectedNodes);
+        receipt.put("hub_fanout_delta", 0);
+        receipt.put("passed", passed);
+        receipt.put("timestamp", Instant.now().toString());
+
+        if (receiptPath != null) {
+            Path parent = receiptPath.toAbsolutePath().normalize().getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Files.writeString(receiptPath, MiniJson.prettyPrint(receipt), StandardCharsets.UTF_8);
+        }
+        return receipt;
+    }
+
+    private Map<String, Object> execute(String op, Map<String, Object> arguments) throws IOException {
+        Map<String, Object> result = rpc("tools/call", Map.of(
+                "name", "rulite.execute",
+                "arguments", Map.of("op", op, "arguments", arguments)
+        ));
+        if (MiniJson.asBoolean(result.get("isError"), false)) {
+            List<Object> content = MiniJson.asList(result.get("content"));
+            String msg = content.isEmpty()
+                    ? "unknown tool error"
+                    : MiniJson.asString(MiniJson.asObject(content.getFirst()).get("text"), "tool error");
+            throw new IOException("rulite-mcp error on op '" + op + "': " + msg);
+        }
+        Object structured = result.get("structuredContent");
+        if (structured instanceof Map<?, ?>) {
+            return MiniJson.asObject(structured);
+        }
+        List<Object> content = MiniJson.asList(result.get("content"));
+        if (!content.isEmpty()) {
+            String text = MiniJson.asString(MiniJson.asObject(content.getFirst()).get("text"), "");
+            if (!text.isBlank()) {
+                try {
+                    return MiniJson.parseObject(text);
+                } catch (IllegalArgumentException ignored) {
+                    return Map.of("text", text);
+                }
+            }
+        }
+        return Map.of();
+    }
+
+    private void sendNotification(String method, Map<String, Object> params) throws IOException {
+        stdin.write(MiniJson.stringify(Map.of(
+                "jsonrpc", "2.0",
+                "method", method,
+                "params", params
+        )));
+        stdin.newLine();
+        stdin.flush();
+    }
+
+    private Map<String, Object> rpc(String method, Map<String, Object> params) throws IOException {
+        long id = nextId++;
+        String payload = MiniJson.stringify(Map.of(
+                "jsonrpc", "2.0",
+                "id", id,
+                "method", method,
+                "params", params
+        ));
+        String line;
+        try {
+            line = CompletableFuture.supplyAsync(() -> {
+                try {
+                    stdin.write(payload);
+                    stdin.newLine();
+                    stdin.flush();
+                    return stdout.readLine();
+                } catch (IOException e) {
+                    throw new RuntimeException(e);
+                }
+            }).get(Math.max(100L, timeout.toMillis()), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            forceDestroy();
+            throw new IOException("rulite-mcp RPC '" + method + "' timed out after " + timeout.toMillis() + "ms", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            forceDestroy();
+            throw new IOException("rulite-mcp RPC '" + method + "' interrupted", e);
+        } catch (ExecutionException e) {
+            throw new IOException("rulite-mcp RPC '" + method + "' failed: " + e.getMessage(), e);
+        }
+        if (line == null) {
+            throw new IOException("rulite-mcp closed stdout unexpectedly on '" + method + "'");
+        }
+        Map<String, Object> root = MiniJson.parseObject(line);
+        if (root.get("error") != null) {
+            Map<String, Object> err = MiniJson.asObject(root.get("error"));
+            throw new IOException("rulite-mcp JSON-RPC error (" + MiniJson.asInt(err.get("code"), -1)
+                    + "): " + MiniJson.asString(err.get("message"), "unknown"));
+        }
+        return MiniJson.asObject(root.get("result"));
+    }
+
+    private void forceDestroy() {
+        process.descendants().forEach(h -> {
+            try {
+                h.destroyForcibly();
+            } catch (Exception ignored) {
+            }
+        });
+        process.destroyForcibly();
+        try {
+            process.waitFor(500, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    @Override
+    public void close() {
+        try {
+            stdin.close();
+        } catch (IOException ignored) {
+        }
+        try {
+            if (!process.waitFor(1500, TimeUnit.MILLISECONDS)) {
+                forceDestroy();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            forceDestroy();
+        }
+        try {
+            stdout.close();
+        } catch (IOException ignored) {
+        }
+    }
+}

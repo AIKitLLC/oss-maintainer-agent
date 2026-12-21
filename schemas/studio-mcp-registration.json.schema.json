@@ -1,0 +1,250 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aikit.net/schemas/oss-maintainer-agent/studio-mcp-registration.json.schema.json",
+  "title": "OSS Maintainer Agent AI Kit Studio MCP Registration Receipt",
+  "description": "Schema for triage-state/studio-mcp-registration.json recording redacted AI Kit Studio MCP v2 registration state, ADR-025 (orgId, projectId) scope, inbound oss-maintainer-mcp server descriptor, and 7-pair sync status. Zero tokens or secrets are ever stored in this file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "status",
+    "studio_origin",
+    "protocol_version",
+    "auth_flow",
+    "organization_id",
+    "organization_slug",
+    "project_id",
+    "project_name",
+    "inbound_mcp_server",
+    "registered_pairs",
+    "guild_channels_synced",
+    "pending_confirmation",
+    "registered_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "unregistered",
+        "planned",
+        "registered",
+        "needs-confirmation",
+        "failed"
+      ]
+    },
+    "studio_origin": {
+      "type": "string",
+      "format": "uri",
+      "minLength": 1
+    },
+    "protocol_version": {
+      "const": "2025-06-18"
+    },
+    "auth_flow": {
+      "type": "string",
+      "enum": [
+        "cloud-oauth-1click-pkce",
+        "unix-socket-ram-proxy",
+        "bearer-env",
+        "dry-run"
+      ]
+    },
+    "organization_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "organization_slug": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "project_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "project_name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1
+    },
+    "inbound_mcp_server": {
+      "$ref": "#/$defs/inboundMcpServer"
+    },
+    "registered_pairs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/registeredPair"
+      }
+    },
+    "guild_channels_synced": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "OSS/Agent-Harness Guild (JVM+Cross)",
+          "OSS/Agent-Harness Guild (TS+Py+Cross)"
+        ]
+      }
+    },
+    "pending_confirmation": {
+      "anyOf": [
+        {
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Optional Fleet two-step confirmation payload (e.g. questionForUser) when status is needs-confirmation."
+    },
+    "registered_at": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "if": {
+    "properties": {
+      "status": {
+        "const": "registered"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "organization_id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "project_id": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "$defs": {
+    "projectId": {
+      "type": "string",
+      "enum": [
+        "embabel-agent",
+        "spring-ai",
+        "adk-java",
+        "cloudflare-agents",
+        "wayflow",
+        "agent-spec",
+        "openbot"
+      ]
+    },
+    "repoSlug": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    },
+    "inboundMcpServer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "transport",
+        "registered_server_id",
+        "exposed_tools"
+      ],
+      "properties": {
+        "name": {
+          "const": "oss-maintainer-mcp"
+        },
+        "transport": {
+          "type": "string",
+          "enum": [
+            "stdio",
+            "streamable-http"
+          ]
+        },
+        "registered_server_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "exposed_tools": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^osm\\.[a-z0-9_]+$"
+          }
+        }
+      }
+    },
+    "registeredPair": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pair_id",
+        "upstream_repo",
+        "fork_repo",
+        "guild_channels",
+        "synced",
+        "work_item_ids"
+      ],
+      "properties": {
+        "pair_id": {
+          "$ref": "#/$defs/projectId"
+        },
+        "upstream_repo": {
+          "$ref": "#/$defs/repoSlug"
+        },
+        "fork_repo": {
+          "$ref": "#/$defs/repoSlug"
+        },
+        "guild_channels": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "OSS/Agent-Harness Guild (JVM+Cross)",
+              "OSS/Agent-Harness Guild (TS+Py+Cross)"
+            ]
+          }
+        },
+        "synced": {
+          "type": "boolean"
+        },
+        "work_item_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

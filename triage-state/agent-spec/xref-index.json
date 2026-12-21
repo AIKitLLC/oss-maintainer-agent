@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "project": "agent-spec",
+  "upstream_repo": "oracle/agent-spec",
+  "fork_repo": "tuannx/agent-spec",
+  "entries": []
+}
