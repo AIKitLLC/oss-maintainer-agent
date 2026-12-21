@@ -9,6 +9,7 @@ language: "typescript"
 lang_tag: "TS"
 upstream_repo: "cloudflare/agents"
 fork_repo: "tuannx/agents"
+maintainer_repo: "AIKitLLC/cloudflare-agents-maintainer"
 
 llm_provider:
   provider: "meta-model-api"

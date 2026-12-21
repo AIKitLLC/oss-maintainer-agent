@@ -47,6 +47,9 @@
     "fork_repo": {
       "$ref": "#/$defs/repoSlug"
     },
+    "maintainer_repo": {
+      "$ref": "#/$defs/repoSlug"
+    },
     "dogfood": {
       "$ref": "#/$defs/dogfoodConfig"
     },

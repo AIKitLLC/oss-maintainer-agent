@@ -4,6 +4,7 @@ language: "python"
 lang_tag: "PY"
 upstream_repo: "oracle/wayflow"
 fork_repo: "tuannx/wayflow"
+maintainer_repo: "AIKitLLC/wayflow-maintainer-agent"
 
 llm_provider:
   provider: "meta-model-api"

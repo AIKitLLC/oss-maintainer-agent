@@ -26,6 +26,7 @@
       "pair_id": "embabel-agent",
       "upstream_repo": "embabel/embabel-agent",
       "fork_repo": "AIKitLLC/embabel-agent",
+      "maintainer_repo": "AIKitLLC/oss-maintainer-agent",
       "guild_channels": [
         "OSS/Agent-Harness Guild (JVM+Cross)"
       ],
@@ -36,6 +37,7 @@
       "pair_id": "spring-ai",
       "upstream_repo": "spring-projects/spring-ai",
       "fork_repo": "AIKitLLC/spring-ai",
+      "maintainer_repo": "AIKitLLC/spring-ai-maintainer-agent",
       "guild_channels": [
         "OSS/Agent-Harness Guild (JVM+Cross)"
       ],
@@ -46,6 +48,7 @@
       "pair_id": "adk-java",
       "upstream_repo": "google/adk-java",
       "fork_repo": "tuannx/adk-java",
+      "maintainer_repo": "AIKitLLC/adk-java-maintainer-agent",
       "guild_channels": [
         "OSS/Agent-Harness Guild (JVM+Cross)"
       ],
@@ -56,6 +59,7 @@
       "pair_id": "cloudflare-agents",
       "upstream_repo": "cloudflare/agents",
       "fork_repo": "tuannx/agents",
+      "maintainer_repo": "AIKitLLC/cloudflare-agents-maintainer",
       "guild_channels": [
         "OSS/Agent-Harness Guild (TS+Py+Cross)"
       ],
@@ -66,6 +70,7 @@
       "pair_id": "wayflow",
       "upstream_repo": "oracle/wayflow",
       "fork_repo": "tuannx/wayflow",
+      "maintainer_repo": "AIKitLLC/wayflow-maintainer-agent",
       "guild_channels": [
         "OSS/Agent-Harness Guild (TS+Py+Cross)"
       ],
@@ -76,6 +81,7 @@
       "pair_id": "agent-spec",
       "upstream_repo": "oracle/agent-spec",
       "fork_repo": "tuannx/agent-spec",
+      "maintainer_repo": "AIKitLLC/agent-spec-maintainer",
       "guild_channels": [
         "OSS/Agent-Harness Guild (TS+Py+Cross)"
       ],
@@ -86,6 +92,7 @@
       "pair_id": "openbot",
       "upstream_repo": "openbot-hub/openbot",
       "fork_repo": "arcade-agent/openbot",
+      "maintainer_repo": "AIKitLLC/openbot-maintainer",
       "guild_channels": [
         "OSS/Agent-Harness Guild (TS+Py+Cross)"
       ],

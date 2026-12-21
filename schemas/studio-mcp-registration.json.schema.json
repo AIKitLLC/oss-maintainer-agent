@@ -221,6 +221,9 @@
         "fork_repo": {
           "$ref": "#/$defs/repoSlug"
         },
+        "maintainer_repo": {
+          "$ref": "#/$defs/repoSlug"
+        },
         "guild_channels": {
           "type": "array",
           "minItems": 1,

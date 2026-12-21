@@ -46,12 +46,22 @@ class PairRegistryTest {
             "agent-spec" to Triple("python", "oracle/agent-spec", "tuannx/agent-spec"),
             "openbot" to Triple("typescript", "openbot-hub/openbot", "arcade-agent/openbot"),
         )
+        val expectedMaintainerRepos = mapOf(
+            "embabel-agent" to "AIKitLLC/oss-maintainer-agent",
+            "spring-ai" to "AIKitLLC/spring-ai-maintainer-agent",
+            "adk-java" to "AIKitLLC/adk-java-maintainer-agent",
+            "cloudflare-agents" to "AIKitLLC/cloudflare-agents-maintainer",
+            "wayflow" to "AIKitLLC/wayflow-maintainer-agent",
+            "agent-spec" to "AIKitLLC/agent-spec-maintainer",
+            "openbot" to "AIKitLLC/openbot-maintainer",
+        )
         expectedPairs.forEach { (id, spec) ->
             val (lang, upstream, fork) = spec
             val pair = registry.pairById(id)
             assertEquals(lang, pair.language)
             assertEquals(upstream, pair.upstreamRepo)
             assertEquals(fork, pair.forkRepo)
+            assertEquals(expectedMaintainerRepos.getValue(id), pair.maintainerRepo)
             assertEquals("main", pair.upstreamDefaultBranch)
             assertEquals("main", pair.forkDefaultBranch)
             assertEquals("maintainers/$id/maintainer.yaml", pair.maintainerConfig)
@@ -311,6 +321,13 @@ class PairRegistryTest {
                     if (pair.id == "openbot") pair.copy(customGates = listOf("BAD-GATE-ID")) else pair
                 },
             ).validate().any { it.contains("custom_gates") },
+        )
+        assertTrue(
+            base.copy(
+                pairs = base.pairs.map { pair ->
+                    if (pair.id == "spring-ai") pair.copy(maintainerRepo = "not-a-valid-slug") else pair
+                },
+            ).validate().any { it.contains("maintainer_repo") },
         )
 
         val overlapSpringAi = base.copy(

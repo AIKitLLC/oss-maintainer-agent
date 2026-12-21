@@ -958,6 +958,7 @@
         "upstream_default_branch",
         "fork_repo",
         "fork_default_branch",
+        "maintainer_repo",
         "reference_pair",
         "guild",
         "target_issues",
@@ -1004,6 +1005,9 @@
         "fork_default_branch": {
           "type": "string",
           "minLength": 1
+        },
+        "maintainer_repo": {
+          "$ref": "#/$defs/repoSlug"
         },
         "reference_pair": {
           "type": "boolean"
