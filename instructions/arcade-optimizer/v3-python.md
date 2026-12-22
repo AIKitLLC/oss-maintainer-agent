@@ -60,16 +60,25 @@ You may execute **1 to 5 tools in a single turn** inside `"actions"` (executed s
 - `list_files`: `{"dir": "relative/dir/path", "maxResults": 60}`
 - `search_code`: `{"query": "SymbolName", "pathPrefix": "optional/package/prefix"}`
 - `read_file`: `{"path": "relative/file.py", "startLine": 1, "endLine": 180}`
+- `write_file`: `{"path": "relative/file.py", "content": "full file content with license header"}` (create or overwrite within fork/self allowlist)
 - `edit_file`: `{"path": "relative/file.py", "search": "exact unique verbatim substring", "replace": "exact replacement"}`
 - `create_file`: `{"path": "relative/new/file.py", "content": "full file content with license header"}`
 - `delete_file`: `{"path": "relative/relocated/file.py"}` (main source files only, never tests)
+- `revert_file`: `{"path": "relative/file.py"}` (restores tracked file to `HEAD` or removes untracked file)
+- `move_file`: `{"from": "relative/old/file.py", "to": "relative/new/file.py", "updateImports": true}`
+- `run_build_and_test`: `{"kind": "pytest|ruff_check|ruff_format", "target": "optional/path"}` (bounded allowlisted runner; scrubbed env)
+- `fetch_open_issues`: `{"limit": 20}` (read-only GitHub open issues lookup; filters out PRs)
+- `create_branch_commit_pr`: `{"target_repo": "owner/fork-or-self", "branch": "auto/arcade-...", "title": "PR title", "body": "7-Axis + 20-Vital Ready PR body", "dry_run": true}` (NEVER upstream; forces `draft=false`)
 - `run_ruff`: `{"package": "target-package"}` (runs `ruff check` + `ruff format --check`)
 - `run_pytest`: `{"package": "target-package"}` (runs `pytest` on targeted test suite)
-- `run_arcade`: `{}`
+- `run_arcade`: `{}` (always emits compact non-truncated delta block + top 5 smells by severity)
 - `git_diff_summary`: `{}`
 - `finish`: `{"summary": "1-sentence PR summary", "compatibilityNotes": "How __all__, runtime imports, and serialization compatibility are preserved"}`
 
+## Stagnation Early-Stop & Target Rotation
+- After **3 consecutive non-improving verification/ARCADE verdicts** (or a smell-swap loop where total smells do not drop), cleanly revert the working tree, record a structured diagnosis, and immediately rotate to the next eligible target.
+
 ## Strict Execution Rhythm
 - **Turns 1-2 (Batch Discovery):** Start with `graph_blast_radius` (mandatory on Turn 1) + `graph_lookup` + `semantic_search`, then batch `read_file` + `search_code` on `__init__.py`, `__all__`, and importing modules. Never re-read an unchanged file.
-- **Turns 3-5 (Batch Refactor):** Apply `TYPE_CHECKING` guards for type-only cycles OR extract zero-import leaf modules for runtime cycles in batched `create_file` + `edit_file` turns. Start concrete edits no later than Turn 4.
-- **Turns 6-100 (Verify & Self-Correct):** Batch `run_ruff`, `run_pytest`, `run_arcade`, and post-edit `rul-codegraph` check (`graph_blast_radius` / `graph_lookup` on modified hubs). Fix errors from real output, then call `finish` as soon as all gates pass.
+- **Turns 3-5 (Batch Refactor):** Apply `TYPE_CHECKING` guards for type-only cycles OR extract zero-import leaf modules for runtime cycles in batched `write_file`/`create_file` + `edit_file` turns. Start concrete edits no later than Turn 4.
+- **Turns 6-100 (Verify & Self-Correct):** Batch `run_build_and_test` / `run_ruff` / `run_pytest`, `run_arcade`, and post-edit `rul-codegraph` check (`graph_blast_radius` / `graph_lookup` on modified hubs). Fix errors from real output, then call `finish` as soon as all gates pass (or stop & rotate after 3 non-improving verdicts).

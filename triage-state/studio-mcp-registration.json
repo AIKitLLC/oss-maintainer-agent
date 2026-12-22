@@ -58,7 +58,7 @@
     {
       "pair_id": "cloudflare-agents",
       "upstream_repo": "cloudflare/agents",
-      "fork_repo": "tuannx/agents",
+      "fork_repo": "AIKitLLC/agents",
       "maintainer_repo": "AIKitLLC/cloudflare-agents-maintainer",
       "guild_channels": [
         "OSS/Agent-Harness Guild (TS+Py+Cross)"
