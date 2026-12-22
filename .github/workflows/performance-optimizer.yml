@@ -1,0 +1,303 @@
+name: Autonomous Performance-to-Limit Optimizer (Parallel Goal Lane)
+
+# Parallel Performance-to-Limit optimization lane sharing the EXACT same stack as
+# arcade-optimizer.yml (Embabel harness, DeepSeek Flash primary + OpenRouter/Gemini fallback,
+# cached rulite-mcp codegraph, cached target ~/.m2, ARCADE zero-regression gate, Maven verify,
+# ARCADE Speed Loop hand-off, and living Issue #91 vitals delta) — changing ONLY the Goal
+# (--goal=performance, instructions/performance-optimizer/v1.md, auto/perf-* branches).
+#
+# Parallel safety guarantees:
+# - Staggered schedule (:37 vs :17 ARCADE lane vs :47 RUL lane) with independent concurrency group.
+# - Cross-lane module-level lock in ArcadeOptimizerMain blocks module M across BOTH auto/arcade-*
+#   and auto/perf-* open PRs so the two lanes never race or conflict on the same module.
+# - Upstream repository is strictly read-only; PRs open ONLY on target fork (AIKitLLC/embabel-agent).
+on:
+  workflow_dispatch:
+    inputs:
+      target_repo:
+        description: "Target fork repository (owner/name)"
+        type: string
+        default: "AIKitLLC/embabel-agent"
+      models:
+        description: "Google Free Gemini model fallback chain (comma-separated)"
+        type: string
+        default: "gemini-helium,gemini-3.8-flash,gemini-3.5-flash-lite"
+      openrouter_models:
+        description: "OpenRouter :free escalation chain ('auto' = live total token volume order, or comma-separated ':free' IDs)"
+        type: string
+        default: "auto"
+      deepseek_models:
+        description: "DeepSeek Flash model chain (default: deepseek-flash)"
+        type: string
+        default: "deepseek-flash"
+      max_turns:
+        description: "Max tool-using turns per optimization task (1..100)"
+        type: string
+        default: "65"
+      max_tasks:
+        description: "Max tasks attempted per run (1..3)"
+        type: string
+        default: "2"
+      instructions:
+        description: "Performance goal instruction profile path"
+        type: string
+        default: "instructions/performance-optimizer/v1.md"
+      task_id:
+        description: "Optional specific perf-* task_id filter (blank = highest-ROI auto-discovery)"
+        type: string
+        default: ""
+      ignore_cooldown:
+        description: "Bypass the 12h failed-task cooldown once (manual retry/testing only)"
+        type: boolean
+        default: false
+      open_pr:
+        description: "Open Ready PR on target fork when Hard Gate passes 100%"
+        type: boolean
+        default: true
+  schedule:
+    # Staggered +20m after :17 ARCADE lane and -10m before :47 RUL lane.
+    - cron: "37 * * * *"
+  repository_dispatch:
+    types: [performance-optimize]
+
+permissions:
+  contents: read
+
+jobs:
+  precheck:
+    name: "Fast check for active/queued performance optimizer runs"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      should_run: ${{ steps.check.outputs.should_run }}
+    steps:
+      - name: Skip duplicate scheduled/dispatch run if another performance lane run is active
+        id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_NUMBER: ${{ github.run_number }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            echo "Manual workflow_dispatch: proceeding."
+            echo "should_run=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          RUNS_JSON="$(curl -sfL --retry 3 --retry-delay 2 --retry-all-errors \
+            --connect-timeout 10 --max-time 20 \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            "https://api.github.com/repos/${REPO}/actions/workflows/performance-optimizer.yml/runs?per_page=10")"
+          ACTIVE="$(printf '%s' "${RUNS_JSON}" | jq --argjson rn "${RUN_NUMBER}" --arg rid "${RUN_ID}" \
+            '[(.workflow_runs // [])[] | select((.id | tostring) != $rid and .run_number < $rn and (.status == "in_progress" or .status == "queued" or .status == "waiting" or .status == "pending"))] | length')"
+          echo "Earlier active/queued performance-optimizer runs: ${ACTIVE}"
+          if [ "${ACTIVE}" -gt 0 ]; then
+            echo "Another performance-optimizer run is already active or queued; skipping duplicate ${EVENT_NAME} trigger."
+            echo "should_run=false" >> "${GITHUB_OUTPUT}"
+          else
+            echo "should_run=true" >> "${GITHUB_OUTPUT}"
+          fi
+
+  optimize-performance:
+    name: "Embabel Tool-Using Performance-to-Limit Optimizer"
+    needs: precheck
+    if: needs.precheck.outputs.should_run == 'true'
+    concurrency:
+      group: performance-optimizer-${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout oss-maintainer-agent
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Checkout target repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}
+          path: target-repo
+          fetch-depth: 50
+          persist-credentials: false
+
+      - name: Record target-repo HEAD SHA
+        id: target_sha
+        run: |
+          echo "sha=$(git -C target-repo rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 21 (Maven cache)
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: pom.xml
+
+      - name: Restore cached target-repo Maven artifacts
+        id: target-m2-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.m2/repository/com/embabel/agent
+            ~/.m2/repository/com/embabel/build
+          key: embabel-target-m2-${{ runner.os }}-${{ steps.target_sha.outputs.sha }}
+          restore-keys: |
+            embabel-target-m2-${{ runner.os }}-
+
+      - name: Set up Python 3.12 & uv (for deterministic ARCADE zero-regression gate)
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Restore cached pip packages (uv)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pip
+          key: pip-uv-${{ runner.os }}-py3.12
+
+      - name: Install uv
+        run: pip install --quiet uv
+
+      - name: Restore cached rulite-mcp sidecar
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/bin/rulite-mcp
+          key: rulite-mcp-${{ runner.os }}-7e9bfc6a3356453265ead1b7b2fad75976d48582
+
+      - name: Ensure rulite-mcp sidecar is installed
+        run: |
+          bash scripts/build-rulite-mcp.sh
+          echo "OSM_RULITE_MODE=auto" >> "$GITHUB_ENV"
+          echo "OSM_RULITE_MCP_BIN=$HOME/.local/bin/rulite-mcp" >> "$GITHUB_ENV"
+
+      - name: Configure public Maven Central settings & pre-install target fork
+        env:
+          TARGET_M2_CACHE_HIT: ${{ steps.target-m2-cache.outputs.cache-hit }}
+        run: |
+          mkdir -p ~/.m2
+          cp .mvn/public-maven-settings.xml ~/.m2/settings.xml
+          find "${HOME}/.m2/repository" -name '*.lastUpdated' -delete 2>/dev/null || true
+          MAVEN_RETRY=(
+            -Daether.transport.http.retryHandler.count=6
+            -Daether.transport.http.retryHandler.interval=2000
+            -Daether.transport.http.retryHandler.intervalMax=15000
+            -Daether.transport.http.retryHandler.serviceUnavailable=429,503
+            -Daether.transport.http.maxConnectionsPerRoute=4
+            -Daether.connector.basic.threads=2
+          )
+          if [ ! -f "$HOME/.m2/repository/com/embabel/build/embabel-build-parent/2.0.6-SNAPSHOT/embabel-build-parent-2.0.6-SNAPSHOT.pom" ]; then
+            BUILD_TMP="$(mktemp -d)"
+            git clone --depth 1 -q https://github.com/embabel/embabel-build.git "$BUILD_TMP"
+            mvn -B -ntp "${MAVEN_RETRY[@]}" -Dspotless.check.skip=true -Dspotless.apply.skip=true -f "$BUILD_TMP/pom.xml" install
+            rm -rf "$BUILD_TMP"
+          fi
+          if [[ "${TARGET_M2_CACHE_HIT}" == "true" ]]; then
+            echo "Exact target-repo ~/.m2 cache hit; skipping full reactor install."
+          elif [[ -f target-repo/pom.xml && -d target-repo/embabel-agent-api ]]; then
+            (cd target-repo && mvn -B -ntp -T 1C "${MAVEN_RETRY[@]}" install -DskipTests -Dmaven.test.skip=false -Dspotless.check.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -Dmaven.gitcommitid.skip=true)
+          fi
+          mvn -B -ntp "${MAVEN_RETRY[@]}" -DskipTests package dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs
+
+      - name: Run Embabel Tool-Using Performance-to-Limit Optimizer
+        id: optimize
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TARGET_REPO: ${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}
+          INPUT_MODELS: ${{ inputs.models || 'gemini-helium,gemini-3.8-flash,gemini-3.5-flash-lite' }}
+          INPUT_DEEPSEEK_MODELS: ${{ inputs.deepseek_models || 'deepseek-flash' }}
+          INPUT_MAX_TURNS: ${{ inputs.max_turns || '65' }}
+          INPUT_MAX_TASKS: ${{ inputs.max_tasks || '2' }}
+          INPUT_INSTRUCTIONS: ${{ inputs.instructions || 'instructions/performance-optimizer/v1.md' }}
+          INPUT_TASK_ID: ${{ inputs.task_id }}
+          INPUT_OPEN_PR: ${{ inputs.open_pr }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          OSM_DEEPSEEK_MODELS: ${{ inputs.deepseek_models || 'deepseek-flash' }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OSM_OPENROUTER_MODELS: ${{ inputs.openrouter_models || 'auto' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OSM_COLAB_LLM_URL: ${{ secrets.OSM_COLAB_LLM_URL }}
+          OSM_COLAB_LLM_API_KEY: ${{ secrets.OSM_COLAB_LLM_API_KEY }}
+          OSM_COLAB_LLM_MODEL: ${{ vars.OSM_COLAB_LLM_MODEL || 'Qwen4-35B-A3B' }}
+          OSM_COLAB_LLM_TIMEOUT_SEC: ${{ vars.OSM_COLAB_LLM_TIMEOUT_SEC || '120' }}
+          OSM_GITHUB_APP_ID: ${{ secrets.OSM_GITHUB_APP_ID }}
+          OSM_GITHUB_APP_INSTALLATION_ID: ${{ secrets.OSM_GITHUB_APP_INSTALLATION_ID }}
+          OSM_GITHUB_APP_PRIVATE_KEY: ${{ secrets.OSM_GITHUB_APP_PRIVATE_KEY }}
+          OSM_KILL_FILE: /tmp/.osm-kill
+          OSM_OPTIMIZE_IGNORE_COOLDOWN: ${{ inputs.ignore_cooldown || 'false' }}
+        run: |
+          set -o pipefail
+          EXTRA_ARGS=()
+          if [[ "${EVENT_NAME}" == "schedule" || "${EVENT_NAME}" == "repository_dispatch" || "${INPUT_OPEN_PR}" == "true" ]]; then
+            EXTRA_ARGS+=(--open-pr)
+          fi
+          if [[ -n "${INPUT_TASK_ID}" ]]; then
+            EXTRA_ARGS+=("--task-id=${INPUT_TASK_ID}")
+          fi
+          CLAIMED_IDS="$(bash scripts/arcade-claim.sh list || true)"
+          if [[ -n "${CLAIMED_IDS}" ]]; then
+            EXTRA_ARGS+=("--exclude-task-ids=${CLAIMED_IDS}")
+            echo "Excluding active arcade-claim tasks: ${CLAIMED_IDS}"
+          fi
+          LOG="${RUNNER_TEMP}/performance-optimizer.log"
+          APP_JAR="$(find target -maxdepth 1 -type f -name 'oss-maintainer-agent-*.jar' | head -n 1)"
+          java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
+            net.aikit.ossmaintainer.harness.ArcadeOptimizerMain \
+            --goal=performance \
+            --target-dir=target-repo \
+            --target-repo="${INPUT_TARGET_REPO}" \
+            --instructions="${INPUT_INSTRUCTIONS}" \
+            --models="${INPUT_MODELS}" \
+            --deepseek-models="${INPUT_DEEPSEEK_MODELS}" \
+            --max-turns="${INPUT_MAX_TURNS}" \
+            --max-tasks="${INPUT_MAX_TASKS}" \
+            --rulite=auto \
+            --rulite-mcp-bin="${OSM_RULITE_MCP_BIN}" \
+            --persist-state \
+            --summary-out="${GITHUB_STEP_SUMMARY}" \
+            "${EXTRA_ARGS[@]}" | tee "${LOG}"
+          opened_prs=$(grep -c '^OPENED PR:' "${LOG}" || true)
+          echo "opened_prs=${opened_prs}" >> "${GITHUB_OUTPUT}"
+          echo "Performance optimizer opened_prs=${opened_prs}"
+
+      - name: Trigger ARCADE speed loop (post-run hand-off only when PR opened)
+        if: steps.optimize.outputs.opened_prs != '0' && steps.optimize.outputs.opened_prs != ''
+        env:
+          OSM_GITHUB_APP_ID: ${{ secrets.OSM_GITHUB_APP_ID }}
+          OSM_GITHUB_APP_INSTALLATION_ID: ${{ secrets.OSM_GITHUB_APP_INSTALLATION_ID }}
+          OSM_GITHUB_APP_PRIVATE_KEY: ${{ secrets.OSM_GITHUB_APP_PRIVATE_KEY }}
+          OSM_KILL_FILE: /tmp/.osm-kill
+        run: |
+          APP_JAR="$(find target -maxdepth 1 -type f -name 'oss-maintainer-agent-*.jar' | head -n 1)"
+          java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
+            net.aikit.ossmaintainer.cli.OssMaintainerCli \
+            --dispatch-speed-loop
+
+      - name: Append performance lane DeepSeek cache & run delta to living Issue #91 (non-fatal)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPENED_PRS: ${{ steps.optimize.outputs.opened_prs || '0' }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set +e
+          LOG="${RUNNER_TEMP}/performance-optimizer.log"
+          CACHE_LINE="$(grep -m1 'Prompt Cache Hit Rate' "${LOG}" 2>/dev/null || echo '- **Prompt Cache Hit Rate:** unavailable')"
+          COMMENT_FILE="${RUNNER_TEMP}/vitals-perf-opt-comment.md"
+          {
+            echo "### Performance Optimizer Run Delta — run \`${RUN_ID}\`"
+            echo "- **Goal Lane:** \`performance\` · **Opened PRs:** \`${OPENED_PRS}\` · [Workflow Run](${RUN_URL})"
+            echo "${CACHE_LINE}"
+          } > "${COMMENT_FILE}"
+          bash scripts/update-vitals-issue.sh \
+            --repo AIKitLLC/oss-maintainer-agent \
+            --issue 91 \
+            --comment-file "${COMMENT_FILE}" || echo "::warning::Non-fatal: failed to comment performance optimizer vitals delta on #91"

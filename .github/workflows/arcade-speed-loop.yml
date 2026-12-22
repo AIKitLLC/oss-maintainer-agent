@@ -81,7 +81,7 @@ jobs:
               -H "Accept: application/vnd.github+json" "${url}"
           }
           PRS_JSON="$(gh_curl "https://api.github.com/repos/AIKitLLC/embabel-agent/pulls?state=open&per_page=30")"
-          MATCHING="$(printf '%s' "${PRS_JSON}" | jq -r '.[] | select(.head.ref | startswith("auto/arcade-") or startswith("auto/fix-")) | "\(.number) \(.head.sha)"')"
+          MATCHING="$(printf '%s' "${PRS_JSON}" | jq -r '.[] | select(.head.ref | startswith("auto/arcade-") or startswith("auto/fix-") or startswith("auto/perf-")) | "\(.number) \(.head.sha)"')"
           if [ -z "${MATCHING}" ]; then
             echo "Open matching PRs on AIKitLLC/embabel-agent: 0"
             echo "has_ready_pr=false" >> "${GITHUB_OUTPUT}"
@@ -195,7 +195,7 @@ jobs:
               --pr-review-only \
               --auto-merge-fork-prs \
               --pr-review-repos=AIKitLLC/embabel-agent \
-              --auto-merge-branch-prefixes=auto/arcade-,auto/fix- \
+              --auto-merge-branch-prefixes=auto/arcade-,auto/fix-,auto/perf- \
               --max-rpm=30 \
               --rate-wait-seconds=60 \
               --llm=auto | tee "${LOG}"

@@ -78,7 +78,8 @@ internal fun selectDistinctModuleTasks(
 data class OptimizerCliOptions(
     val targetDir: Path,
     val targetRepo: RepoRef = RepoRef.FORK,
-    val instructionsPath: Path? = Path.of("instructions/arcade-optimizer/v2.md"),
+    val goal: OptimizerGoal = OptimizerGoal.ARCADE,
+    val instructionsPath: Path? = Path.of(OptimizerGoal.ARCADE.defaultInstructionsPath),
     val models: List<String> = DEFAULT_FREE_GEMINI_MODELS,
     val openRouterModels: String = DEFAULT_OPENROUTER_MODELS,
     val deepseekModels: String = DEFAULT_DEEPSEEK_MODELS,
@@ -105,8 +106,8 @@ data class OptimizerCliOptions(
         fun parse(args: Array<String>, env: (String) -> String? = System::getenv): OptimizerCliOptions {
             var targetDir = env("OSM_OPTIMIZE_TARGET_DIR")?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
             var targetRepo = env("OSM_OPTIMIZE_TARGET_REPO")?.takeIf { it.isNotBlank() }?.let { RepoRef.parse(it) } ?: RepoRef.FORK
-            var instructionsPath = env("OSM_OPTIMIZE_INSTRUCTIONS")?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
-                ?: Path.of("instructions/arcade-optimizer/v2.md")
+            var goal = OptimizerGoal.parse(env("OSM_OPTIMIZE_GOAL"))
+            var instructionsPath: Path? = env("OSM_OPTIMIZE_INSTRUCTIONS")?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
             var models = env("OSM_GEMINI_MODELS")
                 ?.split(',')
                 ?.map { it.trim() }
@@ -139,6 +140,7 @@ data class OptimizerCliOptions(
                 when {
                     arg.startsWith("--target-dir=") -> targetDir = Path.of(arg.removePrefix("--target-dir="))
                     arg.startsWith("--target-repo=") -> targetRepo = RepoRef.parse(arg.removePrefix("--target-repo="))
+                    arg.startsWith("--goal=") -> goal = OptimizerGoal.parse(arg.removePrefix("--goal="))
                     arg.startsWith("--instructions=") -> instructionsPath = Path.of(arg.removePrefix("--instructions="))
                     arg.startsWith("--models=") -> models = arg.removePrefix("--models=").split(',').map { it.trim() }.filter { it.isNotEmpty() }
                     arg.startsWith("--openrouter-models=") -> openRouterModels = arg.removePrefix("--openrouter-models=").trim().ifEmpty { DEFAULT_OPENROUTER_MODELS }
@@ -158,13 +160,15 @@ data class OptimizerCliOptions(
                 }
             }
             val resolvedDir = requireNotNull(targetDir) { "--target-dir=<path> (or OSM_OPTIMIZE_TARGET_DIR) is required" }
+            val resolvedInstructions = instructionsPath ?: Path.of(goal.defaultInstructionsPath)
             require(targetRepo != RepoRef.UPSTREAM) { "Refusing to optimize upstream repository ${RepoRef.UPSTREAM}" }
             require(models.isNotEmpty()) { "models list must not be empty" }
             require(ruliteMode in setOf("auto", "off")) { "ruliteMode must be auto or off (got '$ruliteMode')" }
             return OptimizerCliOptions(
                 targetDir = resolvedDir,
                 targetRepo = targetRepo,
-                instructionsPath = instructionsPath,
+                goal = goal,
+                instructionsPath = resolvedInstructions,
                 models = models,
                 openRouterModels = openRouterModels,
                 deepseekModels = deepseekModels,
@@ -620,15 +624,21 @@ object ArcadeOptimizerMain {
             )
         }
 
-        // Module-level lock: an open auto/arcade-* PR on module M blocks ALL M tasks. Same-module tasks
-        // edited by two overlapping runs conflict after one merges (PR #35 -> #36 on 2026-12-14).
-        // The unfiltered candidate list maps open branch -> module (branch names derive from task ids).
-        val allUnfilteredTasks = ArcadeTaskDiscovery.discoverTasks(
+        // Module-level cross-lane lock: an open auto/arcade-* OR auto/perf-* PR on module M blocks ALL M tasks
+        // across both lanes so parallel ARCADE and Performance lanes never conflict on the same module.
+        val allUnfilteredArcadeTasks = ArcadeTaskDiscovery.discoverTasks(
             repoDir = options.targetDir,
             snapshot = baselineSnapshot,
             openBranches = emptySet(),
             cooldownTaskIds = emptySet(),
         )
+        val allUnfilteredPerfTasks = ArcadeTaskDiscovery.discoverPerformanceTasks(
+            repoDir = options.targetDir,
+            snapshot = baselineSnapshot,
+            openBranches = emptySet(),
+            cooldownTaskIds = emptySet(),
+        )
+        val allUnfilteredTasks = allUnfilteredArcadeTasks + allUnfilteredPerfTasks
         val claimedModules = allUnfilteredTasks
             .filter { it.taskId in options.excludeTaskIds }
             .map { it.module }
@@ -638,16 +648,24 @@ object ArcadeOptimizerMain {
             openBranches = openBranches,
         ) + claimedModules
 
-        val discovered = ArcadeTaskDiscovery.discoverTasks(
-            repoDir = options.targetDir,
-            snapshot = baselineSnapshot,
-            openBranches = openBranches,
-            cooldownTaskIds = cooldownIds + options.excludeTaskIds,
-        ).filter { it.module !in blockedModules }.let { all ->
+        val discovered = when (options.goal) {
+            OptimizerGoal.ARCADE -> ArcadeTaskDiscovery.discoverTasks(
+                repoDir = options.targetDir,
+                snapshot = baselineSnapshot,
+                openBranches = openBranches,
+                cooldownTaskIds = cooldownIds + options.excludeTaskIds,
+            )
+            OptimizerGoal.PERFORMANCE -> ArcadeTaskDiscovery.discoverPerformanceTasks(
+                repoDir = options.targetDir,
+                snapshot = baselineSnapshot,
+                openBranches = openBranches,
+                cooldownTaskIds = cooldownIds + options.excludeTaskIds,
+            )
+        }.filter { it.module !in blockedModules }.let { all ->
             if (options.taskIdFilter != null) all.filter { it.taskId == options.taskIdFilter } else all
         }
 
-        println("Discovered ${discovered.size} eligible task(s) (openBranches=${openBranches.size}, blockedModules=${blockedModules.size}, cooldown=${cooldownIds.size}, claimed=${options.excludeTaskIds.size}): ${discovered.take(5).map { it.taskId }}")
+        println("Discovered ${discovered.size} eligible ${options.goal.cliName} task(s) (openBranches=${openBranches.size}, blockedModules=${blockedModules.size}, cooldown=${cooldownIds.size}, claimed=${options.excludeTaskIds.size}): ${discovered.take(5).map { it.taskId }}")
 
         val (ruliteEngine, ruliteInit) = RuliteKnowledgeEngine.openIfAvailable(
             explicitPath = options.ruliteMcpBin,
@@ -691,7 +709,7 @@ object ArcadeOptimizerMain {
                 val task = selectRotationCandidate(discovered, attemptedTaskIds, attemptedModules) ?: break
                 attemptedTaskIds += task.taskId
                 attemptedModules += task.module
-                println("=== Optimizing ${task.taskId} (${task.module}): ${task.description} ===")
+                println("=== Optimizing [${options.goal.cliName}] ${task.taskId} (${task.module}): ${task.description} ===")
                 val worktreeDir = Files.createTempDirectory("osm-opt-${task.taskId}-")
                 Files.deleteIfExists(worktreeDir)
                 try {
@@ -711,6 +729,7 @@ object ArcadeOptimizerMain {
                             openPr = options.openPr,
                             rulite = ruliteEngine,
                             codeGraphHandle = codeGraphHandle,
+                            goal = options.goal,
                         ),
                     )
                     var finalMetric = res.metric
@@ -722,6 +741,7 @@ object ArcadeOptimizerMain {
                             result = res,
                             baseline = baselineSnapshot,
                             appTokenProvider = appTokenProvider,
+                            goal = options.goal,
                         )
                         finalMetric = finalMetric.copy(prUrl = prUrl)
                         println("OPENED PR: $prUrl")
@@ -866,6 +886,7 @@ object ArcadeOptimizerMain {
         result: OptimizationRunResult,
         baseline: ArcadeRepoSnapshot,
         appTokenProvider: GitHubAppTokenProvider?,
+        goal: OptimizerGoal = OptimizerGoal.ARCADE,
     ): String {
         val token = appTokenProvider?.tokenForForkPr(targetRepo)
             ?: System.getenv(GitHubRestForkPrPort.FORK_PR_TOKEN_ENV)?.takeIf { it.isNotBlank() }
@@ -893,7 +914,13 @@ object ArcadeOptimizerMain {
         val after = result.finalSnapshot ?: baseline
         val prBody = buildString {
             appendLine("## Why")
-            appendLine("Autonomously resolves ARCADE Level-2 finding in `${task.module}`: ${task.description}.")
+            if (goal == OptimizerGoal.PERFORMANCE) {
+                appendLine("Autonomously optimizes JVM/Kotlin hot-path performance in `${task.module}`: ${task.description}.")
+                appendLine()
+                appendLine("- **Optimization summary:** ${result.summary}")
+            } else {
+                appendLine("Autonomously resolves ARCADE Level-2 finding in `${task.module}`: ${task.description}.")
+            }
             appendLine()
             appendLine("## Architectural Impact (Measured ARCADE 2-Level FQN)")
             appendLine("| Metric | Before (`main`) | After (PR) | Delta |")
@@ -904,6 +931,7 @@ object ArcadeOptimizerMain {
             appendLine("| Level-2 Total Smells | `${baseline.totalSmells}` | `${after.totalSmells}` | `${after.totalSmells - baseline.totalSmells}` |")
             appendLine()
             appendLine("## Source Compatibility & Verification")
+            appendLine("- **Goal Lane:** `${goal.cliName}`")
             appendLine("- **Compatibility:** ${result.compatibilityNotes}")
             appendLine("- **Diff size:** `${result.diffStats.changedFiles.size}` file(s), `+${result.diffStats.addedLines}/-${result.diffStats.deletedLines}` lines")
             appendLine("- **Local Hard Gate:** `mvn -B -ntp -pl ${task.module} test spotless:check` **PASS** + downstream `-pl ${task.module} -amd test-compile` **PASS** + `scripts/arcade_check.py --levels both` **PASS** (zero per-module regression)")

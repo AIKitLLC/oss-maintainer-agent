@@ -771,11 +771,19 @@ class CodingWorkspaceTools(
         "-Dmaven.gitcommitid.skip=true",
     )
 
-    fun runArcadeCheck(baseline: ArcadeRepoSnapshot, targetModule: String): Pair<ToolResult, ArcadeRepoSnapshot?> = try {
+    fun runArcadeCheck(
+        baseline: ArcadeRepoSnapshot,
+        targetModule: String,
+        requireStrictImprovement: Boolean = true,
+    ): Pair<ToolResult, ArcadeRepoSnapshot?> = try {
         val snap = arcadeSnapshotRunner(normalizedRoot)
-        val improved = isStrictArcadeImprovement(baseline, snap)
-        val msg = formatCompactArcadeDelta(baseline, snap, targetModule, improved)
-        ToolResult(improved, msg) to snap
+        val passed = if (requireStrictImprovement) {
+            isStrictArcadeImprovement(baseline, snap)
+        } else {
+            isArcadeZeroRegression(baseline, snap)
+        }
+        val msg = formatCompactArcadeDelta(baseline, snap, targetModule, passed)
+        ToolResult(passed, msg) to snap
     } catch (e: Exception) {
         ToolResult(false, "ERROR running ARCADE check: ${Redactor.excerpt(e.message ?: e.javaClass.simpleName, 240)}") to null
     }
@@ -1285,7 +1293,7 @@ class CodingWorkspaceTools(
             "ProcessBuilder" to Regex("\\bProcessBuilder\\s*\\("),
         )
 
-        fun isStrictArcadeImprovement(before: ArcadeRepoSnapshot, after: ArcadeRepoSnapshot): Boolean {
+        fun isArcadeZeroRegression(before: ArcadeRepoSnapshot, after: ArcadeRepoSnapshot): Boolean {
             if (after.specErrors > 0 || after.unmappedEntities > 0) return false
             if (after.specWarnings > before.specWarnings) return false
             if (after.totalCycles > before.totalCycles) return false
@@ -1299,6 +1307,11 @@ class CodingWorkspaceTools(
                 if (afterMod.highSmellCount > prev.highSmellCount) return false
                 if (afterMod.totalSmellCount > prev.totalSmellCount) return false
             }
+            return true
+        }
+
+        fun isStrictArcadeImprovement(before: ArcadeRepoSnapshot, after: ArcadeRepoSnapshot): Boolean {
+            if (!isArcadeZeroRegression(before, after)) return false
             return after.totalCycles < before.totalCycles ||
                 after.totalHighSmells < before.totalHighSmells ||
                 after.totalSmells < before.totalSmells
