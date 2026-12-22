@@ -178,6 +178,10 @@ object ArcadeTaskDiscovery {
      *    with per-package task IDs so one failing package cannot block siblings.
      * 4. Medium-severity single-package `Concern Overload` smells in compact modules (15..220 entities)
      *    to keep total smells dropping cleanly when higher-priority tasks are in cooldown.
+     * 5a. Medium-severity single-package `Concern Overload` smells in mid-sized modules (221..800 entities).
+     * 5b. High-severity single-package `Concern Overload` smells in large modules (801..2500 entities,
+     *     sorted smallest entity count first) so the optimizer never stalls at 0 eligible tasks while
+     *     high/total smells remain.
      */
     fun discoverTasks(
         repoDir: Path,
@@ -190,6 +194,8 @@ object ArcadeTaskDiscovery {
         val smellCandidates = mutableListOf<Triple<Int, ArcadeModuleMetrics, ArcadeSmellEntry>>()
         val expandedHighCandidates = mutableListOf<Triple<Int, ArcadeModuleMetrics, ArcadeSmellEntry>>()
         val mediumSmellCandidates = mutableListOf<Triple<Int, ArcadeModuleMetrics, ArcadeSmellEntry>>()
+        val tier5aMediumMidCandidates = mutableListOf<Triple<Int, ArcadeModuleMetrics, ArcadeSmellEntry>>()
+        val tier5bHighLargeCandidates = mutableListOf<Triple<Int, ArcadeModuleMetrics, ArcadeSmellEntry>>()
 
         for (mod in snapshot.modules) {
             for (smell in mod.smells) {
@@ -214,6 +220,18 @@ object ArcadeTaskDiscovery {
                         smell.affectedComponents.size == 1 &&
                         mod.numEntities in 15..220 -> {
                         mediumSmellCandidates += Triple(mod.numEntities, mod, smell)
+                    }
+                    smell.severity.equals("medium", ignoreCase = true) &&
+                        isConcernOverload &&
+                        smell.affectedComponents.size == 1 &&
+                        mod.numEntities in 221..800 -> {
+                        tier5aMediumMidCandidates += Triple(mod.numEntities, mod, smell)
+                    }
+                    smell.severity.equals("high", ignoreCase = true) &&
+                        isConcernOverload &&
+                        smell.affectedComponents.size == 1 &&
+                        mod.numEntities in 801..2500 -> {
+                        tier5bHighLargeCandidates += Triple(mod.numEntities, mod, smell)
                     }
                 }
             }
@@ -291,6 +309,10 @@ object ArcadeTaskDiscovery {
             compareBy<Triple<Int, ArcadeModuleMetrics, ArcadeSmellEntry>> { it.first }
                 .thenBy { it.second.module }
                 .thenBy { it.third.affectedComponents.firstOrNull().orEmpty() },
+        ) + tier5aMediumMidCandidates.sortedWith(
+            compareBy<Triple<Int, ArcadeModuleMetrics, ArcadeSmellEntry>> { it.first }
+                .thenBy { it.second.module }
+                .thenBy { it.third.affectedComponents.firstOrNull().orEmpty() },
         )) {
             val slug = slugify(mod.module.substringAfterLast('/'))
             val pkgSlug = slugify(smell.affectedComponents.firstOrNull().orEmpty().substringAfterLast('.')).take(16)
@@ -307,6 +329,31 @@ object ArcadeTaskDiscovery {
                 description = "${smell.smellType} [${smell.severity}]: ${smell.affectedComponents.joinToString(", ")}",
                 branchName = branch,
                 prTitle = "refactor(${mod.module.substringAfterLast('/')}): reduce medium ARCADE ${smell.smellType} smell ($pkgSlug)",
+                edgeSummary = pkgSummary,
+            )
+        }
+
+        for ((_, mod, smell) in tier5bHighLargeCandidates.sortedWith(
+            compareBy<Triple<Int, ArcadeModuleMetrics, ArcadeSmellEntry>> { it.first }
+                .thenBy { it.second.module }
+                .thenBy { it.third.affectedComponents.firstOrNull().orEmpty() },
+        )) {
+            val slug = slugify(mod.module.substringAfterLast('/'))
+            val kindSlug = slugify(smell.smellType).take(18)
+            val pkgSlug = slugify(smell.affectedComponents.firstOrNull().orEmpty().substringAfterLast('.')).take(16)
+            val taskId = if (pkgSlug.isEmpty()) "smell-$slug-$kindSlug" else "smell-$slug-$kindSlug-$pkgSlug"
+            val branch = "$branchPrefix$taskId"
+            if (taskId in seenIds || taskId in cooldownTaskIds || branch in openBranches) continue
+            seenIds += taskId
+            val pkgSummary = buildSmellFileSummary(repoDir, mod.module, smell.affectedComponents.toSet())
+            tasks += OptimizationTask(
+                taskId = taskId,
+                taskType = "high_smell",
+                module = mod.module,
+                targetPackages = smell.affectedComponents,
+                description = "${smell.smellType} [${smell.severity}]: ${smell.affectedComponents.joinToString(", ")}",
+                branchName = branch,
+                prTitle = "refactor(${mod.module.substringAfterLast('/')}): reduce ARCADE ${smell.smellType} smell ($pkgSlug)",
                 edgeSummary = pkgSummary,
             )
         }

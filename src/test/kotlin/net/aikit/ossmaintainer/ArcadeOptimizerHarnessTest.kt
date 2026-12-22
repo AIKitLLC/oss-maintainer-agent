@@ -861,4 +861,60 @@ class ArcadeOptimizerHarnessTest {
             tmpDir.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun `discoverTasks adds Tier 5a mid-size medium and Tier 5b large high Concern Overload fallbacks with cooldown and branch exclusion`() {
+        val tmpDir = Files.createTempDirectory("osm-tier5-")
+        try {
+            val snap = ArcadeRepoSnapshot(
+                specErrors = 0,
+                specWarnings = 0,
+                unmappedEntities = 0,
+                modules = listOf(
+                    ArcadeModuleMetrics(
+                        module = "embabel-agent-api",
+                        numEntities = 1400,
+                        smells = listOf(
+                            ArcadeSmellEntry("Concern Overload", "high", listOf("com.embabel.agent.api.common"), "large high"),
+                        ),
+                    ),
+                    ArcadeModuleMetrics(
+                        module = "embabel-agent-rag",
+                        numEntities = 950,
+                        smells = listOf(
+                            ArcadeSmellEntry("Concern Overload", "high", listOf("com.embabel.agent.rag.pipeline"), "smaller large high"),
+                        ),
+                    ),
+                    ArcadeModuleMetrics(
+                        module = "embabel-agent-mid",
+                        numEntities = 400,
+                        smells = listOf(
+                            ArcadeSmellEntry("Concern Overload", "medium", listOf("com.embabel.agent.mid.support"), "mid medium"),
+                            ArcadeSmellEntry("Concern Overload", "medium", listOf("com.embabel.agent.mid.cooled"), "mid medium cooled"),
+                            ArcadeSmellEntry("Concern Overload", "medium", listOf("com.embabel.agent.mid.open"), "mid medium open"),
+                        ),
+                    ),
+                ),
+            )
+            val discovered = ArcadeTaskDiscovery.discoverTasks(
+                repoDir = tmpDir,
+                snapshot = snap,
+                openBranches = setOf("auto/arcade-med-embabel-agent-mid-open"),
+                cooldownTaskIds = setOf("med-embabel-agent-mid-cooled"),
+            )
+            assertEquals(
+                listOf(
+                    "med-embabel-agent-mid-support",
+                    "smell-embabel-agent-rag-concern-overload-pipeline",
+                    "smell-embabel-agent-api-concern-overload-common",
+                ),
+                discovered.map { it.taskId },
+            )
+            assertEquals("medium_smell", discovered[0].taskType)
+            assertEquals("high_smell", discovered[1].taskType)
+            assertEquals("high_smell", discovered[2].taskType)
+        } finally {
+            tmpDir.toFile().deleteRecursively()
+        }
+    }
 }
