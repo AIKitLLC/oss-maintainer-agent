@@ -311,6 +311,12 @@ object OssMaintainerCli {
             net.aikit.ossmaintainer.harness.ArcadeOptimizerMain.dispatchViaGitHubApp()
             return
         }
+        if (args.any { it == "--dispatch-performance-optimizer" }) {
+            net.aikit.ossmaintainer.harness.ArcadeOptimizerMain.dispatchViaGitHubApp(
+                eventType = "performance-optimize",
+            )
+            return
+        }
         if (args.any { it == "--dispatch-speed-loop" }) {
             net.aikit.ossmaintainer.harness.ArcadeOptimizerMain.dispatchViaGitHubApp(
                 eventType = net.aikit.ossmaintainer.harness.ArcadeOptimizerMain.ARCADE_SPEED_LOOP_EVENT,

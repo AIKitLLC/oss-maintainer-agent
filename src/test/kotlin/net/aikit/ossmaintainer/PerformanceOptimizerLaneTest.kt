@@ -265,12 +265,28 @@ class PerformanceOptimizerLaneTest {
         val badSecretIf = Regex("""(?m)^\s*if:.*\bsecrets\.""").findAll(perfWf).toList()
         assertTrue(badSecretIf.isEmpty(), "Found forbidden secrets.* inside if: in performance-optimizer.yml")
 
-        // Speed loop must review & auto-merge auto/perf- branches alongside auto/arcade- and auto/fix-
+        // Speed loop must review, auto-merge, and speed-dispatch auto/perf- branches alongside auto/arcade- and auto/fix-
         val speedLoopWf = Files.readString(Path.of(".github/workflows/arcade-speed-loop.yml"))
         assertTrue(speedLoopWf.contains("""startswith("auto/perf-")"""), "Speed loop precheck must include auto/perf-")
         assertTrue(
             speedLoopWf.contains("--auto-merge-branch-prefixes=auto/arcade-,auto/fix-,auto/perf-"),
             "Speed loop auto-merge prefixes must include auto/perf-",
+        )
+        assertTrue(
+            speedLoopWf.contains("--dispatch-performance-optimizer"),
+            "Speed loop must fast-dispatch performance-optimizer lane after merging an auto/perf-* PR",
+        )
+
+        // Zero deprecated Node 20 actions/cache@v4 pins across workflows
+        val staleCacheWorkflows = Files.list(Path.of(".github/workflows")).use { s ->
+            s.filter { it.toString().endsWith(".yml") }
+                .filter { Files.readString(it).contains("actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830") }
+                .map { it.fileName.toString() }
+                .toList()
+        }
+        assertTrue(
+            staleCacheWorkflows.isEmpty(),
+            "Found deprecated Node 20 actions/cache@v4 pins in: $staleCacheWorkflows",
         )
     }
 }
