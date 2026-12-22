@@ -6,12 +6,47 @@
     "ahead" : 102,
     "behind" : 2,
     "inSync" : false,
-    "checkedAt" : "2026-12-22T10:01:24.528696009Z"
+    "checkedAt" : "2026-12-22T10:41:21.528775562Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-22T10:01:25.695766692Z",
+    "checkedAt" : "2026-12-22T10:41:22.585666668Z",
     "recentCiRuns" : [ {
+      "id" : 51035876109,
+      "workflowName" : "Build",
+      "status" : "completed",
+      "conclusion" : "skipped",
+      "createdAt" : "2026-12-22T10:36:50Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51035876109"
+    }, {
+      "id" : 51035875047,
+      "workflowName" : "CI (full)",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-22T10:36:50Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51035875047"
+    }, {
+      "id" : 51035874969,
+      "workflowName" : "Redteam Doctrine Gate",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-22T10:36:50Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51035874969"
+    }, {
+      "id" : 51035874926,
+      "workflowName" : "Arcade Architecture Analysis",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-22T10:36:50Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51035874926"
+    }, {
+      "id" : 51035870857,
+      "workflowName" : "Build",
+      "status" : "completed",
+      "conclusion" : "skipped",
+      "createdAt" : "2026-12-22T10:36:49Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51035870857"
+    }, {
       "id" : 51025144281,
       "workflowName" : "Deploy Snapshots",
       "status" : "completed",
@@ -46,43 +81,16 @@
       "conclusion" : "success",
       "createdAt" : "2026-12-22T09:42:32Z",
       "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51025132304"
-    }, {
-      "id" : 51023007885,
-      "workflowName" : "Build",
-      "status" : "completed",
-      "conclusion" : "skipped",
-      "createdAt" : "2026-12-22T09:31:39Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51023007885"
-    }, {
-      "id" : 51023006475,
-      "workflowName" : "Arcade Architecture Analysis",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-22T09:31:38Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51023006475"
-    }, {
-      "id" : 51023006388,
-      "workflowName" : "Redteam Doctrine Gate",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-22T09:31:38Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51023006388"
-    }, {
-      "id" : 51023006253,
-      "workflowName" : "CI (full)",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-22T09:31:38Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51023006253"
-    }, {
-      "id" : 51023001165,
-      "workflowName" : "Build",
-      "status" : "completed",
-      "conclusion" : "skipped",
-      "createdAt" : "2026-12-22T09:31:37Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51023001165"
     } ],
     "pullRequests" : [ {
+      "number" : 91,
+      "state" : "open",
+      "merged" : false,
+      "headBranch" : "auto/arcade-med-embabel-agent-rag-core-support",
+      "updatedAt" : "2026-12-22T10:41:02Z",
+      "titleExcerpt" : "refactor(embabel-agent-rag-core): reduce medium ARCADE Concern Overload smell (support)",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/pull/91"
+    }, {
       "number" : 90,
       "state" : "closed",
       "merged" : true,
@@ -821,12 +829,12 @@
     "number" : 2315,
     "url" : "https://github.com/embabel/embabel-agent/issues/2315",
     "kind" : "BUG",
-    "score" : 0.9714285714285715,
+    "score" : 0.9666666666666668,
     "commentCount" : 4,
     "injectionSuspected" : false,
     "coveredByForkPr" : 10,
     "titleExcerpt" : "ThinkingBlockOrderingInterceptor fails with NoSuchMethodError on Anthropic Java SDK 3.x (HttpRequest.body() now returns ",
-    "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: NoSuchMethodError caused by a binary compatibility break in the Anthropic Java SDK 3", "updated 5 day(s) ago" ]
+    "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: NoSuchMethodError caused by a binary compatibility break in the Anthropic Java SDK 3", "updated 6 day(s) ago" ]
   }, {
     "rank" : 3,
     "number" : 2312,
@@ -1490,13 +1498,13 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-22T10:02:23.724239811Z",
-    "durationMs" : 65580,
+    "completedAt" : "2026-12-22T10:43:19.899873517Z",
+    "durationMs" : 123244,
     "cacheHits" : 41,
     "cacheMisses" : 15,
     "cacheHitRate" : 0.7321428571428571,
     "cacheEntries" : 144,
-    "llmCallsUsed" : 15,
+    "llmCallsUsed" : 16,
     "maxLlmCallsPerDay" : 100,
     "authMode" : "github-app",
     "stateBranch" : "triage-state",
@@ -1506,25 +1514,25 @@
     "rolling30d" : {
       "windowDays" : 30,
       "runCount" : 501,
-      "p50DurationMs" : 61957,
-      "p95DurationMs" : 122515,
-      "avgCacheHitRate" : 0.9067725460015392,
-      "totalLlmCallsUsed" : 2821,
-      "totalLlmCallsSaved" : 26277,
+      "p50DurationMs" : 62420,
+      "p95DurationMs" : 122625,
+      "avgCacheHitRate" : 0.9057514693534845,
+      "totalLlmCallsUsed" : 2850,
+      "totalLlmCallsSaved" : 26247,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 153267.12,
-      "projectedMonthlyGibSeconds" : 76633.56,
-      "freeTierVcpuPercent" : 85.1484,
-      "freeTierGibPercent" : 21.2871,
+      "projectedMonthlyVcpuSeconds" : 154267.2,
+      "projectedMonthlyGibSeconds" : 77133.6,
+      "freeTierVcpuPercent" : 85.70400000000001,
+      "freeTierGibPercent" : 21.426000000000002,
       "budgetWarning" : true
     }
   },
   "arcadeHealth" : {
     "repo" : "AIKitLLC/embabel-agent",
-    "commitSha" : "7ca4910b765092871729057f2fd620ce71cc074a",
-    "workflowRunId" : 51025132347,
-    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51025132347",
-    "analyzedAt" : "2026-12-22T09:42:51.628242Z",
+    "commitSha" : "1ce60dfc0bd70b1161b145b7c3233f2dc9377f3b",
+    "workflowRunId" : 51035874926,
+    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51035874926",
+    "analyzedAt" : "2026-12-22T10:37:17.100837Z",
     "components" : 52,
     "entities" : 7246,
     "edges" : 44271,
@@ -1542,13 +1550,13 @@
       "Link/Upstream Overload" : 2
     },
     "level1HighSmells" : 8,
-    "level2TotalSmells" : 77,
+    "level2TotalSmells" : 76,
     "level2HighSmells" : 37,
     "level2CyclicDependencies" : 2,
     "level2CleanModules" : 44,
     "delta" : {
       "baselineCommitSha" : "7ec616a16272d5930683bafa90fe9faf3a425b90",
-      "snapshotCount" : 107,
+      "snapshotCount" : 108,
       "balancedScoreDelta" : 0.037099999999999966,
       "principleAlignmentDelta" : -1.9999999999997797E-4,
       "totalSmellsDelta" : -9,
@@ -1568,10 +1576,19 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-22T10:01:23.550424584Z",
+    "checkedAt" : "2026-12-22T10:43:19.896385671Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-,auto/fix-",
-    "scannedOpenPrs" : 0,
-    "outcomes" : [ ]
+    "scannedOpenPrs" : 1,
+    "outcomes" : [ {
+      "prNumber" : 91,
+      "url" : "https://github.com/AIKitLLC/embabel-agent/pull/91",
+      "headBranch" : "auto/arcade-med-embabel-agent-rag-core-support",
+      "headSha" : "01733fb0514f6d6f74c6f7f3e61230de4a948fcc",
+      "auditStatus" : "APPROVED",
+      "actionTaken" : "MERGED",
+      "branchDeleted" : true,
+      "summary" : "4/4 CI + audit passed; marked ready & squash-merged (branch deleted)"
+    } ]
   }
 }
