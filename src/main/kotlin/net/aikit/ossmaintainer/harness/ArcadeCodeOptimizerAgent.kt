@@ -47,14 +47,17 @@ data class OptimizationRunRequest(
     val openPr: Boolean = false,
     val rulite: RuliteKnowledgeEngine? = null,
     val codeGraphHandle: String? = null,
+    val maxStagnantAttempts: Int = DEFAULT_MAX_STAGNANT_ATTEMPTS,
 ) {
     init {
         require(maxTurns in 1..MAX_TURNS_LIMIT) { "maxTurns must be 1..$MAX_TURNS_LIMIT" }
+        require(maxStagnantAttempts >= 1) { "maxStagnantAttempts must be >= 1" }
     }
 
     companion object {
         const val MAX_TURNS_LIMIT = 100
         const val DEFAULT_MAX_TURNS = 100
+        const val DEFAULT_MAX_STAGNANT_ATTEMPTS = 3
 
         fun maxFilesForTask(taskType: String): Int =
             if (taskType == "cycle") ForkPrReviewRequest.DEFAULT_CYCLE_MAX_FILES else ForkPrReviewRequest.DEFAULT_MAX_FILES
@@ -63,6 +66,23 @@ data class OptimizationRunRequest(
             if (taskType == "cycle") ForkPrReviewRequest.DEFAULT_CYCLE_MAX_CHANGED_LINES else ForkPrReviewRequest.DEFAULT_MAX_CHANGED_LINES
     }
 }
+
+data class TargetDiagnosis(
+    val taskId: String,
+    val module: String,
+    val reason: String,
+    val stagnantChecks: Int,
+    val smellSwapDetected: Boolean,
+    val turnsUsed: Int,
+    val baselineCycles: Int,
+    val lastCycles: Int,
+    val baselineHighSmells: Int,
+    val lastHighSmells: Int,
+    val baselineTotalSmells: Int,
+    val lastTotalSmells: Int,
+    val topSmells: List<String>,
+    val recommendation: String,
+)
 
 data class OptimizationRunResult(
     val metric: HarnessRunMetric,
@@ -78,6 +98,8 @@ data class OptimizationRunResult(
     val completionTokens: Int = 0,
     val promptCacheHitTokens: Int = 0,
     val promptCacheMissTokens: Int = 0,
+    val diagnosis: TargetDiagnosis? = null,
+    val shouldRotateTarget: Boolean = false,
 ) {
     val promptCacheHitRatePct: Double
         get() {
@@ -107,6 +129,7 @@ class ArcadeCodeOptimizerAgent(
     private val clock: Clock = Clock.systemUTC(),
     private val transientLlmRetryBackoffMs: Long = 3_000L,
     private val deepSeekReasoningEffort: String? = null,
+    private val arcadeSnapshotRunner: (Path) -> ArcadeRepoSnapshot = { ArcadeTaskDiscovery.runArcadeSnapshot(it) },
 ) {
     private val mapper: JsonMapper = JsonMapper.builder().build()
     private val codegraphToolNames = setOf("graph_lookup", "graph_blast_radius", "semantic_search")
@@ -152,6 +175,7 @@ class ArcadeCodeOptimizerAgent(
             allowedModulePrefix = request.task.module,
             rulite = request.rulite,
             codeGraphHandle = request.codeGraphHandle,
+            arcadeSnapshotRunner = arcadeSnapshotRunner,
         )
         val systemPrompt = InstructionRegistry.renderSystemPrompt(
             profile = request.instructionProfile,
@@ -172,6 +196,13 @@ class ArcadeCodeOptimizerAgent(
         var passedHardGate = false
         var failureCategory = ""
         var outcome = HarnessRunMetric.OUTCOME_FAILED_BUDGET
+        var consecutiveNonImprovingArcade = 0
+        var smellSwapDetected = false
+        var prevSmellTypesSig: String? = null
+        var prevTotalSmells: Int? = null
+        val seenNonImprovingStates = mutableSetOf<String>()
+        var stagnationTriggered = false
+        var targetDiagnosis: TargetDiagnosis? = null
 
         val taskHeader = buildString {
             appendLine("## Assigned Optimization Task")
@@ -344,12 +375,79 @@ class ArcadeCodeOptimizerAgent(
                     else -> compactObservation(toolName, toolOutcome.result.output)
                 }
                 turnObsParts += "[$toolName -> ${if (toolOutcome.result.ok) "OK" else "FAIL"}]\n$boundedObs"
+                if (toolName == "run_arcade" && toolOutcome.snapshot != null) {
+                    val snap = toolOutcome.snapshot
+                    if (CodingWorkspaceTools.isStrictArcadeImprovement(request.baselineSnapshot, snap)) {
+                        consecutiveNonImprovingArcade = 0
+                        smellSwapDetected = false
+                        prevSmellTypesSig = null
+                        prevTotalSmells = null
+                    } else {
+                        consecutiveNonImprovingArcade++
+                        val typesSig = arcadeSmellTypesSignature(snap, request.task.module)
+                        val stateSig = arcadeStateSignature(snap, request.task.module)
+                        if (consecutiveNonImprovingArcade >= 2 &&
+                            snap.totalSmells >= request.baselineSnapshot.totalSmells &&
+                            (
+                                stateSig in seenNonImprovingStates ||
+                                    (prevSmellTypesSig != null && prevSmellTypesSig != typesSig && snap.totalSmells >= (prevTotalSmells ?: Int.MAX_VALUE))
+                                )
+                        ) {
+                            smellSwapDetected = true
+                        }
+                        seenNonImprovingStates += stateSig
+                        prevSmellTypesSig = typesSig
+                        prevTotalSmells = snap.totalSmells
+
+                        if (consecutiveNonImprovingArcade >= request.maxStagnantAttempts) {
+                            val resetRes = tools.resetWorktreeHard()
+                            stagnationTriggered = true
+                            val topSmells = CodingWorkspaceTools.formatTopSmells(
+                                snap.moduleMetrics(request.task.module)?.smells?.takeIf { it.isNotEmpty() }
+                                    ?: snap.modules.flatMap { it.smells },
+                                limit = 5,
+                            )
+                            val reason = if (smellSwapDetected) {
+                                "Smell-swap loop detected across $consecutiveNonImprovingArcade non-improving run_arcade checks (total smells stayed >= baseline ${request.baselineSnapshot.totalSmells})."
+                            } else {
+                                "Stagnation early-stop after $consecutiveNonImprovingArcade consecutive non-improving run_arcade checks."
+                            }
+                            val recommendation = if (smellSwapDetected) {
+                                "Avoid splitting into <3-entity subpackages (use inspect_package_entities first); keep cohesive types together or pick a lower-coupling target."
+                            } else {
+                                "Rotate to next eligible module; reconsider decomposition strategy before retrying ${request.task.taskId}."
+                            }
+                            targetDiagnosis = TargetDiagnosis(
+                                taskId = request.task.taskId,
+                                module = request.task.module,
+                                reason = reason,
+                                stagnantChecks = consecutiveNonImprovingArcade,
+                                smellSwapDetected = smellSwapDetected,
+                                turnsUsed = turn,
+                                baselineCycles = request.baselineSnapshot.totalCycles,
+                                lastCycles = snap.totalCycles,
+                                baselineHighSmells = request.baselineSnapshot.totalHighSmells,
+                                lastHighSmells = snap.totalHighSmells,
+                                baselineTotalSmells = request.baselineSnapshot.totalSmells,
+                                lastTotalSmells = snap.totalSmells,
+                                topSmells = topSmells,
+                                recommendation = recommendation,
+                            )
+                            failureCategory = if (smellSwapDetected) "stagnation_smell_swap" else "stagnation_early_stop"
+                            outcome = HarnessRunMetric.OUTCOME_FAILED_ARCADE
+                            turnObsParts += "[STAGNATION_EARLY_STOP] $reason Reset: ${resetRes.output}. Rotating to next target."
+                            turnLog += "Turn $turn [${turnToolsUsed.joinToString("+")} -> STAGNATION_EARLY_STOP]: $reason (resetOk=${resetRes.ok})"
+                            logTurnHeartbeat(turn, request.maxTurns, request.task.taskId, "stagnation_early_stop")
+                            break
+                        }
+                    }
+                }
                 // Stop batch early if an edit/maven step fails so the model sees the exact error immediately
                 if (!toolOutcome.result.ok && toolName in setOf("edit_file", "create_file", "run_maven")) {
                     break
                 }
             }
-            if (finishTriggeredAndPassed) {
+            if (finishTriggeredAndPassed || stagnationTriggered) {
                 break
             }
             if (turnObsParts.isNotEmpty()) {
@@ -363,6 +461,7 @@ class ArcadeCodeOptimizerAgent(
         // without an extra turn left to invoke `finish`, still run the full ironclad Hard Gate!
         var finalDiff = tools.gitDiffStats()
         if (!passedHardGate &&
+            !stagnationTriggered &&
             outcome != HarnessRunMetric.OUTCOME_FAILED_LLM &&
             finalDiff.changedFiles.isNotEmpty() &&
             latestSnapshot != null &&
@@ -445,6 +544,8 @@ class ArcadeCodeOptimizerAgent(
             completionTokens = totalCompletionTokens,
             promptCacheHitTokens = totalPromptCacheHitTokens,
             promptCacheMissTokens = totalPromptCacheMissTokens,
+            diagnosis = targetDiagnosis,
+            shouldRotateTarget = stagnationTriggered,
         )
     }
 
@@ -465,6 +566,26 @@ class ArcadeCodeOptimizerAgent(
                 maxResults = args.path("maxResults").asInt(60),
             ),
         )
+        "inspect_package_entities" -> {
+            val filesNode = args.path("filesToMove").takeIf { it.isArray } ?: args.path("files")
+            val filesToMove: List<String> = if (filesNode.isArray) {
+                buildList {
+                    for (item in filesNode) {
+                        val s = item.asString("").trim()
+                        if (s.isNotEmpty()) add(s)
+                    }
+                }
+            } else {
+                emptyList()
+            }
+            ToolExecOutcome(
+                tools.inspectPackageEntities(
+                    pkgName = args.path("package").asString(args.path("pkg").asString("")),
+                    proposedSubpackage = args.path("proposedSubpackage").asString(args.path("subpackage").asString("")),
+                    filesToMove = filesToMove,
+                ),
+            )
+        }
         "search_code" -> ToolExecOutcome(
             tools.searchCode(
                 query = args.path("query").asString(""),
@@ -801,11 +922,29 @@ class ArcadeCodeOptimizerAgent(
         return out
     }
 
+    private fun arcadeSmellTypesSignature(snap: ArcadeRepoSnapshot, targetModule: String): String {
+        val smells = snap.moduleMetrics(targetModule)?.smells?.takeIf { it.isNotEmpty() }
+            ?: snap.modules.flatMap { it.smells }
+        return smells.map { "${it.severity.lowercase()}:${it.smellType.lowercase()}" }
+            .sorted()
+            .joinToString(",")
+    }
+
+    private fun arcadeStateSignature(snap: ArcadeRepoSnapshot, targetModule: String): String {
+        val mod = snap.moduleMetrics(targetModule)
+        val c = mod?.cycleCount ?: snap.totalCycles
+        val h = mod?.highSmellCount ?: snap.totalHighSmells
+        val t = mod?.totalSmellCount ?: snap.totalSmells
+        return "c=$c|h=$h|t=$t|types=${arcadeSmellTypesSignature(snap, targetModule)}"
+    }
+
     private fun compactObservation(toolName: String, raw: String): String {
         val cap = when (toolName) {
             "read_file" -> 16_000
             "search_code" -> 6_000
             "run_maven" -> 6_000
+            "inspect_package_entities" -> 4_000
+            "run_arcade" -> 3_200
             else -> 2_400
         }
         return if (raw.length <= cap) raw else raw.take(cap) + "\n... (truncated ${raw.length - cap} chars)"

@@ -39,6 +39,34 @@ All **12 canonical Vital Gates** (including 4 Defect Invariants and 3 Dogfood/`r
 | Ext. Supply-Chain Hygiene | `GATE-SUPPLYCHAIN-HYGIENE` | | | | [ ] | |
 | Custom Runtime Gate(s) | `GATE-CUSTOM-*` | | | | [ ] | `maintainers/<project>/maintainer.yaml` |
 
+### 2b. 20-Vital Before → After Summary (`V01`–`V20`)
+
+Matches `AgentFrameworkVitals.DEFINITIONS` (`triage-state/vitals-baseline.json`). Maintain `--min-cache-rate=95.0 --enforce-ratchet` and zero regression on `V17`/`V18` (`criticalNoRegress`).
+
+| ID | Vital | Level | Axis | Weight | Before | After | Delta | Status |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| `V01` | BalancedArchitectureScore | L1 | Arch | `0.06` | | | | [ ] |
+| `V02` | Acyclic Dependency Ratio | L1 | Arch | `0.05` | | | | [ ] |
+| `V03` | Smell Reduction Rate | L1 | Arch | `0.05` | | | | [ ] |
+| `V04` | Codegraph MCP Coverage | L1 | Arch | `0.04` | | | | [ ] |
+| `V05` | LLM Prompt Cache Hit Rate | L2 | SKY | `0.06` | | | | [ ] |
+| `V06` | Task Completion Rate | L2 | Goals | `0.06` | | | | [ ] |
+| `V07` | Turn Efficiency Score | L2 | Goals | `0.05` | | | | [ ] |
+| `V08` | Compile First-Pass Rate | L2 | Goals | `0.04` | | | | [ ] |
+| `V09` | Primary LLM Hit Rate (`deepseek-flash`) | L2 | SKY | `0.04` | | | | [ ] |
+| `V10` | CI Pass Rate | L3 | Gates | `0.06` | | | | [ ] |
+| `V11` | CI Cancel Stability | L3 | Gates | `0.04` | | | | [ ] |
+| `V12` | CI Cache Hit Rate | L3 | Rules | `0.05` | | | | [ ] |
+| `V13` | CI Speed Index | L3 | Gates | `0.05` | | | | [ ] |
+| `V14` | Diff Budget Compliance | L3 | Rules | `0.05` | | | | [ ] |
+| `V15` | Sync Freshness (`M-SYNC-LAG`) | L4 | WHY | `0.03` | | | | [ ] |
+| `V16` | PR Merge Velocity | L4 | WHY | `0.04` | | | | [ ] |
+| `V17` | Redteam Doctrine Pass Rate *(no-regress)* | L4 | Sec | `0.08` | | | | [ ] |
+| `V18` | Defect Invariant Coverage *(no-regress)* | L4 | Sec | `0.07` | | | | [ ] |
+| `V19` | Self-Rebuild Dogfood Health | L4 | WHY | `0.04` | | | | [ ] |
+| `V20` | Cross-Framework Learning Density | L4 | WHY | `0.04` | | | | [ ] |
+| **ALL** | **Composite Weighted Score / KV-Prefix Cache** | **L1–L4** | **7 Axes** | **`1.00`** | | | | [ ] |
+
 ## 3. Cross-Reference & Learning
 
 See [`docs/CROSS-LEARNING-TAXONOMY.md`](../docs/CROSS-LEARNING-TAXONOMY.md), [`docs/POLYGLOT-DOGFOOD-AND-CODEGRAPH.md`](../docs/POLYGLOT-DOGFOOD-AND-CODEGRAPH.md), [`docs/ECOSYSTEM.md`](../docs/ECOSYSTEM.md), and [`registry.yaml`](../registry.yaml).

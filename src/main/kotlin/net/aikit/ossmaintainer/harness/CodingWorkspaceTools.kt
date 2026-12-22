@@ -51,6 +51,7 @@ class CodingWorkspaceTools(
     private val env: Map<String, String> = System.getenv(),
     private val rulite: RuliteKnowledgeEngine? = null,
     private val codeGraphHandle: String? = null,
+    private val arcadeSnapshotRunner: (Path) -> ArcadeRepoSnapshot = { ArcadeTaskDiscovery.runArcadeSnapshot(it) },
 ) {
     private val normalizedRoot: Path = repoRoot.toAbsolutePath().normalize()
     private val normalizedModulePrefix: String = allowedModulePrefix.trim('/').let { if (it.isEmpty()) "" else "$it/" }
@@ -153,6 +154,228 @@ class CodingWorkspaceTools(
                 }
         }
         return ToolResult(true, if (out.isEmpty()) "(empty)" else out.joinToString("\n"))
+    }
+
+    private data class SourceFileInfo(
+        val relPath: String,
+        val path: Path,
+        val pkg: String,
+        val content: String,
+        val topLevelSymbols: List<String>,
+        val nestedEntityCount: Int,
+        val imports: List<String>,
+    )
+
+    /**
+     * Inspects top-level & nested entity counts and cross-package dependency edges for [pkgName]
+     * inside the allowed module. Optionally simulates relocating [filesToMove] into
+     * [proposedSubpackage] and emits upfront warnings for `<3`-entity subpackages
+     * (`Scattered Parasitic Functionality`), parent->child dependencies, cycles, and SPI files.
+     */
+    fun inspectPackageEntities(
+        pkgName: String,
+        proposedSubpackage: String = "",
+        filesToMove: List<String> = emptyList(),
+    ): ToolResult {
+        val targetPkg = pkgName.trim()
+        if (targetPkg.isEmpty()) {
+            return ToolResult(false, "ERROR: 'package' parameter is required (e.g. 'com.embabel.agent.autoconfigure.platform')")
+        }
+        val moduleRoot = if (allowedModulePrefix.isBlank()) {
+            normalizedRoot
+        } else {
+            normalizedRoot.resolve(allowedModulePrefix.trim('/')).normalize()
+        }
+        if (!Files.isDirectory(moduleRoot)) {
+            return ToolResult(false, "ERROR: Module directory not found: '$allowedModulePrefix'")
+        }
+
+        val allSources = mutableListOf<SourceFileInfo>()
+        Files.walk(moduleRoot).use { stream ->
+            for (p in stream) {
+                if (!p.isRegularFile() || isIgnoredPath(p)) continue
+                val rel = normalizedRoot.relativize(p).toString().replace('\\', '/')
+                if (!rel.contains("/src/main/") && !rel.startsWith("src/main/")) continue
+                val ext = p.extension.lowercase()
+                if (ext != "kt" && ext != "java") continue
+                val text = try {
+                    Files.readString(p)
+                } catch (_: Exception) {
+                    continue
+                }
+                val pkg = extractPackageName(text) ?: derivePackageFromPath(rel) ?: continue
+                val imports = extractImportLines(text)
+                val topLevel = extractTopLevelSymbols(text)
+                val nested = countNestedEntities(text)
+                allSources += SourceFileInfo(rel, p, pkg, text, topLevel, nested, imports)
+            }
+        }
+
+        val pkgFiles = allSources.filter { it.pkg == targetPkg }.sortedBy { it.relPath }
+        if (pkgFiles.isEmpty()) {
+            val subCount = allSources.count { it.pkg.startsWith("$targetPkg.") }
+            return ToolResult(
+                false,
+                "ERROR: No main Kotlin/Java files found directly in package '$targetPkg' (subpackage files=$subCount).",
+            )
+        }
+
+        val subPkgPrefix = "$targetPkg."
+        val subPkgSummary = allSources
+            .filter { it.pkg.startsWith(subPkgPrefix) }
+            .groupBy { it.pkg }
+            .toSortedMap()
+
+        val allPkgsInModule = allSources.map { it.pkg }.toSet()
+        val outgoing = sortedSetOf<String>()
+        val incoming = sortedSetOf<String>()
+        val targetSymbols = pkgFiles.flatMap { it.topLevelSymbols }.toSet()
+
+        for (sf in pkgFiles) {
+            for (imp in sf.imports) {
+                val matchedPkg = resolveImportedPackage(imp, allPkgsInModule)
+                if (matchedPkg != null && matchedPkg != targetPkg) {
+                    outgoing += matchedPkg
+                }
+            }
+        }
+        for (sf in allSources) {
+            if (sf.pkg == targetPkg) continue
+            val importsTarget = sf.imports.any { imp ->
+                resolveImportedPackage(imp, allPkgsInModule) == targetPkg ||
+                    imp.startsWith("$targetPkg.") && imp.removePrefix("$targetPkg.").substringBefore('.') in targetSymbols
+            }
+            if (importsTarget) {
+                incoming += sf.pkg
+            }
+        }
+
+        val totalTopLevel = pkgFiles.sumOf { it.topLevelSymbols.size }
+        val totalNested = pkgFiles.sumOf { it.nestedEntityCount }
+        val warnings = mutableListOf<String>()
+
+        val subPkgClean = proposedSubpackage.trim()
+        val moveTokens = filesToMove.map { it.trim().replace('\\', '/') }.filter { it.isNotEmpty() }
+        var moveSection = ""
+        if (subPkgClean.isNotEmpty() || moveTokens.isNotEmpty()) {
+            val matchedToMove = if (moveTokens.isEmpty()) {
+                emptyList()
+            } else {
+                pkgFiles.filter { sf ->
+                    val fileName = sf.path.fileName.toString()
+                    val stem = fileName.substringBeforeLast('.')
+                    moveTokens.any { tok ->
+                        sf.relPath == tok || sf.relPath.endsWith("/$tok") || fileName == tok || stem == tok
+                    }
+                }
+            }
+            val effectiveSubPkg = subPkgClean.ifEmpty { "$targetPkg.internal" }
+            val existingInSub = allSources.filter { it.pkg == effectiveSubPkg }
+            val movedPaths = matchedToMove.map { it.relPath }.toSet()
+            val remainingInTarget = pkgFiles.filterNot { it.relPath in movedPaths }
+
+            val movedTopLevel = matchedToMove.sumOf { it.topLevelSymbols.size }
+            val movedNested = matchedToMove.sumOf { it.nestedEntityCount }
+            val subTotalTopLevel = existingInSub.sumOf { it.topLevelSymbols.size } + movedTopLevel
+            val remainingTopLevel = remainingInTarget.sumOf { it.topLevelSymbols.size }
+
+            val movedSymbols = matchedToMove.flatMap { it.topLevelSymbols }.toSet()
+            val remainingSymbols = remainingInTarget.flatMap { it.topLevelSymbols }.toSet()
+            val parentRefsChild = movedSymbols.isNotEmpty() && remainingInTarget.any { sf ->
+                val body = stripPackageAndImports(sf.content)
+                movedSymbols.any { sym -> Regex("""\b${Regex.escape(sym)}\b""").containsMatchIn(body) }
+            }
+            val childRefsParent = remainingSymbols.isNotEmpty() && matchedToMove.any { sf ->
+                val body = stripPackageAndImports(sf.content)
+                remainingSymbols.any { sym -> Regex("""\b${Regex.escape(sym)}\b""").containsMatchIn(body) }
+            }
+
+            if (effectiveSubPkg.startsWith(subPkgPrefix) && subTotalTopLevel < MIN_COHESIVE_PACKAGE_ENTITIES) {
+                warnings += "WARNING: Scattered Parasitic Functionality risk — proposed subpackage '$effectiveSubPkg' has only $subTotalTopLevel top-level entities (<$MIN_COHESIVE_PACKAGE_ENTITIES). Group >=$MIN_COHESIVE_PACKAGE_ENTITIES cohesive entities or avoid splitting."
+            }
+            if (matchedToMove.isNotEmpty() && remainingTopLevel in 1 until MIN_COHESIVE_PACKAGE_ENTITIES) {
+                warnings += "WARNING: Over-splitting risk — leaving only $remainingTopLevel top-level entities (<$MIN_COHESIVE_PACKAGE_ENTITIES) in '$targetPkg'."
+            }
+            if (parentRefsChild && childRefsParent) {
+                warnings += "WARNING: Parent<->Child CYCLE risk — '$targetPkg' and '$effectiveSubPkg' reference each other's symbols!"
+            } else if (parentRefsChild) {
+                warnings += "WARNING: Parent->Child dependency — remaining files in '$targetPkg' reference moved symbols in '$effectiveSubPkg' (increases coupling / Scattered Parasitic Functionality risk)."
+            }
+            for (sf in matchedToMove) {
+                val reg = MetaInfSpiGuard.findRegisteredSymbol(
+                    inModuleMetaInfFqns,
+                    sf.path,
+                    sf.pkg,
+                    sf.content,
+                    ::extractTopLevelSymbols,
+                )
+                if (reg != null) {
+                    warnings += "WARNING: SPI contract — '${reg.first}' in '${sf.relPath}' is registered in '${reg.second}'; do NOT move it."
+                }
+            }
+            moveSection = buildString {
+                appendLine()
+                appendLine("Proposed Move -> `$effectiveSubPkg`:")
+                appendLine("- Matched files to move: ${matchedToMove.size}/${moveTokens.size} (topLevel=$movedTopLevel, nested=$movedNested)")
+                appendLine("- Projected `$effectiveSubPkg` top-level entities: $subTotalTopLevel (existing=${existingInSub.sumOf { it.topLevelSymbols.size }}, moved=$movedTopLevel)")
+                appendLine("- Remaining `$targetPkg` top-level entities: $remainingTopLevel (files=${remainingInTarget.size})")
+                appendLine("- Simulated edges: parent->child=$parentRefsChild, child->parent=$childRefsParent")
+            }
+        } else {
+            for ((sub, files) in subPkgSummary) {
+                val subTop = files.sumOf { it.topLevelSymbols.size }
+                if (subTop < MIN_COHESIVE_PACKAGE_ENTITIES) {
+                    warnings += "WARNING: Existing subpackage '$sub' has only $subTop top-level entities (<$MIN_COHESIVE_PACKAGE_ENTITIES) — Scattered Parasitic Functionality risk."
+                }
+            }
+        }
+
+        val out = buildString {
+            appendLine("Package: `$targetPkg` (files=${pkgFiles.size}, topLevel=$totalTopLevel, nested=$totalNested)")
+            pkgFiles.take(30).forEach { sf ->
+                val syms = sf.topLevelSymbols.take(6).joinToString(",") + if (sf.topLevelSymbols.size > 6) ",..." else ""
+                appendLine("  - ${sf.path.fileName}: topLevel=${sf.topLevelSymbols.size} [$syms], nested=${sf.nestedEntityCount}")
+            }
+            if (pkgFiles.size > 30) {
+                appendLine("  - ... (${pkgFiles.size - 30} more files omitted)")
+            }
+            if (subPkgSummary.isNotEmpty()) {
+                appendLine("Existing Subpackages (${subPkgSummary.size}):")
+                subPkgSummary.entries.take(10).forEach { (sub, files) ->
+                    appendLine("  - $sub: files=${files.size}, topLevel=${files.sumOf { it.topLevelSymbols.size }}, nested=${files.sumOf { it.nestedEntityCount }}")
+                }
+            }
+            appendLine("Cross-Package Edges (in-module):")
+            appendLine("  - outgoing (${outgoing.size}): ${if (outgoing.isEmpty()) "(none)" else outgoing.take(10).joinToString(", ")}")
+            appendLine("  - incoming (${incoming.size}): ${if (incoming.isEmpty()) "(none)" else incoming.take(10).joinToString(", ")}")
+            if (moveSection.isNotEmpty()) {
+                append(moveSection)
+            }
+            if (warnings.isNotEmpty()) {
+                appendLine()
+                warnings.forEach { appendLine(it) }
+            }
+        }
+        return ToolResult(true, out.trim())
+    }
+
+    /**
+     * Cleanly resets the sandboxed target worktree to `HEAD` and removes untracked files/dirs
+     * (`git reset --hard HEAD` + `git clean -fd`). Used on stagnation early-stop before rotating targets.
+     */
+    fun resetWorktreeHard(): ToolResult {
+        if (!Files.exists(normalizedRoot.resolve(".git"))) {
+            return ToolResult(false, "ERROR: Refusing git reset outside a git repository root: '$normalizedRoot'")
+        }
+        val resetRes = runProcess(listOf("git", "reset", "--hard", "HEAD"), timeoutSec = 30)
+        if (resetRes.first != 0) {
+            return ToolResult(false, "ERROR: git reset --hard HEAD failed: ${tailLines(resetRes.second, 10)}")
+        }
+        val cleanRes = runProcess(listOf("git", "clean", "-fd"), timeoutSec = 30)
+        if (cleanRes.first != 0) {
+            return ToolResult(false, "ERROR: git clean -fd failed: ${tailLines(cleanRes.second, 10)}")
+        }
+        return ToolResult(true, "OK: Worktree reset cleanly to HEAD (git reset --hard HEAD && git clean -fd)")
     }
 
     fun searchCode(
@@ -549,24 +772,10 @@ class CodingWorkspaceTools(
     )
 
     fun runArcadeCheck(baseline: ArcadeRepoSnapshot, targetModule: String): Pair<ToolResult, ArcadeRepoSnapshot?> = try {
-        val snap = ArcadeTaskDiscovery.runArcadeSnapshot(normalizedRoot)
-        val beforeMod = baseline.moduleMetrics(targetModule)
-        val afterMod = snap.moduleMetrics(targetModule)
+        val snap = arcadeSnapshotRunner(normalizedRoot)
         val improved = isStrictArcadeImprovement(baseline, snap)
-        val msg = buildString {
-            appendLine("ARCADE Check: ${if (improved) "IMPROVED & PASS" else "NO_IMPROVEMENT_OR_REGRESSION"}")
-            appendLine("- Spec errors: ${snap.specErrors} (must be 0), warnings: ${snap.specWarnings}, unmapped: ${snap.unmappedEntities} (must be 0)")
-            appendLine("- Repo Level-2 Cycles: ${baseline.totalCycles} -> ${snap.totalCycles}")
-            appendLine("- Repo Level-2 High Smells: ${baseline.totalHighSmells} -> ${snap.totalHighSmells}")
-            appendLine("- Repo Level-2 Total Smells: ${baseline.totalSmells} -> ${snap.totalSmells}")
-            if (beforeMod != null && afterMod != null) {
-                appendLine("- Target module `$targetModule`: cycles ${beforeMod.cycleCount}->${afterMod.cycleCount}, high ${beforeMod.highSmellCount}->${afterMod.highSmellCount}, total ${beforeMod.totalSmellCount}->${afterMod.totalSmellCount}")
-                afterMod.smells.forEach { s ->
-                    appendLine("  - [${s.severity}] ${s.smellType}: ${s.affectedComponents.joinToString(", ")}")
-                }
-            }
-        }
-        ToolResult(improved, msg.trim()) to snap
+        val msg = formatCompactArcadeDelta(baseline, snap, targetModule, improved)
+        ToolResult(improved, msg) to snap
     } catch (e: Exception) {
         ToolResult(false, "ERROR running ARCADE check: ${Redactor.excerpt(e.message ?: e.javaClass.simpleName, 240)}") to null
     }
@@ -722,14 +931,178 @@ class CodingWorkspaceTools(
     companion object {
         const val DEFAULT_SEARCH_MAX_RESULTS = 120
         const val DEFAULT_READ_LINES = 450
+        const val MIN_COHESIVE_PACKAGE_ENTITIES = 3
+        const val MAX_COMPACT_TOP_SMELLS = 5
 
         private val ALLOWED_SOURCE_PATH =
             Regex("^([A-Za-z0-9._-]+/)*src/(main|test)/(kotlin|java)/[A-Za-z0-9._/-]+\\.(kt|java)$")
 
         private val PACKAGE_LINE_REGEX = Regex("""(?m)^\s*package\s+([A-Za-z0-9_.]+)\s*;?\s*$""")
+        private val IMPORT_LINE_REGEX = Regex("""(?m)^\s*import\s+(?:static\s+)?([A-Za-z0-9_.*]+)\s*(?:as\s+[A-Za-z0-9_]+)?\s*;?\s*$""")
         private val TOP_LEVEL_DECL_REGEX = Regex(
             """(?m)^(?:(?:public|protected|private|internal|final|open|abstract|sealed|data|value|enum|annotation|inline|suspend|operator|infix|tailrec|external|override)\s+)*(?:class|interface|@interface|record|object|typealias|fun)\s+(?:<[^>]+>\s+)?(?:[A-Za-z0-9_?.<>]+\.)?([A-Za-z_][A-Za-z0-9_]*)\b""",
         )
+        private val NESTED_TYPE_DECL_REGEX = Regex(
+            """\b(?:class|interface|record|object)\s+[A-Za-z_][A-Za-z0-9_]*\b""",
+        )
+
+        private fun signedDelta(before: Int, after: Int): String {
+            val d = after - before
+            return if (d > 0) "+$d" else d.toString()
+        }
+
+        private fun severityRank(severity: String): Int = when (severity.trim().lowercase()) {
+            "critical" -> 0
+            "high" -> 1
+            "medium" -> 2
+            "low" -> 3
+            else -> 4
+        }
+
+        internal fun countMediumSmells(smells: List<ArcadeSmellEntry>): Int =
+            smells.count { it.severity.equals("medium", ignoreCase = true) }
+
+        internal fun formatTopSmells(smells: List<ArcadeSmellEntry>, limit: Int = MAX_COMPACT_TOP_SMELLS): List<String> =
+            smells.sortedWith(compareBy({ severityRank(it.severity) }, { it.smellType }, { it.affectedComponents.joinToString(",") }))
+                .take(limit)
+                .map { s ->
+                    val comps = s.affectedComponents.take(4).joinToString(", ") +
+                        if (s.affectedComponents.size > 4) ", +${s.affectedComponents.size - 4} more" else ""
+                    "[${s.severity}] ${s.smellType}: ${comps.ifEmpty { s.description.take(80) }}"
+                }
+
+        /**
+         * Renders a guaranteed-compact, non-truncated 1-block ARCADE delta summary
+         * (cycles, high/medium/total smells + signed deltas + top 5 smells by severity).
+         */
+        fun formatCompactArcadeDelta(
+            baseline: ArcadeRepoSnapshot,
+            after: ArcadeRepoSnapshot,
+            targetModule: String,
+            improved: Boolean = isStrictArcadeImprovement(baseline, after),
+        ): String {
+            val beforeMedium = baseline.modules.sumOf { countMediumSmells(it.smells) }
+            val afterMedium = after.modules.sumOf { countMediumSmells(it.smells) }
+            val beforeMod = baseline.moduleMetrics(targetModule)
+            val afterMod = after.moduleMetrics(targetModule)
+            val smellsForTop = afterMod?.smells?.takeIf { it.isNotEmpty() }
+                ?: after.modules.flatMap { it.smells }
+            val topLines = formatTopSmells(smellsForTop, MAX_COMPACT_TOP_SMELLS)
+            val omittedCount = (smellsForTop.size - topLines.size).coerceAtLeast(0)
+
+            return buildString {
+                appendLine("ARCADE: ${if (improved) "IMPROVED & PASS" else "NO_IMPROVEMENT_OR_REGRESSION"} | spec_err=${after.specErrors} warn=${after.specWarnings} unmapped=${after.unmappedEntities}")
+                appendLine(
+                    "Repo L2: cycles=${baseline.totalCycles}->${after.totalCycles} (${signedDelta(baseline.totalCycles, after.totalCycles)}) | " +
+                        "high=${baseline.totalHighSmells}->${after.totalHighSmells} (${signedDelta(baseline.totalHighSmells, after.totalHighSmells)}) | " +
+                        "med=$beforeMedium->$afterMedium (${signedDelta(beforeMedium, afterMedium)}) | " +
+                        "total=${baseline.totalSmells}->${after.totalSmells} (${signedDelta(baseline.totalSmells, after.totalSmells)})",
+                )
+                if (beforeMod != null && afterMod != null) {
+                    val bModMed = countMediumSmells(beforeMod.smells)
+                    val aModMed = countMediumSmells(afterMod.smells)
+                    appendLine(
+                        "Module `$targetModule`: cycles=${beforeMod.cycleCount}->${afterMod.cycleCount} (${signedDelta(beforeMod.cycleCount, afterMod.cycleCount)}) | " +
+                            "high=${beforeMod.highSmellCount}->${afterMod.highSmellCount} (${signedDelta(beforeMod.highSmellCount, afterMod.highSmellCount)}) | " +
+                            "med=$bModMed->$aModMed (${signedDelta(bModMed, aModMed)}) | " +
+                            "total=${beforeMod.totalSmellCount}->${afterMod.totalSmellCount} (${signedDelta(beforeMod.totalSmellCount, afterMod.totalSmellCount)})",
+                    )
+                }
+                if (topLines.isNotEmpty()) {
+                    appendLine("Top ${topLines.size} smells${if (omittedCount > 0) " (+$omittedCount omitted)" else ""}:")
+                    topLines.forEach { appendLine("  - $it") }
+                } else {
+                    appendLine("Top smells: (none)")
+                }
+            }.trim()
+        }
+
+        private fun extractImportLines(content: String): List<String> =
+            IMPORT_LINE_REGEX.findAll(content).map { it.groupValues[1] }.toList()
+
+        private fun resolveImportedPackage(importFqn: String, knownPackages: Set<String>): String? {
+            if (importFqn.endsWith(".*")) {
+                val pkg = importFqn.removeSuffix(".*")
+                return pkg.takeIf { it in knownPackages }
+            }
+            var candidate = importFqn.substringBeforeLast('.', missingDelimiterValue = "")
+            while (candidate.isNotEmpty()) {
+                if (candidate in knownPackages) return candidate
+                candidate = candidate.substringBeforeLast('.', missingDelimiterValue = "")
+            }
+            return null
+        }
+
+        /**
+         * Counts nested type declarations (`class`, `interface`, `@interface`, `record`, `object`)
+         * at brace depth >= 1 while skipping comments and string/char literals.
+         */
+        internal fun countNestedEntities(content: String): Int {
+            var depth = 0
+            var i = 0
+            val n = content.length
+            val nestedText = StringBuilder()
+            while (i < n) {
+                val c = content[i]
+                val next = if (i + 1 < n) content[i + 1] else '\u0000'
+                // Skip line comments
+                if (c == '/' && next == '/') {
+                    while (i < n && content[i] != '\n') i++
+                    nestedText.append('\n')
+                    continue
+                }
+                // Skip block comments
+                if (c == '/' && next == '*') {
+                    i += 2
+                    while (i + 1 < n && !(content[i] == '*' && content[i + 1] == '/')) i++
+                    i = minOf(n, i + 2)
+                    continue
+                }
+                // Skip triple-quoted Kotlin strings
+                if (c == '"' && next == '"' && i + 2 < n && content[i + 2] == '"') {
+                    i += 3
+                    while (i + 2 < n && !(content[i] == '"' && content[i + 1] == '"' && content[i + 2] == '"')) i++
+                    i = minOf(n, i + 3)
+                    continue
+                }
+                // Skip standard string literals
+                if (c == '"') {
+                    i++
+                    while (i < n && content[i] != '"') {
+                        if (content[i] == '\\') i++
+                        i++
+                    }
+                    i++
+                    continue
+                }
+                // Skip char literals
+                if (c == '\'') {
+                    i++
+                    while (i < n && content[i] != '\'') {
+                        if (content[i] == '\\') i++
+                        i++
+                    }
+                    i++
+                    continue
+                }
+                if (c == '{') {
+                    depth++
+                    i++
+                    continue
+                }
+                if (c == '}') {
+                    if (depth > 0) depth--
+                    nestedText.append('\n')
+                    i++
+                    continue
+                }
+                if (depth >= 1) {
+                    nestedText.append(c)
+                }
+                i++
+            }
+            return NESTED_TYPE_DECL_REGEX.findAll(nestedText).count()
+        }
 
         /**
          * Extracts root-cause Maven/Kotlin/Java compiler and test diagnostics from the START of

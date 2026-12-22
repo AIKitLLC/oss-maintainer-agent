@@ -655,7 +655,7 @@ object ArcadeOptimizerMain {
             enabled = options.ruliteMode != "off",
         )
         val runResults = mutableListOf<OptimizationRunResult>()
-        val selectedTasks = selectDistinctModuleTasks(discovered, options.maxTasks)
+        val diagnoses = mutableListOf<TargetDiagnosis>()
         try {
             val codeGraphHandle: String? = if (ruliteEngine != null) {
                 try {
@@ -683,7 +683,14 @@ object ArcadeOptimizerMain {
                 deepSeekReasoningEffort = resolveDeepSeekReasoningEffort(),
             )
 
-            for (task in selectedTasks) {
+            val attemptedTaskIds = mutableSetOf<String>()
+            val attemptedModules = mutableSetOf<String>()
+            var completedSlots = 0
+            var rotationsUsed = 0
+            while (completedSlots < options.maxTasks && rotationsUsed <= MAX_STAGNATION_ROTATIONS) {
+                val task = selectRotationCandidate(discovered, attemptedTaskIds, attemptedModules) ?: break
+                attemptedTaskIds += task.taskId
+                attemptedModules += task.module
                 println("=== Optimizing ${task.taskId} (${task.module}): ${task.description} ===")
                 val worktreeDir = Files.createTempDirectory("osm-opt-${task.taskId}-")
                 Files.deleteIfExists(worktreeDir)
@@ -736,6 +743,13 @@ object ArcadeOptimizerMain {
                             "total=${finalMetric.smellsBefore}->${finalMetric.smellsAfter}, " +
                             "lesson=${res.distilledLesson ?: "(none)"}",
                     )
+                    if (res.shouldRotateTarget && res.diagnosis != null) {
+                        diagnoses += res.diagnosis
+                        rotationsUsed++
+                        println("ROTATING TARGET after stagnation on ${task.taskId} (${task.module}): ${res.diagnosis.reason}")
+                    } else {
+                        completedSlots++
+                    }
                 } finally {
                     runCatching { runGit(options.targetDir, listOf("worktree", "remove", "--force", worktreeDir.toAbsolutePath().toString())) }
                     runCatching { runGit(options.targetDir, listOf("branch", "-D", task.branchName)) }
@@ -770,6 +784,10 @@ object ArcadeOptimizerMain {
         val scorecard = InstructionRegistry.computeScorecard(historicalMetrics, activeLessons.size)
         val summaryMd = buildString {
             appendLine(InstructionRegistry.formatScorecardMarkdown(scorecard, historicalMetrics))
+            if (diagnoses.isNotEmpty()) {
+                appendLine()
+                appendLine(renderDiagnosesMarkdown(diagnoses))
+            }
             if (runResults.isNotEmpty()) {
                 val totalPrompt = runResults.sumOf { it.promptTokens }
                 val totalHit = runResults.sumOf { it.promptCacheHitTokens }
@@ -804,6 +822,28 @@ object ArcadeOptimizerMain {
         }
         println(summaryMd)
     }
+
+    internal const val MAX_STAGNATION_ROTATIONS = 2
+
+    internal fun selectRotationCandidate(
+        discovered: List<OptimizationTask>,
+        attemptedTaskIds: Set<String>,
+        attemptedModules: Set<String>,
+    ): OptimizationTask? = discovered.firstOrNull {
+        it.taskId !in attemptedTaskIds && it.module !in attemptedModules
+    }
+
+    internal fun renderDiagnosesMarkdown(diagnoses: List<TargetDiagnosis>): String = buildString {
+        appendLine("### Stagnation Diagnoses & Target Rotations")
+        for (d in diagnoses) {
+            appendLine("- **${d.taskId}** (`${d.module}`): ${d.reason}")
+            appendLine("  - stagnantChecks=`${d.stagnantChecks}`, smellSwap=`${d.smellSwapDetected}`, turns=`${d.turnsUsed}`, cycles=`${d.baselineCycles}->${d.lastCycles}`, high=`${d.baselineHighSmells}->${d.lastHighSmells}`, total=`${d.baselineTotalSmells}->${d.lastTotalSmells}`")
+            if (d.topSmells.isNotEmpty()) {
+                appendLine("  - topSmells: ${d.topSmells.joinToString("; ")}")
+            }
+            appendLine("  - recommendation: ${d.recommendation}")
+        }
+    }.trim()
 
     private fun fetchOpenPrBranches(
         targetRepo: RepoRef,

@@ -440,7 +440,7 @@ object InstructionRegistry {
         # ARCADE Kotlin/JVM Autonomous Optimizer Instructions (`$DEFAULT_VERSION`)
         Eliminate the targeted ARCADE Level-2 architectural defect with minimal, source-compatible Kotlin/JVM edits.
         Respond strictly with ONE JSON object per turn: {"thought": "...", "tool": "...", "args": {...}}.
-        Tools: list_files, search_code, read_file, edit_file, create_file, delete_file, run_spotless_apply, run_maven, run_arcade, git_diff_summary, finish.
+        Tools: list_files, inspect_package_entities, search_code, read_file, edit_file, create_file, delete_file, revert_file, move_file, run_spotless_apply, run_maven, run_arcade, git_diff_summary, finish.
         Always verify with run_spotless_apply, run_maven, and run_arcade before calling finish.
     """.trimIndent()
 }
