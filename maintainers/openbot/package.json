@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Self-dogfooding OSS maintainer agent package for openbot-hub/openbot <-> arcade-agent/openbot.",
+  "description": "Self-dogfooding OSS maintainer agent package for openbot-hub/openbot <-> AIKitLLC/openbot.",
   "license": "Apache-2.0",
   "engines": {
     "node": ">=22.0.0"

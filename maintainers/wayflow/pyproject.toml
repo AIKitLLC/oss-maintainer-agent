@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "wayflow-maintainer"
 version = "0.1.0"
-description = "Self-dogfooding OSS Maintainer for oracle/wayflow (tuannx/wayflow) using wayflowcore and rul-codegraph MCP."
+description = "Self-dogfooding OSS Maintainer for oracle/wayflow (AIKitLLC/wayflow) using wayflowcore and rul-codegraph MCP."
 requires-python = ">=3.12"
 license = {text = "Apache-2.0"}
 dependencies = []

@@ -4,7 +4,7 @@ project: "adk-java"
 language: "jvm-java"
 lang_tag: "JVM"
 upstream_repo: "google/adk-java"
-fork_repo: "tuannx/adk-java"
+fork_repo: "AIKitLLC/adk-java"
 maintainer_repo: "AIKitLLC/adk-java-maintainer-agent"
 
 llm_provider:

@@ -60,7 +60,7 @@
     {
       "pair_id": "adk-java",
       "maintainer_repo": "AIKitLLC/adk-java-maintainer-agent",
-      "fork_repo": "tuannx/adk-java",
+      "fork_repo": "AIKitLLC/adk-java",
       "fork_ahead": 0,
       "fork_behind": 0,
       "sync_status": "identical",
@@ -86,7 +86,7 @@
     {
       "pair_id": "wayflow",
       "maintainer_repo": "AIKitLLC/wayflow-maintainer-agent",
-      "fork_repo": "tuannx/wayflow",
+      "fork_repo": "AIKitLLC/wayflow",
       "fork_ahead": 0,
       "fork_behind": 0,
       "sync_status": "identical",
@@ -99,7 +99,7 @@
     {
       "pair_id": "agent-spec",
       "maintainer_repo": "AIKitLLC/agent-spec-maintainer",
-      "fork_repo": "tuannx/agent-spec",
+      "fork_repo": "AIKitLLC/agent-spec",
       "fork_ahead": 0,
       "fork_behind": 0,
       "sync_status": "identical",
@@ -112,7 +112,7 @@
     {
       "pair_id": "openbot",
       "maintainer_repo": "AIKitLLC/openbot-maintainer",
-      "fork_repo": "arcade-agent/openbot",
+      "fork_repo": "AIKitLLC/openbot",
       "fork_ahead": 1795,
       "fork_behind": 7687,
       "sync_status": "diverged",

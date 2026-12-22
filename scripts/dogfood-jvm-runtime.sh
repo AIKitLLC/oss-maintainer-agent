@@ -3,7 +3,7 @@
 # Unified runner for JVM native self-dogfooding maintainers:
 #   - embabel-agent (jvm-kotlin: embabel/embabel-agent <-> AIKitLLC/embabel-agent)
 #   - spring-ai     (jvm-java:   spring-projects/spring-ai <-> AIKitLLC/spring-ai)
-#   - adk-java      (jvm-java:   google/adk-java <-> tuannx/adk-java)
+#   - adk-java      (jvm-java:   google/adk-java <-> AIKitLLC/adk-java)
 #
 # Never writes to any upstream repository. Never runs remote deploys or cron triggers.
 set -euo pipefail

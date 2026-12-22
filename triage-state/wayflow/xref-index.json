@@ -2,6 +2,6 @@
   "schema_version": "1.0",
   "project": "wayflow",
   "upstream_repo": "oracle/wayflow",
-  "fork_repo": "tuannx/wayflow",
+  "fork_repo": "AIKitLLC/wayflow",
   "entries": []
 }

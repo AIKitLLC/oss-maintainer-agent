@@ -14,7 +14,7 @@
     <packaging>jar</packaging>
     <name>ADK Java Native Dogfood Maintainer</name>
     <description>
-        Standalone Java 21 self-dogfooding maintainer harness for tuannx/adk-java (upstream google/adk-java).
+        Standalone Java 21 self-dogfooding maintainer harness for AIKitLLC/adk-java (upstream google/adk-java).
         Zero private repository dependencies; activate -Pdogfood-fork when ADK_JAVA_FORK_DIR is installed into ~/.m2.
     </description>
     <licenses>
@@ -41,7 +41,7 @@
     </dependencies>
 
     <profiles>
-        <!-- Links directly to locally built tuannx/adk-java fork JARs in ~/.m2 -->
+        <!-- Links directly to locally built AIKitLLC/adk-java fork JARs in ~/.m2 -->
         <profile>
             <id>dogfood-fork</id>
             <dependencies>

@@ -219,7 +219,7 @@
     "level" : "L4_SAFETY_LEARNING",
     "axis" : "WHY",
     "weight" : 0.03,
-    "raw" : "arcade-agent/openbot ahead=1795 behind=7687 (diverged)",
+    "raw" : "AIKitLLC/openbot ahead=1795 behind=7687 (diverged)",
     "score" : 20.0,
     "weighted_contribution" : 0.6,
     "source" : "Live Compare"

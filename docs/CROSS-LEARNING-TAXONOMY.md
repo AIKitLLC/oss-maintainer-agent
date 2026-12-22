@@ -10,11 +10,11 @@ The single Source of Truth (SSOT) for registered pairs, adapters, and Guild memb
 | --- | --- | --- | --- | --- | --- | --- |
 | `embabel-agent` | `embabel/embabel-agent` | `AIKitLLC/embabel-agent` | `jvm-kotlin` | `JVM` | `OSS/Agent-Harness Guild (JVM+Cross)` | Gold reference pair (`reference_pair: true`); fork adds `architecture.spec.json`, `.arcade-attest`, `.redteam`, `scripts/`, `AGENTS.md`. |
 | `spring-ai` | `spring-projects/spring-ai` | `AIKitLLC/spring-ai` | `jvm-java` | `JVM` | `OSS/Agent-Harness Guild (JVM+Cross)` | Active open target: `spring-projects/spring-ai#7661` (`ToolCallingAdvisor` drops multi-block `SystemMessage`). `#7510` (`SessionMemoryAdvisor` empty-stream context loss) closed `2026-12-02T12:12:08Z` and excluded. Uses `./mvnw` + `spring-javaformat:validate`; fork Issues disabled. |
-| `adk-java` | `google/adk-java` | `tuannx/adk-java` | `jvm-java` | `JVM` | `OSS/Agent-Harness Guild (JVM+Cross)` | Uses `./mvnw`; license headers checked via `license-checks.xml` and `java.header`. |
+| `adk-java` | `google/adk-java` | `AIKitLLC/adk-java` | `jvm-java` | `JVM` | `OSS/Agent-Harness Guild (JVM+Cross)` | Uses `./mvnw`; license headers checked via `license-checks.xml` and `java.header`. |
 | `cloudflare-agents` | `cloudflare/agents` | `AIKitLLC/agents` | `typescript` | `TS` | `OSS/Agent-Harness Guild (TS+Py+Cross)` | `pnpm` workspace (`nx`); lint/format override: `oxlint` / `oxfmt`. |
-| `openbot` | `openbot-hub/openbot` | `arcade-agent/openbot` | `typescript` | `TS` | `OSS/Agent-Harness Guild (TS+Py+Cross)` | Uses `bun` (`bun.lock`, no `pnpm-lock.yaml`) and `biome` (`bun test`, `bun x biome check .`). |
-| `wayflow` | `oracle/wayflow` | `tuannx/wayflow` | `python` | `PY` | `OSS/Agent-Harness Guild (TS+Py+Cross)` | Python agent workflow pair (`pyproject.toml`, `requirements-dev.txt`; no `.github/` or root `AGENTS.md`). |
-| `agent-spec` | `oracle/agent-spec` | `tuannx/agent-spec` | `python` | `PY` | `OSS/Agent-Harness Guild (TS+Py+Cross)` | Multi-language spec repo (`pyagentspec/`, `tsagentspec/`); security rules in `bandit.yaml`. |
+| `openbot` | `openbot-hub/openbot` | `AIKitLLC/openbot` | `typescript` | `TS` | `OSS/Agent-Harness Guild (TS+Py+Cross)` | Uses `bun` (`bun.lock`, no `pnpm-lock.yaml`) and `biome` (`bun test`, `bun x biome check .`). |
+| `wayflow` | `oracle/wayflow` | `AIKitLLC/wayflow` | `python` | `PY` | `OSS/Agent-Harness Guild (TS+Py+Cross)` | Python agent workflow pair (`pyproject.toml`, `requirements-dev.txt`; no `.github/` or root `AGENTS.md`). |
+| `agent-spec` | `oracle/agent-spec` | `AIKitLLC/agent-spec` | `python` | `PY` | `OSS/Agent-Harness Guild (TS+Py+Cross)` | Multi-language spec repo (`pyagentspec/`, `tsagentspec/`); security rules in `bandit.yaml`. |
 
 Upstream repositories are strictly read-only for automation. All writes, branches, and auto-PRs target registered forks only, and any upstream proposal requires explicit owner (`tuannx`) approval (see [`SEVEN-AXES-AND-VITAL-GATES.md`](SEVEN-AXES-AND-VITAL-GATES.md)).
 
