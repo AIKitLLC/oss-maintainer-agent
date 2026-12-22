@@ -149,7 +149,7 @@ jobs:
 
       - name: Restore cached runtime JAR and libs
         id: osm-jar-cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             target/oss-maintainer-agent-*.jar
@@ -209,20 +209,34 @@ jobs:
             if ! grep -q "WAITING_FOR_CI" "${LOG}"; then break; fi
             if [ "${attempt}" -lt 6 ]; then sleep 30; fi
           done
+          merged=$(grep -c -- "-> MERGED (" "${ALL_LOG}" || true)
+          merged_perf=$(grep -cE -- "\(auto/perf-.*-> MERGED \(" "${ALL_LOG}" || true)
+          merged_arcade=$(grep -cE -- "\(auto/(arcade|fix)-.*-> MERGED \(" "${ALL_LOG}" || true)
           echo "review_rc=${rc}" >> "${GITHUB_OUTPUT}"
           echo "merged=${merged}" >> "${GITHUB_OUTPUT}"
-          echo "review_rc=${rc} merged=${merged}"
+          echo "merged_perf=${merged_perf}" >> "${GITHUB_OUTPUT}"
+          echo "merged_arcade=${merged_arcade}" >> "${GITHUB_OUTPUT}"
+          echo "review_rc=${rc} merged=${merged} merged_arcade=${merged_arcade} merged_perf=${merged_perf}"
           exit "${rc}"
 
-      - name: Dispatch next ARCADE optimizer after a merge (speed path)
+      - name: Dispatch next optimizer lane after a merge (speed path)
         if: steps.review.outputs.merged != '0'
         env:
+          MERGED_ARCADE: ${{ steps.review.outputs.merged_arcade || '0' }}
+          MERGED_PERF: ${{ steps.review.outputs.merged_perf || '0' }}
           OSM_GITHUB_APP_ID: ${{ secrets.OSM_GITHUB_APP_ID }}
           OSM_GITHUB_APP_INSTALLATION_ID: ${{ secrets.OSM_GITHUB_APP_INSTALLATION_ID }}
           OSM_GITHUB_APP_PRIVATE_KEY: ${{ secrets.OSM_GITHUB_APP_PRIVATE_KEY }}
           OSM_KILL_FILE: /tmp/.osm-kill
         run: |
           APP_JAR="$(find target -maxdepth 1 -type f -name 'oss-maintainer-agent-*.jar' | head -n 1)"
-          java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
-            net.aikit.ossmaintainer.cli.OssMaintainerCli \
-            --dispatch-optimizer
+          if [ "${MERGED_ARCADE}" != "0" ]; then
+            java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
+              net.aikit.ossmaintainer.cli.OssMaintainerCli \
+              --dispatch-optimizer
+          fi
+          if [ "${MERGED_PERF}" != "0" ]; then
+            java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
+              net.aikit.ossmaintainer.cli.OssMaintainerCli \
+              --dispatch-performance-optimizer
+          fi
