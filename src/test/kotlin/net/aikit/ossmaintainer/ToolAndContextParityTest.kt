@@ -123,8 +123,15 @@ class ToolAndContextParityTest {
     }
 
     @Test
-    fun `repo contains zero stale tuannx_agents or muse-ember references`() {
-        val staleTerms = listOf("tuannx/agents", "muse-ember")
+    fun `repo contains zero stale legacy fork or muse-ember references`() {
+        val staleTerms = listOf(
+            "tuannx" + "/agents",
+            "tuannx" + "/adk-java",
+            "tuannx" + "/wayflow",
+            "tuannx" + "/agent-spec",
+            "arcade-agent" + "/openbot",
+            "muse" + "-ember",
+        )
         val textExts = setOf("kt", "java", "md", "yaml", "yml", "json", "jsonl", "sh", "ts", "py", "xml", "toml")
         val hits = mutableListOf<String>()
         Files.walk(Path.of(".")).use { stream ->

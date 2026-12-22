@@ -56,16 +56,16 @@ class MultiForkOptionsTest {
         assertEquals(RepoRef("tuannx", "servicetalk"), fromEnv.fork)
 
         val overridden = CliOptions.resolve(
-            arrayOf("--upstream=google/adk-java", "--fork=tuannx/adk-java"),
+            arrayOf("--upstream=google/adk-java", "--fork=AIKitLLC/adk-java"),
             env = envMap::get,
         )
         assertEquals(RepoRef("google", "adk-java"), overridden.upstream)
-        assertEquals(RepoRef("tuannx", "adk-java"), overridden.fork)
+        assertEquals(RepoRef("AIKitLLC", "adk-java"), overridden.fork)
     }
 
     @Test
     fun `FixPlanner propagates custom target fork into deterministic FixPlan`() {
-        val customFork = RepoRef("tuannx", "adk-java")
+        val customFork = RepoRef("AIKitLLC", "adk-java")
         val candidate = RankedItem(
             item = UpstreamItem(
                 number = 42,
@@ -84,8 +84,8 @@ class MultiForkOptionsTest {
 
         val plan = FixPlanner(llm = null).planFix(candidate, targetRepo = customFork, dryRun = true)
         assertEquals(customFork, plan.targetRepo)
-        assertTrue(plan.summary.contains("tuannx/adk-java"))
-        assertTrue(plan.riskNotes.any { it.contains("tuannx/adk-java") })
+        assertTrue(plan.summary.contains("AIKitLLC/adk-java"))
+        assertTrue(plan.riskNotes.any { it.contains("AIKitLLC/adk-java") })
     }
 
     @Test

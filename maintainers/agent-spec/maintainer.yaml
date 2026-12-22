@@ -3,7 +3,7 @@ project: "agent-spec"
 language: "python"
 lang_tag: "PY"
 upstream_repo: "oracle/agent-spec"
-fork_repo: "tuannx/agent-spec"
+fork_repo: "AIKitLLC/agent-spec"
 maintainer_repo: "AIKitLLC/agent-spec-maintainer"
 
 llm_provider:

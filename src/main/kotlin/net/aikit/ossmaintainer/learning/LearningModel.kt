@@ -113,7 +113,7 @@ object LearningConstants {
             language = "jvm-java",
             languageFamily = "JVM",
             upstreamRepo = "google/adk-java",
-            forkRepo = "tuannx/adk-java",
+            forkRepo = "AIKitLLC/adk-java",
             guildChannel = GUILD_JVM_CROSS,
         ),
         PairMetadata(
@@ -121,7 +121,7 @@ object LearningConstants {
             language = "python",
             languageFamily = "PY",
             upstreamRepo = "oracle/agent-spec",
-            forkRepo = "tuannx/agent-spec",
+            forkRepo = "AIKitLLC/agent-spec",
             guildChannel = GUILD_TS_PY_CROSS,
         ),
         PairMetadata(
@@ -145,7 +145,7 @@ object LearningConstants {
             language = "typescript",
             languageFamily = "TS",
             upstreamRepo = "openbot-hub/openbot",
-            forkRepo = "arcade-agent/openbot",
+            forkRepo = "AIKitLLC/openbot",
             guildChannel = GUILD_TS_PY_CROSS,
         ),
         PairMetadata(
@@ -161,7 +161,7 @@ object LearningConstants {
             language = "python",
             languageFamily = "PY",
             upstreamRepo = "oracle/wayflow",
-            forkRepo = "tuannx/wayflow",
+            forkRepo = "AIKitLLC/wayflow",
             guildChannel = GUILD_TS_PY_CROSS,
         ),
     )

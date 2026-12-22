@@ -40,11 +40,11 @@ class PairRegistryTest {
         val expectedPairs = mapOf(
             "embabel-agent" to Triple("jvm-kotlin", "embabel/embabel-agent", "AIKitLLC/embabel-agent"),
             "spring-ai" to Triple("jvm-java", "spring-projects/spring-ai", "AIKitLLC/spring-ai"),
-            "adk-java" to Triple("jvm-java", "google/adk-java", "tuannx/adk-java"),
+            "adk-java" to Triple("jvm-java", "google/adk-java", "AIKitLLC/adk-java"),
             "cloudflare-agents" to Triple("typescript", "cloudflare/agents", "AIKitLLC/agents"),
-            "wayflow" to Triple("python", "oracle/wayflow", "tuannx/wayflow"),
-            "agent-spec" to Triple("python", "oracle/agent-spec", "tuannx/agent-spec"),
-            "openbot" to Triple("typescript", "openbot-hub/openbot", "arcade-agent/openbot"),
+            "wayflow" to Triple("python", "oracle/wayflow", "AIKitLLC/wayflow"),
+            "agent-spec" to Triple("python", "oracle/agent-spec", "AIKitLLC/agent-spec"),
+            "openbot" to Triple("typescript", "openbot-hub/openbot", "AIKitLLC/openbot"),
         )
         val expectedMaintainerRepos = mapOf(
             "embabel-agent" to "AIKitLLC/oss-maintainer-agent",

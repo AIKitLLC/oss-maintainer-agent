@@ -34,7 +34,7 @@ import java.util.stream.Stream;
 
 /**
  * Self-dogfooding ADK Java maintainer modeling the {@code LlmAgent}/{@code InMemoryRunner}
- * execution loop with dynamic reflection binding to the real {@code tuannx/adk-java} fork JARs
+ * execution loop with dynamic reflection binding to the real {@code AIKitLLC/adk-java} fork JARs
  * when {@code -Pdogfood-fork} is active.
  *
  * <p>Enforces:

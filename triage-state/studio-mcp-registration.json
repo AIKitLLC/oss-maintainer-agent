@@ -47,7 +47,7 @@
     {
       "pair_id": "adk-java",
       "upstream_repo": "google/adk-java",
-      "fork_repo": "tuannx/adk-java",
+      "fork_repo": "AIKitLLC/adk-java",
       "maintainer_repo": "AIKitLLC/adk-java-maintainer-agent",
       "guild_channels": [
         "OSS/Agent-Harness Guild (JVM+Cross)"
@@ -69,7 +69,7 @@
     {
       "pair_id": "wayflow",
       "upstream_repo": "oracle/wayflow",
-      "fork_repo": "tuannx/wayflow",
+      "fork_repo": "AIKitLLC/wayflow",
       "maintainer_repo": "AIKitLLC/wayflow-maintainer-agent",
       "guild_channels": [
         "OSS/Agent-Harness Guild (TS+Py+Cross)"
@@ -80,7 +80,7 @@
     {
       "pair_id": "agent-spec",
       "upstream_repo": "oracle/agent-spec",
-      "fork_repo": "tuannx/agent-spec",
+      "fork_repo": "AIKitLLC/agent-spec",
       "maintainer_repo": "AIKitLLC/agent-spec-maintainer",
       "guild_channels": [
         "OSS/Agent-Harness Guild (TS+Py+Cross)"
@@ -91,7 +91,7 @@
     {
       "pair_id": "openbot",
       "upstream_repo": "openbot-hub/openbot",
-      "fork_repo": "arcade-agent/openbot",
+      "fork_repo": "AIKitLLC/openbot",
       "maintainer_repo": "AIKitLLC/openbot-maintainer",
       "guild_channels": [
         "OSS/Agent-Harness Guild (TS+Py+Cross)"
