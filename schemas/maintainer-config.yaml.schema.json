@@ -385,6 +385,15 @@
             "min_codegraph_calls": {
               "type": "integer",
               "minimum": 0
+            },
+            "max_stagnant_attempts": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "min_cache_hit_rate_pct": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
             }
           },
           "additionalProperties": {

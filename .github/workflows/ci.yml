@@ -53,7 +53,7 @@ jobs:
           echo "OSM_RULITE_MODE=auto" >> "$GITHUB_ENV"
           echo "OSM_RULITE_MCP_BIN=$HOME/.local/bin/rulite-mcp" >> "$GITHUB_ENV"
       - name: Build and test
-        run: mvn -B -ntp -T 1C verify
+        run: mvn -B -ntp -T 1C -Daether.connector.http.retryHandler.count=5 -Daether.connector.http.retryHandler.interval=2000 -Daether.connector.http.retryHandler.intervalMax=15000 -Daether.connector.http.retryHandler.serviceUnavailable=429,503 verify
       - name: Vitals 20-Metric PR Simulation & Monotonic Ratchet
         run: |
           set -euo pipefail
@@ -261,8 +261,14 @@ jobs:
         if: steps.check.outputs.present == 'true'
         run: |
           set -euo pipefail
-          mvn -B -ntp -T 1C -s .mvn/public-maven-settings.xml -f maintainers/spring-ai/pom.xml test
-          mvn -B -ntp -T 1C -s .mvn/public-maven-settings.xml -f maintainers/adk-java/pom.xml test
+          MVN_RETRY_ARGS=(
+            -Daether.connector.http.retryHandler.count=5
+            -Daether.connector.http.retryHandler.interval=2000
+            -Daether.connector.http.retryHandler.intervalMax=15000
+            -Daether.connector.http.retryHandler.serviceUnavailable=429,503
+          )
+          mvn -B -ntp "${MVN_RETRY_ARGS[@]}" -s .mvn/public-maven-settings.xml -f maintainers/spring-ai/pom.xml test
+          mvn -B -ntp "${MVN_RETRY_ARGS[@]}" -s .mvn/public-maven-settings.xml -f maintainers/adk-java/pom.xml test
 
   update-vitals-issue:
     name: Update living vitals tracker (#91)
