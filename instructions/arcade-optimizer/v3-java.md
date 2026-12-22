@@ -57,18 +57,29 @@ You may execute **1 to 5 tools in a single turn** inside `"actions"` (executed s
 - `graph_lookup`: `{"name": "SymbolName", "exact": false}`
 - `semantic_search`: `{"query": "natural language concept", "k": 8}`
 - `list_files`: `{"dir": "relative/dir/path", "maxResults": 60}`
+- `inspect_package_entities`: `{"package": "com.example.pkg", "proposedSubpackage": "optional com.example.pkg.sub", "filesToMove": ["optional/FileA.java", "FileB"]}` (call BEFORE splitting `Concern Overload`: reports top-level & nested entity counts, cross-package edges, and upfront warnings for `<3`-entity `Scattered Parasitic Functionality`, `parent->child` dependencies, cycles, and SPI registrations)
 - `search_code`: `{"query": "SymbolName", "pathPrefix": "optional/module/prefix"}`
 - `read_file`: `{"path": "relative/file.java", "startLine": 1, "endLine": 180}`
+- `write_file`: `{"path": "relative/file.java", "content": "full file content with license header"}` (create or overwrite within fork/self allowlist)
 - `edit_file`: `{"path": "relative/file.java", "search": "exact unique verbatim substring", "replace": "exact replacement"}`
 - `create_file`: `{"path": "relative/new/File.java", "content": "full file content with license header"}`
 - `delete_file`: `{"path": "relative/relocated/File.java"}` (main source files only, never tests)
+- `revert_file`: `{"path": "relative/file.java"}` (restores tracked file to `HEAD` or removes untracked file)
+- `move_file`: `{"from": "relative/old/File.java", "to": "relative/new/File.java", "updateImports": true}`
+- `run_build_and_test`: `{"module": "target-maven-module", "command": "mvn test"}` (bounded allowlisted build/test runner; scrubbed env)
+- `fetch_open_issues`: `{"limit": 20}` (read-only GitHub open issues lookup; filters out PRs)
+- `create_branch_and_commit`: `{"branch": "auto/arcade-...", "message": "commit message"}` (refuses empty diff; fork/self only)
+- `open_fork_pr`: `{"targetRepo": "owner/fork-or-self", "branch": "auto/arcade-...", "title": "PR title", "body": "7-Axis + 20-Vital Ready PR body"}` (NEVER upstream; forces `draft=false`)
 - `run_spotless_apply`: `{"module": "target-maven-module"}`
 - `run_maven`: `{"module": "target-maven-module"}`
-- `run_arcade`: `{}`
+- `run_arcade`: `{}` (always emits compact non-truncated delta block + top 5 smells by severity)
 - `git_diff_summary`: `{}`
 - `finish`: `{"summary": "1-sentence PR summary", "compatibilityNotes": "How binary/source compatibility and SPI registrations are preserved"}`
 
+## Stagnation Early-Stop & Target Rotation
+- After **3 consecutive non-improving `run_arcade` verdicts** (or a smell-swap loop where total smells do not drop), cleanly `git reset --hard HEAD && git clean -fd`, record a structured `TargetDiagnosis`, and immediately rotate to the next eligible module target (do NOT burn remaining turns thrashing on one target).
+
 ## Strict Execution Rhythm
-- **Turns 1-2 (Batch Discovery):** Start with `graph_blast_radius` (mandatory on Turn 1) + `graph_lookup` + `semantic_search`, then batch `read_file` + `search_code` to inspect affected classes, callers, and SPI descriptors. Never re-read an unchanged file.
-- **Turns 3-5 (Batch Refactor):** Commit to the smallest acyclic package split or leaf extraction and apply `create_file` + `edit_file` in batched turns. Start making concrete edits no later than Turn 4.
-- **Turns 6-100 (Verify & Self-Correct):** Batch `run_spotless_apply`, `run_maven`, `run_arcade`, and post-edit `rul-codegraph` check (`graph_blast_radius` / `graph_lookup` on modified hubs). Fix errors from real output, then call `finish` as soon as all gates pass.
+- **Turns 1-2 (Batch Discovery):** Start with `graph_blast_radius` (mandatory on Turn 1) + `graph_lookup` + `semantic_search` + `inspect_package_entities` (for package splits), then batch `read_file` + `search_code` to inspect affected classes, callers, and SPI descriptors. Never re-read an unchanged file.
+- **Turns 3-5 (Batch Refactor):** Commit to the smallest acyclic package split (`>=3` cohesive entities per new sub-package) or leaf extraction and apply `move_file` + `write_file`/`create_file` + `edit_file` in batched turns. Start making concrete edits no later than Turn 4.
+- **Turns 6-100 (Verify & Self-Correct):** Batch `run_spotless_apply`, `run_build_and_test`/`run_maven`, `run_arcade`, and post-edit `rul-codegraph` check (`graph_blast_radius` / `graph_lookup` on modified hubs). Fix errors from real output, then call `finish` as soon as all gates pass (or stop & rotate after 3 non-improving `run_arcade` verdicts).

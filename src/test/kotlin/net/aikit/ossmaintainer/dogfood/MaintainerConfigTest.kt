@@ -30,7 +30,7 @@ class MaintainerConfigTest {
             PairSpec("embabel-agent", "jvm-kotlin", "JVM", "embabel/embabel-agent", "AIKitLLC/embabel-agent", "EMBABEL_FORK_DIR", "jvm"),
             PairSpec("spring-ai", "jvm-java", "JVM", "spring-projects/spring-ai", "AIKitLLC/spring-ai", "SPRING_AI_FORK_DIR", "jvm"),
             PairSpec("adk-java", "jvm-java", "JVM", "google/adk-java", "tuannx/adk-java", "ADK_JAVA_FORK_DIR", "jvm"),
-            PairSpec("cloudflare-agents", "typescript", "TS", "cloudflare/agents", "tuannx/agents", "CF_AGENTS_FORK_DIR", "ts"),
+            PairSpec("cloudflare-agents", "typescript", "TS", "cloudflare/agents", "AIKitLLC/agents", "CF_AGENTS_FORK_DIR", "ts"),
             PairSpec("openbot", "typescript", "TS", "openbot-hub/openbot", "arcade-agent/openbot", "OPENBOT_FORK_DIR", "typescript"),
             PairSpec("wayflow", "python", "PY", "oracle/wayflow", "tuannx/wayflow", "WAYFLOW_FORK_DIR", "python"),
             PairSpec("agent-spec", "python", "PY", "oracle/agent-spec", "tuannx/agent-spec", "AGENTSPEC_FORK_DIR", "py"),

@@ -27,7 +27,7 @@ Each registered pair in `registry.yaml` maps to its dedicated maintainer reposit
 | `embabel-agent` | `jvm-kotlin` | `embabel/embabel-agent` | `AIKitLLC/embabel-agent` | `AIKitLLC/oss-maintainer-agent` |
 | `spring-ai` | `jvm-java` | `spring-projects/spring-ai` | `AIKitLLC/spring-ai` | `AIKitLLC/spring-ai-maintainer-agent` |
 | `adk-java` | `jvm-java` | `google/adk-java` | `tuannx/adk-java` | `AIKitLLC/adk-java-maintainer-agent` |
-| `cloudflare-agents` | `typescript` | `cloudflare/agents` | `tuannx/agents` | `AIKitLLC/cloudflare-agents-maintainer` |
+| `cloudflare-agents` | `typescript` | `cloudflare/agents` | `AIKitLLC/agents` | `AIKitLLC/cloudflare-agents-maintainer` |
 | `wayflow` | `python` | `oracle/wayflow` | `tuannx/wayflow` | `AIKitLLC/wayflow-maintainer-agent` |
 | `agent-spec` | `python` | `oracle/agent-spec` | `tuannx/agent-spec` | `AIKitLLC/agent-spec-maintainer` |
 | `openbot` | `typescript` | `openbot-hub/openbot` | `arcade-agent/openbot` | `AIKitLLC/openbot-maintainer` |

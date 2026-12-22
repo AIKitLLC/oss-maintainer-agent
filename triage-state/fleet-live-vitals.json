@@ -73,7 +73,7 @@
     {
       "pair_id": "cloudflare-agents",
       "maintainer_repo": "AIKitLLC/cloudflare-agents-maintainer",
-      "fork_repo": "tuannx/agents",
+      "fork_repo": "AIKitLLC/agents",
       "fork_ahead": 0,
       "fork_behind": 0,
       "sync_status": "identical",

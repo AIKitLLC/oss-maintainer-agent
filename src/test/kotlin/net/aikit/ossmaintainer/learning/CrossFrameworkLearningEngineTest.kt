@@ -330,7 +330,7 @@ class CrossFrameworkLearningEngineTest {
               "mode": "self-rebuild-rerun",
               "branch": "auto/arcade-cf-agents-w2",
               "upstream_repo": "cloudflare/agents",
-              "fork_repo": "tuannx/agents",
+              "fork_repo": "AIKitLLC/agents",
               "codegraph_calls": 5,
               "sync_lag": {
                 "m_sync_lag_commits": 1,

@@ -129,7 +129,7 @@ object LearningConstants {
             language = "typescript",
             languageFamily = "TS",
             upstreamRepo = "cloudflare/agents",
-            forkRepo = "tuannx/agents",
+            forkRepo = "AIKitLLC/agents",
             guildChannel = GUILD_TS_PY_CROSS,
         ),
         PairMetadata(

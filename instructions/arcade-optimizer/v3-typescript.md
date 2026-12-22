@@ -60,16 +60,33 @@ You may execute **1 to 5 tools in a single turn** inside `"actions"` (executed s
 - `list_files`: `{"dir": "relative/dir/path", "maxResults": 60}`
 - `search_code`: `{"query": "SymbolName", "pathPrefix": "optional/package/prefix"}`
 - `read_file`: `{"path": "relative/file.ts", "startLine": 1, "endLine": 180}`
+- `write_file`: `{"path": "relative/file.ts", "content": "full file content"}` (create or overwrite within fork/self allowlist)
 - `edit_file`: `{"path": "relative/file.ts", "search": "exact unique verbatim substring", "replace": "exact replacement"}`
 - `create_file`: `{"path": "relative/new/file.ts", "content": "full file content"}`
 - `delete_file`: `{"path": "relative/relocated/file.ts"}` (main source files only, never tests)
+- `revert_file`: `{"path": "relative/file.ts"}` (restores tracked file to `HEAD` or removes untracked file)
+- `move_file`: `{"from": "relative/old/file.ts", "to": "relative/new/file.ts", "updateImports": true}`
+- `run_build_and_test`: `{"kind": "test|test_bun|typecheck|check_syntax|build"}` (bounded allowlisted runner; scrubbed env)
+- `check_hygiene`: `{}` (cycles, dead exports, `biome.json`/`oxlint` hygiene check)
+- `fetch_open_issues`: `{"limit": 20}` (read-only GitHub open issues lookup; filters out PRs)
+- `create_branch_commit_pr`: `{"targetRepo": "owner/fork-or-self", "branch": "auto/arcade-...", "title": "PR title", "body": "7-Axis + 20-Vital Ready PR body", "dryRun": true}` (NEVER upstream; forces `draft=false`)
 - `run_lint`: `{"package": "target-package"}` (runs `oxlint` / `biome` / `eslint` per adapter)
 - `run_tests`: `{"package": "target-package"}` (runs `tsc --noEmit` + `pnpm test` / `bun test` / `node --test`)
-- `run_arcade`: `{}`
+- `run_arcade`: `{}` (always emits compact non-truncated delta block + top 5 smells by severity)
 - `git_diff_summary`: `{}`
 - `finish`: `{"summary": "1-sentence PR summary", "compatibilityNotes": "How package exports and ESM import specifiers are preserved"}`
 
+## Cloudflare Agents Anti-Patterns (`AP-01`..`AP-05`)
+- **`AP-01` Hibernation Constructor Read:** Never read `this.messages` inside a hibernatable agent constructor; hydrate lazily in `onStart` / turn handler.
+- **`AP-02` Unbounded Transcript Hydration:** Bound transcript hydration by byte budget; never load unbounded persisted history into memory.
+- **`AP-03` `maxPersistedMessages` Truncation:** Never set `maxPersistedMessages` where durable full history is required; read full transcript from storage.
+- **`AP-04` `onChatRecovery` Loop:** Return `{ continue: false }` on recovery when an empty/corrupted stream could spin infinitely.
+- **`AP-05` Subagent / Barrel Cycle Bypass:** Reject untrusted `/sub/...` or `x-cf-agents-subagent-url` bypasses and eliminate barrel self-imports (`./index.js`) with direct leaf imports.
+
+## Stagnation Early-Stop & Target Rotation
+- After **3 consecutive non-improving verification/ARCADE verdicts** (or a smell-swap loop where total smells do not drop), cleanly revert the working tree, record a structured diagnosis, and immediately rotate to the next eligible target.
+
 ## Strict Execution Rhythm
 - **Turns 1-2 (Batch Discovery):** Start with `graph_blast_radius` (mandatory on Turn 1) + `graph_lookup` + `semantic_search`, then batch `read_file` + `search_code` on barrel `index.ts`, `package.json`, and importing modules. Never re-read an unchanged file.
-- **Turns 3-5 (Batch Refactor):** Break barrel/module cycles by extracting zero-import leaf modules and replacing barrel self-imports with direct relative imports in batched `create_file` + `edit_file` turns. Start concrete edits no later than Turn 4.
-- **Turns 6-100 (Verify & Self-Correct):** Batch lint (`oxlint`/`biome`), typecheck/test, `run_arcade`, and post-edit `rul-codegraph` check (`graph_blast_radius` / `graph_lookup` on modified hubs). Fix errors from real output, then call `finish` as soon as all gates pass.
+- **Turns 3-5 (Batch Refactor):** Break barrel/module cycles by extracting zero-import leaf modules and replacing barrel self-imports with direct relative imports in batched `write_file`/`create_file` + `edit_file` turns. Start concrete edits no later than Turn 4.
+- **Turns 6-100 (Verify & Self-Correct):** Batch `run_build_and_test` / `check_hygiene` / `run_lint` / `run_tests`, `run_arcade`, and post-edit `rul-codegraph` check (`graph_blast_radius` / `graph_lookup` on modified hubs). Fix errors from real output, then call `finish` as soon as all gates pass (or stop & rotate after 3 non-improving verdicts).
