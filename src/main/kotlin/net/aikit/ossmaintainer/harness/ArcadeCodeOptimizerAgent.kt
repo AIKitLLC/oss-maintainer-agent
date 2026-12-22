@@ -48,6 +48,7 @@ data class OptimizationRunRequest(
     val rulite: RuliteKnowledgeEngine? = null,
     val codeGraphHandle: String? = null,
     val maxStagnantAttempts: Int = DEFAULT_MAX_STAGNANT_ATTEMPTS,
+    val goal: OptimizerGoal = OptimizerGoal.ARCADE,
 ) {
     init {
         require(maxTurns in 1..MAX_TURNS_LIMIT) { "maxTurns must be 1..$MAX_TURNS_LIMIT" }
@@ -58,12 +59,20 @@ data class OptimizationRunRequest(
         const val MAX_TURNS_LIMIT = 100
         const val DEFAULT_MAX_TURNS = 100
         const val DEFAULT_MAX_STAGNANT_ATTEMPTS = 3
+        const val DEFAULT_PERF_MAX_FILES = 15
+        const val DEFAULT_PERF_MAX_CHANGED_LINES = 1200
 
-        fun maxFilesForTask(taskType: String): Int =
-            if (taskType == "cycle") ForkPrReviewRequest.DEFAULT_CYCLE_MAX_FILES else ForkPrReviewRequest.DEFAULT_MAX_FILES
+        fun maxFilesForTask(taskType: String): Int = when (taskType) {
+            "cycle" -> ForkPrReviewRequest.DEFAULT_CYCLE_MAX_FILES
+            "performance" -> DEFAULT_PERF_MAX_FILES
+            else -> ForkPrReviewRequest.DEFAULT_MAX_FILES
+        }
 
-        fun maxChangedLinesForTask(taskType: String): Int =
-            if (taskType == "cycle") ForkPrReviewRequest.DEFAULT_CYCLE_MAX_CHANGED_LINES else ForkPrReviewRequest.DEFAULT_MAX_CHANGED_LINES
+        fun maxChangedLinesForTask(taskType: String): Int = when (taskType) {
+            "cycle" -> ForkPrReviewRequest.DEFAULT_CYCLE_MAX_CHANGED_LINES
+            "performance" -> DEFAULT_PERF_MAX_CHANGED_LINES
+            else -> ForkPrReviewRequest.DEFAULT_MAX_CHANGED_LINES
+        }
     }
 }
 
@@ -204,8 +213,14 @@ class ArcadeCodeOptimizerAgent(
         var stagnationTriggered = false
         var targetDiagnosis: TargetDiagnosis? = null
 
+        val baselinePerfHotspots = if (request.goal == OptimizerGoal.PERFORMANCE) {
+            ArcadeTaskDiscovery.scanModulePerformanceHotspots(request.worktreeDir, request.task.module)
+        } else {
+            null
+        }
         val taskHeader = buildString {
             appendLine("## Assigned Optimization Task")
+            appendLine("- **Goal Lane:** `${request.goal.cliName}`")
             appendLine("- **Repository:** `${request.targetRepoSlug}` (`main@${request.baseSha.take(9)}`)")
             appendLine("- **Target Module:** `${request.task.module}`")
             appendLine("- **Task ID:** `${request.task.taskId}` (`${request.task.taskType}`)")
@@ -213,8 +228,11 @@ class ArcadeCodeOptimizerAgent(
             appendLine("- **Objective:** ${request.task.description}")
             appendLine("- **Target Packages:** ${request.task.targetPackages.joinToString(", ") { "`$it`" }}")
             appendLine("- **Baseline ARCADE (repo-wide):** `cycles=${request.baselineSnapshot.totalCycles}`, `high_smells=${request.baselineSnapshot.totalHighSmells}`, `total_smells=${request.baselineSnapshot.totalSmells}`, `spec_errors=${request.baselineSnapshot.specErrors}`")
+            if (baselinePerfHotspots != null) {
+                appendLine("- **Baseline Performance Hotspots (`${request.task.module}`):** `total=${baselinePerfHotspots.totalCount}` (${baselinePerfHotspots.countsByCategory})")
+            }
             appendLine()
-            appendLine("### Pre-Extracted Package Graph / Files")
+            appendLine(if (request.goal == OptimizerGoal.PERFORMANCE) "### Pre-Extracted Hot-Path Signals" else "### Pre-Extracted Package Graph / Files")
             appendLine(request.task.edgeSummary)
         }
 
@@ -234,7 +252,11 @@ class ArcadeCodeOptimizerAgent(
         }
 
         val readCache = mutableMapOf<String, Pair<Int, String>>()
-        val cacheRoutingKey = "osm-${request.targetRepoSlug.substringAfterLast('/')}"
+        val cacheRoutingKey = if (request.goal == OptimizerGoal.ARCADE) {
+            "osm-${request.targetRepoSlug.substringAfterLast('/')}"
+        } else {
+            "osm-${request.goal.cliName}-${request.targetRepoSlug.substringAfterLast('/')}"
+        }
         var totalPromptTokens = 0
         var totalCompletionTokens = 0
         var totalPromptCacheHitTokens = 0
@@ -313,6 +335,7 @@ class ArcadeCodeOptimizerAgent(
                     val gateOutcome = verifyFinalHardGate(
                         tools = tools,
                         request = request,
+                        baselinePerfHotspots = baselinePerfHotspots,
                     )
                     latestSnapshot = gateOutcome.snapshot ?: latestSnapshot
                     if (gateOutcome.compileFailed) compileFailures++
@@ -377,7 +400,7 @@ class ArcadeCodeOptimizerAgent(
                 turnObsParts += "[$toolName -> ${if (toolOutcome.result.ok) "OK" else "FAIL"}]\n$boundedObs"
                 if (toolName == "run_arcade" && toolOutcome.snapshot != null) {
                     val snap = toolOutcome.snapshot
-                    if (CodingWorkspaceTools.isStrictArcadeImprovement(request.baselineSnapshot, snap)) {
+                    if (arcadeCriterionMet(request.goal, request.baselineSnapshot, snap)) {
                         consecutiveNonImprovingArcade = 0
                         smellSwapDetected = false
                         prevSmellTypesSig = null
@@ -465,9 +488,13 @@ class ArcadeCodeOptimizerAgent(
             outcome != HarnessRunMetric.OUTCOME_FAILED_LLM &&
             finalDiff.changedFiles.isNotEmpty() &&
             latestSnapshot != null &&
-            CodingWorkspaceTools.isStrictArcadeImprovement(request.baselineSnapshot, latestSnapshot)
+            arcadeCriterionMet(request.goal, request.baselineSnapshot, latestSnapshot)
         ) {
-            val rescueGate = verifyFinalHardGate(tools = tools, request = request)
+            val rescueGate = verifyFinalHardGate(
+                tools = tools,
+                request = request,
+                baselinePerfHotspots = baselinePerfHotspots,
+            )
             latestSnapshot = rescueGate.snapshot ?: latestSnapshot
             if (rescueGate.compileFailed) compileFailures++
             if (rescueGate.spotlessFailed) spotlessFailures++
@@ -654,7 +681,11 @@ class ArcadeCodeOptimizerAgent(
             tools.runMavenVerify(args.path("module").asString(request.task.module)),
         )
         "run_arcade" -> {
-            val (res, snap) = tools.runArcadeCheck(request.baselineSnapshot, request.task.module)
+            val (res, snap) = tools.runArcadeCheck(
+                baseline = request.baselineSnapshot,
+                targetModule = request.task.module,
+                requireStrictImprovement = request.goal == OptimizerGoal.ARCADE,
+            )
             ToolExecOutcome(res, snap)
         }
         "git_diff_summary" -> ToolExecOutcome(tools.gitDiffSummary())
@@ -674,6 +705,7 @@ class ArcadeCodeOptimizerAgent(
     private fun verifyFinalHardGate(
         tools: CodingWorkspaceTools,
         request: OptimizationRunRequest,
+        baselinePerfHotspots: PerformanceHotspotSummary? = null,
     ): HardGateOutcome {
         val diff = tools.gitDiffStats()
         if (diff.changedFiles.isEmpty()) {
@@ -694,6 +726,20 @@ class ArcadeCodeOptimizerAgent(
                 "diff_too_large",
                 HarnessRunMetric.OUTCOME_FAILED_ARCADE,
             )
+        }
+
+        if (request.goal == OptimizerGoal.PERFORMANCE) {
+            val touchedProd = diff.changedFiles.any { path ->
+                path.contains("/src/main/") || path.startsWith("src/main/")
+            }
+            if (!touchedProd) {
+                return HardGateOutcome(
+                    passed = false,
+                    message = "Performance Hard Gate FAILED: diff must optimize at least one production file under src/main/ (changed=${diff.changedFiles}).",
+                    failureCategory = "perf_no_production_change",
+                    outcomeOnFail = HarnessRunMetric.OUTCOME_FAILED_ARCADE,
+                )
+            }
         }
 
         // Auto-apply Spotless once right before final Maven verify so formatting never causes avoidable rejects
@@ -723,13 +769,47 @@ class ArcadeCodeOptimizerAgent(
             )
         }
 
-        val (arcadeRes, snap) = tools.runArcadeCheck(request.baselineSnapshot, request.task.module)
+        val (arcadeRes, snap) = tools.runArcadeCheck(
+            baseline = request.baselineSnapshot,
+            targetModule = request.task.module,
+            requireStrictImprovement = request.goal == OptimizerGoal.ARCADE,
+        )
         if (!arcadeRes.ok || snap == null) {
             return HardGateOutcome(
                 passed = false,
                 message = "ARCADE Hard Gate FAILED:\n${arcadeRes.output}",
-                failureCategory = "arcade_no_improvement_or_regression",
+                failureCategory = if (request.goal == OptimizerGoal.PERFORMANCE) {
+                    "arcade_regression_in_perf_lane"
+                } else {
+                    "arcade_no_improvement_or_regression"
+                },
                 outcomeOnFail = HarnessRunMetric.OUTCOME_FAILED_ARCADE,
+                snapshot = snap,
+            )
+        }
+
+        if (request.goal == OptimizerGoal.PERFORMANCE) {
+            val afterHotspots = ArcadeTaskDiscovery.scanModulePerformanceHotspots(
+                repoDir = request.worktreeDir,
+                module = request.task.module,
+            )
+            val beforeCount = baselinePerfHotspots?.totalCount ?: afterHotspots.totalCount
+            val hotspotsReduced = afterHotspots.totalCount < beforeCount
+            val touchedTests = diff.changedFiles.any { path ->
+                path.contains("/src/test/") || path.startsWith("src/test/")
+            }
+            if (!hotspotsReduced && !touchedTests) {
+                return HardGateOutcome(
+                    passed = false,
+                    message = "Performance Evidence Gate FAILED: hotspot count did not decrease ($beforeCount -> ${afterHotspots.totalCount}) and no verification/benchmark test under src/test/ was added or updated.",
+                    failureCategory = "perf_missing_measurable_evidence",
+                    outcomeOnFail = HarnessRunMetric.OUTCOME_FAILED_ARCADE,
+                    snapshot = snap,
+                )
+            }
+            return HardGateOutcome(
+                passed = true,
+                message = "Maven PASS + Downstream PASS + ARCADE ZERO-REGRESSION + PERF EVIDENCE (hotspots $beforeCount->${afterHotspots.totalCount}, testsUpdated=$touchedTests, cycles ${request.baselineSnapshot.totalCycles}->${snap.totalCycles}, high ${request.baselineSnapshot.totalHighSmells}->${snap.totalHighSmells}, total ${request.baselineSnapshot.totalSmells}->${snap.totalSmells}, files=${diff.changedFiles.size}, lines=${diff.totalChangedLines})",
                 snapshot = snap,
             )
         }
@@ -739,6 +819,15 @@ class ArcadeCodeOptimizerAgent(
             message = "Maven PASS + ARCADE IMPROVED (cycles ${request.baselineSnapshot.totalCycles}->${snap.totalCycles}, high ${request.baselineSnapshot.totalHighSmells}->${snap.totalHighSmells}, total ${request.baselineSnapshot.totalSmells}->${snap.totalSmells}, files=${diff.changedFiles.size}, lines=${diff.totalChangedLines})",
             snapshot = snap,
         )
+    }
+
+    private fun arcadeCriterionMet(
+        goal: OptimizerGoal,
+        baseline: ArcadeRepoSnapshot,
+        candidate: ArcadeRepoSnapshot,
+    ): Boolean = when (goal) {
+        OptimizerGoal.ARCADE -> CodingWorkspaceTools.isStrictArcadeImprovement(baseline, candidate)
+        OptimizerGoal.PERFORMANCE -> CodingWorkspaceTools.isArcadeZeroRegression(baseline, candidate)
     }
 
     /**

@@ -53,9 +53,55 @@ data class ArcadeRepoSnapshot(
         modules.firstOrNull { it.module == module }
 }
 
+enum class OptimizerGoal(
+    val cliName: String,
+    val defaultInstructionsPath: String,
+    val branchPrefix: String,
+) {
+    ARCADE(
+        cliName = "arcade",
+        defaultInstructionsPath = "instructions/arcade-optimizer/v2.md",
+        branchPrefix = "auto/arcade-",
+    ),
+    PERFORMANCE(
+        cliName = "performance",
+        defaultInstructionsPath = "instructions/performance-optimizer/v1.md",
+        branchPrefix = "auto/perf-",
+    ),
+    ;
+
+    companion object {
+        fun parse(raw: String?): OptimizerGoal {
+            val normalized = raw?.trim()?.lowercase().orEmpty()
+            return when (normalized) {
+                "", "arcade" -> ARCADE
+                "performance", "perf" -> PERFORMANCE
+                else -> throw IllegalArgumentException("Unsupported optimizer goal '$raw' (expected: arcade | performance)")
+            }
+        }
+    }
+}
+
+data class PerformanceHotspotEntry(
+    val category: String,
+    val relativePath: String,
+    val packageName: String,
+    val lineNumber: Int,
+    val excerpt: String,
+)
+
+data class PerformanceHotspotSummary(
+    val module: String,
+    val entries: List<PerformanceHotspotEntry>,
+) {
+    val totalCount: Int get() = entries.size
+    val countsByCategory: Map<String, Int>
+        get() = entries.groupingBy { it.category }.eachCount()
+}
+
 data class OptimizationTask(
     val taskId: String,
-    val taskType: String, // "cycle" | "high_smell" | "medium_smell"
+    val taskType: String, // "cycle" | "high_smell" | "medium_smell" | "performance"
     val module: String,
     val targetPackages: List<String>,
     val description: String,
@@ -411,6 +457,162 @@ object ArcadeTaskDiscovery {
                 }
         }
         return if (matched.isEmpty()) "(no matching files)" else matched.take(25).joinToString("\n")
+    }
+
+    private val PERF_CHAINED_COLLECTION_REGEX =
+        Regex("""\.(?:filter|map|flatMap)\s*\{[^\n]{1,120}\}\s*\.(?:filter|map|flatMap|firstOrNull|any|count|toList|toSet)\s*[({]""")
+    private val PERF_REFLECTION_HOTPATH_REGEX =
+        Regex("""\.(?:declaredMemberProperties|declaredFunctions|declaredFields|memberProperties)\b""")
+    private val PERF_STRING_LOOP_CONCAT_REGEX =
+        Regex("""(?:for\s*\(|while\s*\()[^\n]*\n(?:[^\n]*\n){0,4}[^\n]*\b\w+\s*\+=\s*(?:"|\$)""")
+
+    /**
+     * Deterministic, zero-dependency scanner for concrete JVM/Kotlin hot-path performance bottlenecks
+     * inside a single Maven module's `src/main` tree.
+     */
+    fun scanModulePerformanceHotspots(repoDir: Path, module: String): PerformanceHotspotSummary {
+        val srcMain = repoDir.resolve(module).resolve("src/main")
+        if (!Files.isDirectory(srcMain)) return PerformanceHotspotSummary(module, emptyList())
+        val findings = mutableListOf<PerformanceHotspotEntry>()
+        Files.walk(srcMain).use { stream ->
+            stream.filter { it.isRegularFile() && (it.extension == "kt" || it.extension == "java") }
+                .sorted()
+                .forEach { file ->
+                    val content = runCatching { Files.readString(file) }.getOrNull() ?: return@forEach
+                    val pkg = PACKAGE_REGEX.find(content)?.groupValues?.getOrNull(1) ?: module.substringAfterLast('/')
+                    val rel = repoDir.relativize(file).toString().replace('\\', '/')
+                    val lines = content.lines()
+                    var inFunctionBody = false
+                    var fnIndent = 0
+                    lines.forEachIndexed { idx, rawLine ->
+                        val s = rawLine.trim()
+                        if (s.isEmpty() || s.startsWith("//") || s.startsWith("*") || s.startsWith("/*")) return@forEachIndexed
+                        val indent = rawLine.takeWhile { it == ' ' || it == '\t' }.length
+                        if (s.startsWith("companion object") || s.startsWith("object ") || s.startsWith("class ") || s.startsWith("interface ")) {
+                            if (indent <= fnIndent) inFunctionBody = false
+                        }
+                        if (inFunctionBody && indent <= fnIndent && s.startsWith("}")) {
+                            inFunctionBody = false
+                        }
+                        val isMethodDecl = (s.startsWith("fun ") || s.contains(" fun ")) && s.contains("(")
+                        val isJavaMethodDecl = !isMethodDecl &&
+                            (s.startsWith("public ") || s.startsWith("private ") || s.startsWith("protected ")) &&
+                            s.contains("(") && !s.startsWith("private val ") && !s.startsWith("val ") &&
+                            !s.contains(" class ") && !s.contains(" interface ")
+                        if (isMethodDecl || isJavaMethodDecl) {
+                            inFunctionBody = true
+                            fnIndent = indent
+                        }
+                        val isClassConstant = s.startsWith("private val ") ||
+                            s.startsWith("internal val ") ||
+                            s.startsWith("private static final ") ||
+                            s.startsWith("static final ") ||
+                            (s.startsWith("val ") && (!inFunctionBody || indent <= fnIndent))
+                        if (inFunctionBody &&
+                            !isClassConstant &&
+                            (s.contains("Regex(") || s.contains("Pattern.compile("))
+                        ) {
+                            findings += PerformanceHotspotEntry("regex_recompilation", rel, pkg, idx + 1, s.take(120))
+                        }
+                        if (inFunctionBody &&
+                            !isClassConstant &&
+                            (s.contains("ObjectMapper()") || s.contains("JsonMapper.builder()"))
+                        ) {
+                            findings += PerformanceHotspotEntry("mapper_allocation", rel, pkg, idx + 1, s.take(120))
+                        }
+                        if (PERF_CHAINED_COLLECTION_REGEX.containsMatchIn(rawLine)) {
+                            findings += PerformanceHotspotEntry("chained_collection_alloc", rel, pkg, idx + 1, s.take(120))
+                        }
+                        if (PERF_REFLECTION_HOTPATH_REGEX.containsMatchIn(rawLine)) {
+                            findings += PerformanceHotspotEntry("reflection_hotpath", rel, pkg, idx + 1, s.take(120))
+                        }
+                    }
+                    for (m in PERF_STRING_LOOP_CONCAT_REGEX.findAll(content)) {
+                        val lineNum = content.substring(0, m.range.first).count { it == '\n' } + 1
+                        findings += PerformanceHotspotEntry(
+                            "string_loop_concat",
+                            rel,
+                            pkg,
+                            lineNum,
+                            m.value.lineSequence().firstOrNull().orEmpty().trim().take(120),
+                        )
+                    }
+                }
+        }
+        return PerformanceHotspotSummary(module, findings)
+    }
+
+    /**
+     * Discovers highest-ROI performance optimization tasks across modules in [snapshot], grouped by
+     * `(module, package)` and ranked by hotspot density while favoring tractable modules first.
+     */
+    fun discoverPerformanceTasks(
+        repoDir: Path,
+        snapshot: ArcadeRepoSnapshot,
+        openBranches: Set<String> = emptySet(),
+        cooldownTaskIds: Set<String> = emptySet(),
+        branchPrefix: String = OptimizerGoal.PERFORMANCE.branchPrefix,
+    ): List<OptimizationTask> {
+        data class Candidate(
+            val module: ArcadeModuleMetrics,
+            val packageName: String,
+            val entries: List<PerformanceHotspotEntry>,
+        )
+
+        val candidates = mutableListOf<Candidate>()
+        for (mod in snapshot.modules) {
+            val summary = scanModulePerformanceHotspots(repoDir, mod.module)
+            if (summary.entries.isEmpty()) continue
+            val byPkg = summary.entries.groupBy { it.packageName }
+            for ((pkg, pkgEntries) in byPkg) {
+                candidates += Candidate(mod, pkg, pkgEntries)
+            }
+        }
+
+        // Prioritize higher hotspot density in tractable modules first (compact/mid-sized before massive hubs)
+        val sorted = candidates.sortedWith(
+            compareByDescending<Candidate> { it.entries.size }
+                .thenBy { it.module.numEntities }
+                .thenBy { it.module.module }
+                .thenBy { it.packageName },
+        )
+
+        val tasks = mutableListOf<OptimizationTask>()
+        val seenIds = mutableSetOf<String>()
+        for (cand in sorted) {
+            val modSlug = slugify(cand.module.module.substringAfterLast('/'))
+            val pkgSlug = slugify(cand.packageName.substringAfterLast('.'))
+            val taskId = "perf-$modSlug-$pkgSlug"
+            val branch = "$branchPrefix$modSlug-$pkgSlug"
+            if (taskId in seenIds || taskId in cooldownTaskIds || branch in openBranches) continue
+            seenIds += taskId
+
+            val catCounts = cand.entries.groupingBy { it.category }.eachCount()
+            val topCategory = catCounts.entries.maxByOrNull { it.value }?.key ?: "hotpath"
+            val catSummary = catCounts.entries
+                .sortedByDescending { it.value }
+                .joinToString(", ") { "${it.key}=${it.value}" }
+            val hotspotList = buildString {
+                cand.entries.take(20).forEach { e ->
+                    appendLine("- [${e.category}] `${e.relativePath}:${e.lineNumber}` — `${e.excerpt}`")
+                }
+                if (cand.entries.size > 20) {
+                    appendLine("- ... (+${cand.entries.size - 20} more hotspot(s) in package)")
+                }
+            }.trim()
+
+            tasks += OptimizationTask(
+                taskId = taskId,
+                taskType = "performance",
+                module = cand.module.module,
+                targetPackages = listOf(cand.packageName),
+                description = "Performance hot-path optimization (${cand.entries.size} signal(s): $catSummary) in `${cand.packageName}`",
+                branchName = branch,
+                prTitle = "perf(${cand.module.module.substringAfterLast('/')}): optimize $topCategory hot path ($pkgSlug)",
+                edgeSummary = hotspotList,
+            )
+        }
+        return tasks
     }
 
     private fun slugify(raw: String): String =
