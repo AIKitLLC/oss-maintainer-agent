@@ -1,106 +1,106 @@
 [ {
+  "id" : "L-36003",
+  "rule" : "Before refactoring for ARCADE, check which entities the smell metric counts; removing private nested classes often won't lower total smells—verify with run_arcade after a minimal edit.",
+  "category" : "arcade",
+  "createdAt" : "2026-12-22T10:40:03.887532308Z",
+  "appliedCount" : 0,
+  "successCount" : 0
+}, {
   "id" : "L-32347",
   "rule" : "ARCADE smell-swap: folding classes or using anonymous objects to cut entity counts won't reduce cycles/high smells; remove cross-package dependency edges first.",
   "category" : "arcade",
   "createdAt" : "2026-12-22T09:39:07.840376844Z",
-  "appliedCount" : 0,
-  "successCount" : 0
+  "appliedCount" : 2,
+  "successCount" : 1
 }, {
   "id" : "L-28684",
   "rule" : "Before editing to clear ARCADE Concern Overload, confirm its exact entity-counting threshold first; nested-type removals that just move smells trigger stagnation abort.",
   "category" : "arcade",
   "createdAt" : "2026-12-22T08:38:04.518583993Z",
-  "appliedCount" : 2,
-  "successCount" : 1
+  "appliedCount" : 4,
+  "successCount" : 2
 }, {
   "id" : "L-31361",
   "rule" : "After moves, grep old/new imports and compile same turn; move tools add bogus imports/stale refs. Plan ServiceLoader cycle-break before moving shared types.",
   "category" : "strategy",
   "createdAt" : "2026-12-21T05:36:01.336831141Z",
-  "appliedCount" : 38,
-  "successCount" : 18
+  "appliedCount" : 40,
+  "successCount" : 19
 }, {
   "id" : "L-32180",
   "rule" : "Immutable spring.factories/.imports FQCNs: nest compatibility shim inside host class, not top-level - avoids ARCADE 5-entity overload; Spring resolves nested names.",
   "category" : "arcade",
   "createdAt" : "2026-12-21T05:49:40.015829366Z",
-  "appliedCount" : 37,
-  "successCount" : 17
+  "appliedCount" : 39,
+  "successCount" : 18
 }, {
   "id" : "L-99060",
   "rule" : "In ARCADE, extracting classes to a new package triggers Scattered Parasitic Functionality; fix Concern Overload by merging/eliminating entities in place, not splitting packages.",
   "category" : "arcade",
   "createdAt" : "2026-12-22T00:24:20.255115916Z",
-  "appliedCount" : 9,
-  "successCount" : 4
+  "appliedCount" : 11,
+  "successCount" : 5
 }, {
   "id" : "L-34932",
   "rule" : "When moving Kotlin types/functions, repo-wide search old FQNs first; add typealias for types and delegating wrappers for functions in old package as shims.",
   "category" : "kotlin",
   "createdAt" : "2026-12-21T06:35:32.856674015Z",
-  "appliedCount" : 36,
-  "successCount" : 16
+  "appliedCount" : 38,
+  "successCount" : 17
 }, {
   "id" : "L-37228",
   "rule" : "Moving Kotlin types: keep a Java-visible shim/typealias in old package; updating all Java/Kotlin callers bloats diff >35 and breaks same-package Java tests.",
   "category" : "kotlin",
   "createdAt" : "2026-12-21T07:13:48.293154511Z",
-  "appliedCount" : 34,
-  "successCount" : 15
+  "appliedCount" : 36,
+  "successCount" : 16
 }, {
   "id" : "L-39722",
   "rule" : "Budget diff <=35 files from start: check git_diff_summary early, avoid test import churn, and don't rely on Kotlin typealiases for Java callers.",
   "category" : "strategy",
   "createdAt" : "2026-12-21T07:55:22.431489832Z",
-  "appliedCount" : 32,
-  "successCount" : 14
+  "appliedCount" : 34,
+  "successCount" : 15
 }, {
   "id" : "L-16849",
   "rule" : "Check git_diff_summary early and keep changed files <=25; if over, revert the widest move first (auto-reverts callers) instead of adding shims, then re-verify Maven/ARCADE.",
   "category" : "strategy",
   "createdAt" : "2026-12-21T01:34:09.716953788Z",
-  "appliedCount" : 48,
-  "successCount" : 21
-}, {
-  "id" : "L-19636",
-  "rule" : "Keep diff under gate: check git_diff_summary early, prefer minimal edits over mass moves, and never move Kotlin typealiases used by Java (invisible to Java).",
-  "category" : "strategy",
-  "createdAt" : "2026-12-21T02:20:36.707355307Z",
-  "appliedCount" : 46,
-  "successCount" : 20
+  "appliedCount" : 50,
+  "successCount" : 22
 }, {
   "id" : "L-43321",
   "rule" : "After each package move, strip now-same-package imports and compile immediately (spotless+maven); late verification wasted budget on self-import/typealias errors.",
   "category" : "kotlin",
   "createdAt" : "2026-12-21T08:55:21.998725713Z",
-  "appliedCount" : 30,
-  "successCount" : 13
+  "appliedCount" : 32,
+  "successCount" : 14
+}, {
+  "id" : "L-19636",
+  "rule" : "Keep diff under gate: check git_diff_summary early, prefer minimal edits over mass moves, and never move Kotlin typealiases used by Java (invisible to Java).",
+  "category" : "strategy",
+  "createdAt" : "2026-12-21T02:20:36.707355307Z",
+  "appliedCount" : 48,
+  "successCount" : 21
 }, {
   "id" : "L-44987",
   "rule" : "Split overloaded package in one large batch, run ARCADE immediately; inline dependency helpers causing cycles and grep same-package/test usages before moving.",
   "category" : "arcade",
   "createdAt" : "2026-12-21T09:23:07.302848367Z",
-  "appliedCount" : 28,
-  "successCount" : 12
+  "appliedCount" : 30,
+  "successCount" : 13
 }, {
   "id" : "L-49504",
   "rule" : "Skip Kotlin typealias shims when moving types to cut Concern Overload: ARCADE counts aliases as entities, negating the move, and Java callers cannot use them.",
   "category" : "arcade",
   "createdAt" : "2026-12-21T10:38:24.732668485Z",
-  "appliedCount" : 26,
-  "successCount" : 11
-}, {
-  "id" : "L-50520",
-  "rule" : "ARCADE overload counts nested types per package; nesting won't help - move a zero-caller leaf file to a subpackage (6->5 cleared tools) instead.",
-  "category" : "arcade",
-  "createdAt" : "2026-12-21T10:55:20.862368856Z",
-  "appliedCount" : 25,
-  "successCount" : 10
+  "appliedCount" : 28,
+  "successCount" : 12
 }, {
   "id" : "L-12026",
   "rule" : "Moving a Kotlin file into a child package breaks implicit same-package references; grep siblings/tests for the moved types, add explicit imports, and check for bogus move-tool imports like '.interface'.",
   "category" : "kotlin",
   "createdAt" : "2026-12-22T04:00:26.247056010Z",
-  "appliedCount" : 8,
-  "successCount" : 3
+  "appliedCount" : 10,
+  "successCount" : 4
 } ]
