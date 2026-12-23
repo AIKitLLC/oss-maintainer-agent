@@ -157,18 +157,22 @@ jobs:
         run: |
           mkdir -p ~/.m2
           cp .mvn/public-maven-settings.xml ~/.m2/settings.xml
-          if [ ! -f "$HOME/.m2/repository/com/embabel/build/embabel-build-parent/2.0.6-SNAPSHOT/embabel-build-parent-2.0.6-SNAPSHOT.pom" ]; then
-            BUILD_TMP="$(mktemp -d)"
-            git clone --depth 1 -q https://github.com/embabel/embabel-build.git "$BUILD_TMP"
-            mvn -B -ntp -Dspotless.check.skip=true -Dspotless.apply.skip=true -f "$BUILD_TMP/pom.xml" install
-            rm -rf "$BUILD_TMP"
-          fi
+          find "${HOME}/.m2/repository" -name '*.lastUpdated' -delete 2>/dev/null || true
+          MAVEN_RETRY=(
+            -Daether.transport.http.retryHandler.count=6
+            -Daether.transport.http.retryHandler.interval=2000
+            -Daether.transport.http.retryHandler.intervalMax=15000
+            -Daether.transport.http.retryHandler.serviceUnavailable=429,503
+            -Daether.transport.http.maxConnectionsPerRoute=4
+            -Daether.connector.basic.threads=2
+          )
+          bash scripts/install-fork-embabel.sh --embabel-build-only --target-pom=target-repo/pom.xml
           if [[ "${TARGET_M2_CACHE_HIT}" == "true" || "${TARGET_M2_MATCHED_KEY}" == *"-${TARGET_SHA}" ]]; then
             echo "Exact target-repo ~/.m2 cache hit (${TARGET_M2_MATCHED_KEY}); skipping target-repo install."
           elif [[ -f target-repo/pom.xml && -d target-repo/embabel-agent-api ]]; then
-            (cd target-repo && mvn -B -ntp -T 1C -pl embabel-agent-dependencies,embabel-agent-api,embabel-agent-jdbc,embabel-agent-a2a,embabel-agent-common/embabel-agent-ai,embabel-agent-rag/embabel-agent-rag-core,embabel-agent-rag/embabel-agent-rag-pipeline,embabel-agent-rag/embabel-agent-rag-lucene,embabel-agent-shell,embabel-agent-skills,embabel-agent-mcp/embabel-agent-mcpserver,embabel-agent-observability,embabel-agent-openai,embabel-agent-autoconfigure/models/embabel-agent-byok-autoconfigure,embabel-agent-autoconfigure/models/embabel-agent-oci-genai-autoconfigure -am install -DskipTests -Dmaven.test.skip=false -Dspotless.check.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -Dmaven.gitcommitid.skip=true)
+            (cd target-repo && mvn -B -ntp -T 1C "${MAVEN_RETRY[@]}" -pl embabel-agent-dependencies,embabel-agent-api,embabel-agent-jdbc,embabel-agent-a2a,embabel-agent-common/embabel-agent-ai,embabel-agent-rag/embabel-agent-rag-core,embabel-agent-rag/embabel-agent-rag-pipeline,embabel-agent-rag/embabel-agent-rag-lucene,embabel-agent-shell,embabel-agent-skills,embabel-agent-mcp/embabel-agent-mcpserver,embabel-agent-observability,embabel-agent-openai,embabel-agent-autoconfigure/models/embabel-agent-byok-autoconfigure,embabel-agent-autoconfigure/models/embabel-agent-oci-genai-autoconfigure -am install -DskipTests -Dmaven.test.skip=false -Dspotless.check.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -Dmaven.gitcommitid.skip=true)
           fi
-          mvn -B -ntp -DskipTests package dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs
+          mvn -B -ntp "${MAVEN_RETRY[@]}" -DskipTests package dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs
 
       - name: Run Embabel ARCADE Optimizer via RUL Inference Kit Custom LLM
         id: optimize

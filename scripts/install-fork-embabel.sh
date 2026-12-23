@@ -10,8 +10,20 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 SETTINGS_FILE="${MAVEN_SETTINGS_FILE:-${REPO_ROOT}/.mvn/public-maven-settings.xml}"
 M2_REPO="${MAVEN_REPO_LOCAL:-${HOME}/.m2/repository}"
 
+EMBABEL_BUILD_ONLY=0
+TARGET_POM=""
+for arg in "$@"; do
+  case "${arg}" in
+    --embabel-build-only) EMBABEL_BUILD_ONLY=1 ;;
+    --target-pom=*) TARGET_POM="${arg#--target-pom=}" ;;
+  esac
+done
+
 EMBABEL_BUILD_REPO="${EMBABEL_BUILD_REPO:-https://github.com/embabel/embabel-build.git}"
 EMBABEL_BUILD_REF="${EMBABEL_BUILD_REF:-main}"
+if [[ -z "${EMBABEL_BUILD_VERSION:-}" && -n "${TARGET_POM}" && -f "${TARGET_POM}" ]]; then
+  EMBABEL_BUILD_VERSION="$(awk '/<artifactId>embabel-build-parent<\/artifactId>/{f=1;next} f && /<version>/{gsub(/.*<version>|<\/version>.*/,""); gsub(/^[[:space:]]+|[[:space:]]+$/,""); print; exit}' "${TARGET_POM}")"
+fi
 EMBABEL_BUILD_VERSION="${EMBABEL_BUILD_VERSION:-2.0.6-SNAPSHOT}"
 
 EMBABEL_FORK_REPO="${EMBABEL_FORK_REPO:-https://github.com/AIKitLLC/embabel-agent.git}"
@@ -26,11 +38,14 @@ fi
 
 export GIT_TERMINAL_PROMPT=0
 
+find "${M2_REPO}" -name '*.lastUpdated' -delete 2>/dev/null || true
+
 MVN_HTTP_ARGS=(
-  "-Daether.connector.http.retryHandler.count=5"
-  "-Daether.connector.http.retryHandler.requestSentEnabled=true"
-  "-Daether.connector.http.connectionTimeout=30000"
-  "-Daether.connector.http.requestTimeout=120000"
+  "-Daether.transport.http.retryHandler.count=6"
+  "-Daether.transport.http.retryHandler.interval=2000"
+  "-Daether.transport.http.retryHandler.intervalMax=15000"
+  "-Daether.transport.http.retryHandler.serviceUnavailable=429,503"
+  "-Daether.transport.http.maxConnectionsPerRoute=4"
   "-Daether.connector.basic.threads=2"
 )
 
@@ -54,19 +69,48 @@ git_retry() {
   done
 }
 
-# 1. Install embabel-build parent POMs from public source (cached fast-path)
+# 1. Install embabel-build parent POMs from public source (cached fast-path; auto-resolves exact commit/tag for version)
 BUILD_MARKER="${M2_REPO}/com/embabel/build/embabel-build-parent/${EMBABEL_BUILD_VERSION}/embabel-build-parent-${EMBABEL_BUILD_VERSION}.pom"
 if [[ "${FORCE_INSTALL:-0}" == "1" || ! -f "${BUILD_MARKER}" ]]; then
   BUILD_TMP="$(mktemp -d)"
   trap 'rm -rf "${BUILD_TMP}"' EXIT
   echo "Installing embabel-build (${EMBABEL_BUILD_VERSION}) from ${EMBABEL_BUILD_REPO}..."
-  if ! git "${GIT_NET_ARGS[@]}" clone --depth 1 --branch "${EMBABEL_BUILD_REF}" -q "${EMBABEL_BUILD_REPO}" "${BUILD_TMP}"; then
+  if ! git "${GIT_NET_ARGS[@]}" clone --depth 30 --branch "${EMBABEL_BUILD_REF}" -q "${EMBABEL_BUILD_REPO}" "${BUILD_TMP}"; then
     echo "Transient git clone failure (attempt 1/2); retrying in 5s..." >&2
     rm -rf "${BUILD_TMP}"
     BUILD_TMP="$(mktemp -d)"
     sleep 5
-    git "${GIT_NET_ARGS[@]}" clone --depth 1 --branch "${EMBABEL_BUILD_REF}" -q "${EMBABEL_BUILD_REPO}" "${BUILD_TMP}"
+    git "${GIT_NET_ARGS[@]}" clone --depth 30 --branch "${EMBABEL_BUILD_REF}" -q "${EMBABEL_BUILD_REPO}" "${BUILD_TMP}"
   fi
+  MATCHED_REF=""
+  if grep -q "<version>${EMBABEL_BUILD_VERSION}</version>" "${BUILD_TMP}/pom.xml"; then
+    MATCHED_REF="HEAD"
+  else
+    for candidate_tag in "v${EMBABEL_BUILD_VERSION}" "embabel-build-parent-${EMBABEL_BUILD_VERSION}"; do
+      if git -C "${BUILD_TMP}" fetch --depth 1 -q origin "refs/tags/${candidate_tag}:refs/tags/${candidate_tag}" 2>/dev/null; then
+        git -C "${BUILD_TMP}" checkout -q "tags/${candidate_tag}"
+        if grep -q "<version>${EMBABEL_BUILD_VERSION}</version>" "${BUILD_TMP}/pom.xml"; then
+          MATCHED_REF="${candidate_tag}"
+          break
+        fi
+      fi
+    done
+    if [[ -z "${MATCHED_REF}" ]]; then
+      for sha in $(git -C "${BUILD_TMP}" log --format=%H -n 30); do
+        pom_txt="$(git -C "${BUILD_TMP}" show "${sha}:pom.xml" 2>/dev/null || true)"
+        if [[ "${pom_txt}" == *"<version>${EMBABEL_BUILD_VERSION}</version>"* ]]; then
+          git -C "${BUILD_TMP}" checkout -q "${sha}"
+          MATCHED_REF="${sha}"
+          break
+        fi
+      done
+    fi
+  fi
+  if [[ -z "${MATCHED_REF}" ]]; then
+    echo "ERROR: Could not locate embabel-build commit/tag matching version ${EMBABEL_BUILD_VERSION}" >&2
+    exit 1
+  fi
+  echo "Resolved embabel-build ${EMBABEL_BUILD_VERSION} at ${MATCHED_REF}"
   mvn -B -ntp "${MVN_SETTINGS_ARGS[@]}" "${MVN_HTTP_ARGS[@]}" "-Dmaven.repo.local=${M2_REPO}" \
     -Dspotless.check.skip=true -Dspotless.apply.skip=true \
     -f "${BUILD_TMP}/pom.xml" install
@@ -74,6 +118,10 @@ if [[ "${FORCE_INSTALL:-0}" == "1" || ! -f "${BUILD_MARKER}" ]]; then
   trap - EXIT
 else
   echo "embabel-build ${EMBABEL_BUILD_VERSION} already cached in ${M2_REPO}."
+fi
+
+if [[ "${EMBABEL_BUILD_ONLY}" -eq 1 ]]; then
+  exit 0
 fi
 
 # 2. Fast-path if pinned fork modules (and matching HEAD SHA + module list) are already cached
