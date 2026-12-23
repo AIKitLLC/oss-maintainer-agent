@@ -1,106 +1,106 @@
 [ {
+  "id" : "L-16822",
+  "rule" : "Before editing a hot Kotlin file, read the full file plus constructor/type signatures needed for tests; then add a focused test and batch Spotless+Maven+ARCADE verification.",
+  "category" : "strategy",
+  "createdAt" : "2026-12-23T09:07:02.242549072Z",
+  "appliedCount" : 0,
+  "successCount" : 0
+}, {
+  "id" : "L-16681",
+  "rule" : "After edit_file succeeds, trust it—stop repeatedly re-reading files to confirm edits landed; batch all edits then run Spotless/Maven/ARCADE once.",
+  "category" : "strategy",
+  "createdAt" : "2026-12-23T09:04:41.041151166Z",
+  "appliedCount" : 1,
+  "successCount" : 1
+}, {
   "id" : "L-14994",
   "rule" : "Before writing a test, grep main sources for every type/helper you plan to reference; never invent helpers (e.g., EmptyRefinement) or assume an interface impl exists.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T08:36:34.230151128Z",
-  "appliedCount" : 0,
-  "successCount" : 0
+  "appliedCount" : 2,
+  "successCount" : 2
 }, {
   "id" : "L-14838",
   "rule" : "After applying edits, batch Spotless, Maven, and ARCADE in one turn instead of re-reading files to confirm each edit landed; verify once before finishing.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T08:33:58.411686437Z",
-  "appliedCount" : 1,
-  "successCount" : 1
+  "appliedCount" : 3,
+  "successCount" : 3
 }, {
   "id" : "L-14133",
   "rule" : "After a partial edit turn, do one read-verify pass, then land remaining edits + focused test + spotless/maven/arcade together in one final turn.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T08:22:13.043770091Z",
-  "appliedCount" : 2,
-  "successCount" : 2
+  "appliedCount" : 4,
+  "successCount" : 4
 }, {
   "id" : "L-13911",
   "rule" : "When fixing a missing Kotlin field/declaration, use a fully-qualified type (e.g. java.util.concurrent.ConcurrentHashMap) instead of adding an import to avoid anchor drift after Spotless reformats.",
   "category" : "kotlin",
   "createdAt" : "2026-12-23T08:18:31.502331812Z",
-  "appliedCount" : 3,
-  "successCount" : 3
+  "appliedCount" : 5,
+  "successCount" : 5
 }, {
   "id" : "L-11944",
   "rule" : "Perf task: hoist per-call/per-instance ObjectMapper into a shared companion/lazy fallback, add a deterministic test asserting reuse, then verify with Maven + ARCADE.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T07:45:44.316396348Z",
-  "appliedCount" : 4,
-  "successCount" : 4
+  "appliedCount" : 6,
+  "successCount" : 6
 }, {
   "id" : "L-11592",
   "rule" : "After perf edits, add a focused deterministic test for the optimized path and batch spotless+maven+arcade in one turn to reach the hard gate faster.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T07:39:52.508400951Z",
-  "appliedCount" : 5,
-  "successCount" : 5
+  "appliedCount" : 7,
+  "successCount" : 7
 }, {
   "id" : "L-148",
   "rule" : "Perf gate needs deterministic src/test/ test for the hot path + fewer flagged hotspots; replace `Regex(`/`compiledRegex` tokens with `toRegex()` and hoist per-call `.map`.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T04:29:08.114350391Z",
-  "appliedCount" : 12,
-  "successCount" : 11
+  "appliedCount" : 14,
+  "successCount" : 13
 }, {
   "id" : "L-434",
   "rule" : "Shared files may be refactored mid-flight; re-read the target file and its API right before editing to avoid signature-mismatch compile failures.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T04:33:54.304272534Z",
-  "appliedCount" : 11,
-  "successCount" : 10
-}, {
-  "id" : "L-85476",
-  "rule" : "Run ARCADE for exact smell metrics before editing; folding/nesting types often swaps one smell for another without lowering the total—confirm a measured decrease first.",
-  "category" : "arcade",
-  "createdAt" : "2026-12-23T00:24:36.591152957Z",
-  "appliedCount" : 21,
-  "successCount" : 19
+  "appliedCount" : 13,
+  "successCount" : 12
 }, {
   "id" : "L-4281",
   "rule" : "For perf tasks, hoist per-call jacksonObjectMapper()/ObjectMapper() allocations to one file-private shared constant, then verify Spotless+Maven+ARCADE in a single combined turn.",
   "category" : "kotlin",
   "createdAt" : "2026-12-23T05:38:01.804412847Z",
-  "appliedCount" : 10,
-  "successCount" : 9
+  "appliedCount" : 12,
+  "successCount" : 11
 }, {
-  "id" : "L-86435",
-  "rule" : "When hoisting Regex in Kotlin hot paths, read the full file first to catch sites near EOF, convert all to top-level constants, and grep for remaining Regex( before verification.",
-  "category" : "kotlin",
-  "createdAt" : "2026-12-23T00:40:35.739058382Z",
-  "appliedCount" : 20,
-  "successCount" : 18
-}, {
-  "id" : "L-89642",
-  "rule" : "When replacing Regex with manual logic in Kotlin, verify any helper referenced in the replacement is defined in the same file before batching Maven.",
-  "category" : "kotlin",
-  "createdAt" : "2026-12-23T01:34:02.675238658Z",
-  "appliedCount" : 19,
-  "successCount" : 17
+  "id" : "L-85476",
+  "rule" : "Run ARCADE for exact smell metrics before editing; folding/nesting types often swaps one smell for another without lowering the total—confirm a measured decrease first.",
+  "category" : "arcade",
+  "createdAt" : "2026-12-23T00:24:36.591152957Z",
+  "appliedCount" : 23,
+  "successCount" : 21
 }, {
   "id" : "L-5083",
   "rule" : "ARCADE Concern Overload triggers on member-function count per class; inline small helpers to keep counts flat rather than adding new private methods.",
   "category" : "arcade",
   "createdAt" : "2026-12-23T05:51:23.813448488Z",
-  "appliedCount" : 9,
-  "successCount" : 8
+  "appliedCount" : 11,
+  "successCount" : 10
 }, {
-  "id" : "L-89764",
-  "rule" : "After edit_file, don't loop verifying with search_code (it can miss newly added symbols); read the file directly or just compile/test to confirm edits landed.",
-  "category" : "strategy",
-  "createdAt" : "2026-12-23T01:36:04.697346174Z",
-  "appliedCount" : 18,
-  "successCount" : 16
+  "id" : "L-86435",
+  "rule" : "When hoisting Regex in Kotlin hot paths, read the full file first to catch sites near EOF, convert all to top-level constants, and grep for remaining Regex( before verification.",
+  "category" : "kotlin",
+  "createdAt" : "2026-12-23T00:40:35.739058382Z",
+  "appliedCount" : 22,
+  "successCount" : 20
 }, {
-  "id" : "L-91223",
-  "rule" : "ARCADE Concern Overload counts top-level functions per package; avoid adding new top-level helpers (inline or make them private class members) to prevent score regression.",
-  "category" : "arcade",
-  "createdAt" : "2026-12-23T02:00:23.900971666Z",
-  "appliedCount" : 17,
-  "successCount" : 15
+  "id" : "L-89642",
+  "rule" : "When replacing Regex with manual logic in Kotlin, verify any helper referenced in the replacement is defined in the same file before batching Maven.",
+  "category" : "kotlin",
+  "createdAt" : "2026-12-23T01:34:02.675238658Z",
+  "appliedCount" : 21,
+  "successCount" : 19
 } ]
