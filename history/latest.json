@@ -3,15 +3,64 @@
   "repo" : "embabel/embabel-agent",
   "dryRun" : false,
   "syncLag" : {
-    "ahead" : 106,
+    "ahead" : 107,
     "behind" : 2,
     "inSync" : false,
-    "checkedAt" : "2026-12-22T23:41:27.682104838Z"
+    "checkedAt" : "2026-12-23T00:01:44.410800911Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-22T23:41:28.817996676Z",
+    "checkedAt" : "2026-12-23T00:01:45.284390289Z",
     "recentCiRuns" : [ {
+      "id" : 51201532682,
+      "workflowName" : "Deploy Snapshots",
+      "status" : "completed",
+      "conclusion" : "skipped",
+      "createdAt" : "2026-12-22T23:49:14Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51201532682"
+    }, {
+      "id" : 51201524208,
+      "workflowName" : "Build",
+      "status" : "completed",
+      "conclusion" : "skipped",
+      "createdAt" : "2026-12-22T23:49:11Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51201524208"
+    }, {
+      "id" : 51201523096,
+      "workflowName" : "CI (full)",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-22T23:49:11Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51201523096"
+    }, {
+      "id" : 51201522984,
+      "workflowName" : "Publish Docs",
+      "status" : "completed",
+      "conclusion" : "skipped",
+      "createdAt" : "2026-12-22T23:49:10Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51201522984"
+    }, {
+      "id" : 51201522879,
+      "workflowName" : "Publish AIKitLLC Fork Packages (GitHub Packages)",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-22T23:49:10Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51201522879"
+    }, {
+      "id" : 51201522878,
+      "workflowName" : "Arcade Architecture Analysis",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-22T23:49:10Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51201522878"
+    }, {
+      "id" : 51201522841,
+      "workflowName" : "Redteam Doctrine Gate",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-22T23:49:10Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51201522841"
+    }, {
       "id" : 51199846436,
       "workflowName" : "Build",
       "status" : "completed",
@@ -21,8 +70,8 @@
     }, {
       "id" : 51199845347,
       "workflowName" : "CI (full)",
-      "status" : "in_progress",
-      "conclusion" : null,
+      "status" : "completed",
+      "conclusion" : "success",
       "createdAt" : "2026-12-22T23:39:33Z",
       "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51199845347"
     }, {
@@ -32,62 +81,13 @@
       "conclusion" : "success",
       "createdAt" : "2026-12-22T23:39:33Z",
       "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51199845286"
-    }, {
-      "id" : 51199845265,
-      "workflowName" : "Redteam Doctrine Gate",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-22T23:39:33Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51199845265"
-    }, {
-      "id" : 51199837841,
-      "workflowName" : "Build",
-      "status" : "completed",
-      "conclusion" : "skipped",
-      "createdAt" : "2026-12-22T23:39:30Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51199837841"
-    }, {
-      "id" : 51187998807,
-      "workflowName" : "Deploy Snapshots",
-      "status" : "completed",
-      "conclusion" : "skipped",
-      "createdAt" : "2026-12-22T22:35:55Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51187998807"
-    }, {
-      "id" : 51187986473,
-      "workflowName" : "Build",
-      "status" : "completed",
-      "conclusion" : "skipped",
-      "createdAt" : "2026-12-22T22:35:51Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51187986473"
-    }, {
-      "id" : 51187984676,
-      "workflowName" : "CI (full)",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-22T22:35:50Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51187984676"
-    }, {
-      "id" : 51187984536,
-      "workflowName" : "Publish AIKitLLC Fork Packages (GitHub Packages)",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-22T22:35:50Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51187984536"
-    }, {
-      "id" : 51187984532,
-      "workflowName" : "Arcade Architecture Analysis",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-22T22:35:50Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51187984532"
     } ],
     "pullRequests" : [ {
       "number" : 95,
-      "state" : "open",
-      "merged" : false,
+      "state" : "closed",
+      "merged" : true,
       "headBranch" : "feat/fqn-tool-naming-and-backward-mapping",
-      "updatedAt" : "2026-12-22T23:40:01Z",
+      "updatedAt" : "2026-12-22T23:49:10Z",
       "titleExcerpt" : "feat(tools): add FQN published tool naming with backward-compatibility mappings and legacy aliases",
       "url" : "https://github.com/AIKitLLC/embabel-agent/pull/95"
     }, {
@@ -850,12 +850,12 @@
     "number" : 1813,
     "url" : "https://github.com/embabel/embabel-agent/issues/1813",
     "kind" : "BUG",
-    "score" : 0.9764705882352942,
+    "score" : 0.9714285714285715,
     "commentCount" : 8,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "createObject with Google GenAI thinking fails: answer JSON never selected from multi-part response",
-    "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 4 day(s) ago" ]
+    "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 5 day(s) ago" ]
   }, {
     "rank" : 2,
     "number" : 2315,
@@ -905,23 +905,23 @@
     "number" : 1834,
     "url" : "https://github.com/embabel/embabel-agent/issues/1834",
     "kind" : "BUG",
-    "score" : 0.8618556701030928,
+    "score" : 0.8612244897959184,
     "commentCount" : 12,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Two agents using the same goal name: one goal is silently dropped",
-    "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 67 day(s) ago" ]
+    "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 68 day(s) ago" ]
   }, {
     "rank" : 7,
     "number" : 1990,
     "url" : "https://github.com/embabel/embabel-agent/issues/1990",
     "kind" : "BUG",
-    "score" : 0.8618556701030928,
+    "score" : 0.8612244897959184,
     "commentCount" : 0,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Apply FQN naming strategy to published tools",
-    "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 67 day(s) ago" ]
+    "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 68 day(s) ago" ]
   }, {
     "rank" : 8,
     "number" : 1810,
@@ -1056,17 +1056,6 @@
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
   }, {
     "rank" : 20,
-    "number" : 2347,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2347",
-    "kind" : "OTHER",
-    "score" : 0.34750000000000003,
-    "commentCount" : 6,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Killing an agent process doesn't stop the work in progress",
-    "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 2 day(s) ago" ]
-  }, {
-    "rank" : 21,
     "number" : 1739,
     "url" : "https://github.com/embabel/embabel-agent/issues/1739",
     "kind" : "OTHER",
@@ -1077,7 +1066,7 @@
     "titleExcerpt" : "Add Oracle RAG Module / Project",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 3 day(s) ago" ]
   }, {
-    "rank" : 22,
+    "rank" : 21,
     "number" : 2039,
     "url" : "https://github.com/embabel/embabel-agent/issues/2039",
     "kind" : "OTHER",
@@ -1088,7 +1077,7 @@
     "titleExcerpt" : "Agent \"veto\" Plan checker interface",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 3 day(s) ago" ]
   }, {
-    "rank" : 23,
+    "rank" : 22,
     "number" : 2130,
     "url" : "https://github.com/embabel/embabel-agent/issues/2130",
     "kind" : "OTHER",
@@ -1099,7 +1088,7 @@
     "titleExcerpt" : "Default the decision and classification families to a prompted LLM service when no decision provider is configured",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 3 day(s) ago" ]
   }, {
-    "rank" : 24,
+    "rank" : 23,
     "number" : 2165,
     "url" : "https://github.com/embabel/embabel-agent/issues/2165",
     "kind" : "OTHER",
@@ -1110,7 +1099,7 @@
     "titleExcerpt" : "Register Cloudflare chat and embedding models alongside its decision models",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 3 day(s) ago" ]
   }, {
-    "rank" : 25,
+    "rank" : 24,
     "number" : 2168,
     "url" : "https://github.com/embabel/embabel-agent/issues/2168",
     "kind" : "OTHER",
@@ -1119,6 +1108,17 @@
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Resolve decision and classification roles per call, like LLM roles",
+    "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 3 day(s) ago" ]
+  }, {
+    "rank" : 25,
+    "number" : 2347,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2347",
+    "kind" : "OTHER",
+    "score" : 0.34181818181818185,
+    "commentCount" : 6,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "Killing an agent process doesn't stop the work in progress",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 3 day(s) ago" ]
   }, {
     "rank" : 26,
@@ -1552,8 +1552,8 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-22T23:42:28.564722126Z",
-    "durationMs" : 65793,
+    "completedAt" : "2026-12-23T00:02:45.513443850Z",
+    "durationMs" : 74068,
     "cacheHits" : 41,
     "cacheMisses" : 17,
     "cacheHitRate" : 0.7068965517241379,
@@ -1568,25 +1568,25 @@
     "rolling30d" : {
       "windowDays" : 30,
       "runCount" : 501,
-      "p50DurationMs" : 63352,
+      "p50DurationMs" : 63387,
       "p95DurationMs" : 122709,
-      "avgCacheHitRate" : 0.8843513589240684,
-      "totalLlmCallsUsed" : 3454,
-      "totalLlmCallsSaved" : 25612,
+      "avgCacheHitRate" : 0.8837518825960562,
+      "totalLlmCallsUsed" : 3471,
+      "totalLlmCallsSaved" : 25594,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 156280.32,
-      "projectedMonthlyGibSeconds" : 78140.16,
-      "freeTierVcpuPercent" : 86.8224,
-      "freeTierGibPercent" : 21.7056,
+      "projectedMonthlyVcpuSeconds" : 156355.92,
+      "projectedMonthlyGibSeconds" : 78177.96,
+      "freeTierVcpuPercent" : 86.8644,
+      "freeTierGibPercent" : 21.7161,
       "budgetWarning" : true
     }
   },
   "arcadeHealth" : {
     "repo" : "AIKitLLC/embabel-agent",
-    "commitSha" : "5e754f8d400d0aaf19a0231f284b2fa8bbadd716",
-    "workflowRunId" : 51199845286,
-    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51199845286",
-    "analyzedAt" : "2026-12-22T23:39:56.958962Z",
+    "commitSha" : "11b55865353e37054c1c736981bdf1d37c13c22e",
+    "workflowRunId" : 51201522878,
+    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51201522878",
+    "analyzedAt" : "2026-12-22T23:49:31.808698Z",
     "components" : 52,
     "entities" : 7263,
     "edges" : 44361,
@@ -1610,7 +1610,7 @@
     "level2CleanModules" : 44,
     "delta" : {
       "baselineCommitSha" : "7ec616a16272d5930683bafa90fe9faf3a425b90",
-      "snapshotCount" : 116,
+      "snapshotCount" : 117,
       "balancedScoreDelta" : 0.03749999999999998,
       "principleAlignmentDelta" : -2.9999999999996696E-4,
       "totalSmellsDelta" : -9,
@@ -1630,10 +1630,10 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-22T23:41:27.264309137Z",
+    "checkedAt" : "2026-12-23T00:01:43.589305547Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-,auto/fix-",
-    "scannedOpenPrs" : 1,
+    "scannedOpenPrs" : 0,
     "outcomes" : [ ]
   }
 }
