@@ -99,7 +99,7 @@ class OptimizerHardeningTest {
                 writeGuard = WriteGuard(live, off),
                 gate = OutboundGate.from(live, off, Clock.fixed(Instant.parse("2026-12-23T10:00:00Z"), ZoneOffset.UTC)),
                 baseUrl = "http://127.0.0.1:${server.address.port}",
-                writeTokenProvider = { "ghs_testtoken12345678901234567890" },
+                writeTokenProvider = { "local-test-stub-auth" },
             )
             val writtenSha = store.updateFile(
                 target = RepoRef.AGENT_REPO,
