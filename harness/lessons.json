@@ -1,106 +1,106 @@
 [ {
+  "id" : "L-7772",
+  "rule" : "After batched edits, verify via git_diff_summary plus targeted line reads instead of repeated full re-reads; then run Spotless, Maven, and ARCADE in one batch.",
+  "category" : "strategy",
+  "createdAt" : "2026-12-23T06:36:12.265530630Z",
+  "appliedCount" : 0,
+  "successCount" : 0
+}, {
+  "id" : "L-7357",
+  "rule" : "Perf gate flags Regex compile tokens anywhere in a function body (even lambdas); hoist Pattern to a companion/property initializer and add a deterministic test early.",
+  "category" : "strategy",
+  "createdAt" : "2026-12-23T06:29:17.806199493Z",
+  "appliedCount" : 1,
+  "successCount" : 1
+}, {
   "id" : "L-6418",
   "rule" : "Hoist per-call Jackson ObjectMapper and Regex allocations to file-private/shared instances; add a deterministic unit test for the optimized helper before batching spotless+maven+arcade verification.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T06:13:38.747883868Z",
-  "appliedCount" : 0,
-  "successCount" : 0
+  "appliedCount" : 2,
+  "successCount" : 2
 }, {
   "id" : "L-6266",
   "rule" : "When hoisting Regex/constants out of Kotlin objects for perf, delete the inner copy and grep the package for duplicates before running Spotless+Maven+ARCADE.",
   "category" : "kotlin",
   "createdAt" : "2026-12-23T06:11:06.331773420Z",
-  "appliedCount" : 1,
-  "successCount" : 1
+  "appliedCount" : 3,
+  "successCount" : 3
 }, {
   "id" : "L-5083",
   "rule" : "ARCADE Concern Overload triggers on member-function count per class; inline small helpers to keep counts flat rather than adding new private methods.",
   "category" : "arcade",
   "createdAt" : "2026-12-23T05:51:23.813448488Z",
-  "appliedCount" : 2,
-  "successCount" : 2
+  "appliedCount" : 4,
+  "successCount" : 4
 }, {
   "id" : "L-4281",
   "rule" : "For perf tasks, hoist per-call jacksonObjectMapper()/ObjectMapper() allocations to one file-private shared constant, then verify Spotless+Maven+ARCADE in a single combined turn.",
   "category" : "kotlin",
   "createdAt" : "2026-12-23T05:38:01.804412847Z",
-  "appliedCount" : 3,
-  "successCount" : 3
+  "appliedCount" : 5,
+  "successCount" : 5
 }, {
   "id" : "L-434",
   "rule" : "Shared files may be refactored mid-flight; re-read the target file and its API right before editing to avoid signature-mismatch compile failures.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T04:33:54.304272534Z",
-  "appliedCount" : 4,
-  "successCount" : 4
+  "appliedCount" : 6,
+  "successCount" : 6
 }, {
   "id" : "L-148",
   "rule" : "Perf gate needs deterministic src/test/ test for the hot path + fewer flagged hotspots; replace `Regex(`/`compiledRegex` tokens with `toRegex()` and hoist per-call `.map`.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T04:29:08.114350391Z",
-  "appliedCount" : 5,
-  "successCount" : 5
+  "appliedCount" : 7,
+  "successCount" : 7
 }, {
   "id" : "L-85476",
   "rule" : "Run ARCADE for exact smell metrics before editing; folding/nesting types often swaps one smell for another without lowering the total—confirm a measured decrease first.",
   "category" : "arcade",
   "createdAt" : "2026-12-23T00:24:36.591152957Z",
-  "appliedCount" : 14,
-  "successCount" : 13
+  "appliedCount" : 16,
+  "successCount" : 15
 }, {
   "id" : "L-86435",
   "rule" : "When hoisting Regex in Kotlin hot paths, read the full file first to catch sites near EOF, convert all to top-level constants, and grep for remaining Regex( before verification.",
   "category" : "kotlin",
   "createdAt" : "2026-12-23T00:40:35.739058382Z",
-  "appliedCount" : 13,
-  "successCount" : 12
+  "appliedCount" : 15,
+  "successCount" : 14
 }, {
   "id" : "L-89642",
   "rule" : "When replacing Regex with manual logic in Kotlin, verify any helper referenced in the replacement is defined in the same file before batching Maven.",
   "category" : "kotlin",
   "createdAt" : "2026-12-23T01:34:02.675238658Z",
-  "appliedCount" : 12,
-  "successCount" : 11
+  "appliedCount" : 14,
+  "successCount" : 13
 }, {
   "id" : "L-89764",
   "rule" : "After edit_file, don't loop verifying with search_code (it can miss newly added symbols); read the file directly or just compile/test to confirm edits landed.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T01:36:04.697346174Z",
-  "appliedCount" : 11,
-  "successCount" : 10
+  "appliedCount" : 13,
+  "successCount" : 12
 }, {
   "id" : "L-91223",
   "rule" : "ARCADE Concern Overload counts top-level functions per package; avoid adding new top-level helpers (inline or make them private class members) to prevent score regression.",
   "category" : "arcade",
   "createdAt" : "2026-12-23T02:00:23.900971666Z",
-  "appliedCount" : 10,
-  "successCount" : 9
+  "appliedCount" : 12,
+  "successCount" : 11
 }, {
   "id" : "L-91311",
   "rule" : "After edit_file reports OK, skip re-reading modified files/tests; go straight to spotless+maven+arcade verification to save turns.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T02:01:51.098387864Z",
-  "appliedCount" : 9,
-  "successCount" : 8
+  "appliedCount" : 11,
+  "successCount" : 10
 }, {
   "id" : "L-93448",
   "rule" : "If read_file returns cached/hidden content, immediately re-request tight explicit line ranges; batch Spotless+Maven+ARCADE after edits are verified.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T02:37:28.761349040Z",
-  "appliedCount" : 8,
-  "successCount" : 7
-}, {
-  "id" : "L-93527",
-  "rule" : "For perf tasks on per-call allocations, hoist to an immutable companion-object val and reuse at each hot site; verify with spotless+maven+arcade, no test changes needed.",
-  "category" : "strategy",
-  "createdAt" : "2026-12-23T02:38:47.459711384Z",
-  "appliedCount" : 7,
-  "successCount" : 6
-}, {
-  "id" : "L-71632",
-  "rule" : "Before refactoring, confirm which metric drives the ARCADE smell via arcade_check/docs; repeated edits that leave counts unchanged trigger stagnation early-stop.",
-  "category" : "strategy",
-  "createdAt" : "2026-12-22T20:33:52.763908261Z",
-  "appliedCount" : 17,
-  "successCount" : 14
+  "appliedCount" : 10,
+  "successCount" : 9
 } ]
