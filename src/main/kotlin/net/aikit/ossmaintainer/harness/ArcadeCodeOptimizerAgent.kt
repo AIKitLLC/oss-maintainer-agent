@@ -149,6 +149,7 @@ class ArcadeCodeOptimizerAgent(
     }
 
     internal fun isTransientLlmFailure(e: LlmProviderException): Boolean {
+        if (!e.retryableAtCaller) return false
         val code = e.statusCode
         return code == null || code >= 500 || code == 429
     }
@@ -289,7 +290,7 @@ class ArcadeCodeOptimizerAgent(
                     onCall = { llmCalls++ },
                 )
             } catch (e: Exception) {
-                failureCategory = "llm_error:${Redactor.excerpt(e.message ?: e.javaClass.simpleName, 80)}"
+                failureCategory = "llm_error:${Redactor.excerpt(e.message ?: e.javaClass.simpleName, 240)}"
                 outcome = HarnessRunMetric.OUTCOME_FAILED_LLM
                 turnLog += "Turn $turn: LLM error: $failureCategory"
                 logTurnHeartbeat(turn, request.maxTurns, request.task.taskId, "llm_error")

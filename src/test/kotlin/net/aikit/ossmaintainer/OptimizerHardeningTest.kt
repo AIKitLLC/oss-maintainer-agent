@@ -1,0 +1,233 @@
+/*
+ * Copyright 2026 AI Kit LLC.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package net.aikit.ossmaintainer
+
+import com.sun.net.httpserver.HttpServer
+import net.aikit.ossmaintainer.config.OssMaintainerSettings
+import net.aikit.ossmaintainer.domain.RepoRef
+import net.aikit.ossmaintainer.github.GitHubStateBranchStore
+import net.aikit.ossmaintainer.github.RemoteStateFile
+import net.aikit.ossmaintainer.guard.KillSwitch
+import net.aikit.ossmaintainer.guard.OutboundGate
+import net.aikit.ossmaintainer.guard.WriteGuard
+import net.aikit.ossmaintainer.harness.ArcadeCodeOptimizerAgent
+import net.aikit.ossmaintainer.harness.ArcadeOptimizerMain
+import net.aikit.ossmaintainer.harness.DisableAfterFailureLlmPort
+import net.aikit.ossmaintainer.harness.HarnessRunMetric
+import net.aikit.ossmaintainer.harness.InstructionRegistry
+import net.aikit.ossmaintainer.harness.OptimizationTask
+import net.aikit.ossmaintainer.llm.FallbackFreeLlmPort
+import net.aikit.ossmaintainer.llm.FreeLlmPort
+import net.aikit.ossmaintainer.llm.LlmCompletionRequest
+import net.aikit.ossmaintainer.llm.LlmCompletionResponse
+import net.aikit.ossmaintainer.llm.LlmProviderException
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import tools.jackson.databind.json.JsonMapper
+import java.net.InetSocketAddress
+import java.nio.charset.StandardCharsets
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.Base64
+import java.util.concurrent.atomic.AtomicInteger
+
+class OptimizerHardeningTest {
+
+    private val mapper = JsonMapper.builder().build()
+    private val off = KillSwitch(OssMaintainerSettings(), env = { null }, fileExists = { false })
+
+    @Test
+    fun `updateFile re-reads latest remote content on 409 and merges without clobbering`() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val putCount = AtomicInteger(0)
+        var remoteContent = "line1\n"
+        var remoteSha = "sha-v1"
+        server.createContext("/repos/AIKitLLC/oss-maintainer-agent/contents/harness/metrics.jsonl") { exchange ->
+            when (exchange.requestMethod) {
+                "GET" -> {
+                    val encoded = Base64.getEncoder().encodeToString(remoteContent.toByteArray(StandardCharsets.UTF_8))
+                    val body = mapper.writeValueAsString(mapOf("sha" to remoteSha, "content" to encoded))
+                        .toByteArray(StandardCharsets.UTF_8)
+                    exchange.sendResponseHeaders(200, body.size.toLong())
+                    exchange.responseBody.use { it.write(body) }
+                }
+                "PUT" -> {
+                    val req = mapper.readTree(exchange.requestBody.readBytes())
+                    val sentSha = req.path("sha").asString("")
+                    val decoded = String(Base64.getDecoder().decode(req.path("content").asString("")), StandardCharsets.UTF_8)
+                    if (putCount.incrementAndGet() == 1) {
+                        // Simulate a parallel lane committing line2 before our PUT lands
+                        remoteContent = "line1\nline2\n"
+                        remoteSha = "sha-v2"
+                        val err = """{"message":"conflict"}""".toByteArray(StandardCharsets.UTF_8)
+                        exchange.sendResponseHeaders(409, err.size.toLong())
+                        exchange.responseBody.use { it.write(err) }
+                    } else {
+                        assertEquals("sha-v2", sentSha)
+                        remoteContent = decoded
+                        remoteSha = "sha-v3"
+                        val resp = mapper.writeValueAsString(mapOf("content" to mapOf("sha" to remoteSha)))
+                            .toByteArray(StandardCharsets.UTF_8)
+                        exchange.sendResponseHeaders(200, resp.size.toLong())
+                        exchange.responseBody.use { it.write(resp) }
+                    }
+                }
+            }
+        }
+        server.start()
+        try {
+            val live = OssMaintainerSettings(dryRun = false)
+            val store = GitHubStateBranchStore(
+                writeGuard = WriteGuard(live, off),
+                gate = OutboundGate.from(live, off, Clock.fixed(Instant.parse("2026-12-23T10:00:00Z"), ZoneOffset.UTC)),
+                baseUrl = "http://127.0.0.1:${server.address.port}",
+                writeTokenProvider = { "ghs_testtoken12345678901234567890" },
+            )
+            val writtenSha = store.updateFile(
+                target = RepoRef.AGENT_REPO,
+                path = GitHubStateBranchStore.HARNESS_METRICS_PATH,
+                commitMessage = "test merge",
+                existingFile = RemoteStateFile(content = "line1\n", sha = "sha-v1"),
+            ) { latest ->
+                val lines = latest?.content?.lines()?.filter { it.isNotBlank() } ?: emptyList()
+                (lines + "line3").joinToString("\n") + "\n"
+            }
+            assertEquals("sha-v3", writtenSha)
+            assertEquals(2, putCount.get())
+            assertEquals("line1\nline2\nline3\n", remoteContent)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `mergeMetrics preserves concurrent rows and deduplicates by runId`() {
+        fun metric(id: String, outcome: String) = HarnessRunMetric(
+            runId = id,
+            timestamp = "2026-12-23T04:00:00Z",
+            instructionVersion = "v1",
+            model = "deepseek/deepseek-flash",
+            targetRepo = "AIKitLLC/embabel-agent",
+            module = "mod-a",
+            taskId = "task-$id",
+            taskType = "perf",
+            baseSha = "abc",
+            turnsUsed = 5,
+            llmCalls = 5,
+            compileFailures = 0,
+            spotlessFailures = 0,
+            cyclesBefore = 0,
+            cyclesAfter = 0,
+            smellsBefore = 1,
+            smellsAfter = 1,
+            highSmellsBefore = 0,
+            highSmellsAfter = 0,
+            outcome = outcome,
+        )
+        val merged = InstructionRegistry.mergeMetrics(
+            remote = listOf(metric("r1", "PR_OPENED"), metric("r2", "PR_OPENED")),
+            additions = listOf(metric("r2", "PR_OPENED"), metric("r3", "FAILED_LLM")),
+            maxLines = 500,
+        )
+        assertEquals(listOf("r1", "r2", "r3"), merged.map { it.runId })
+    }
+
+    @Test
+    fun `multi-provider FallbackFreeLlmPort disables caller double-waterfall retry and preserves tail cause`() {
+        val calls = AtomicInteger(0)
+        fun failing(prov: String, model: String, code: Int?, msg: String) = object : FreeLlmPort {
+            override val providerName = prov
+            override val modelName = model
+            override fun complete(request: LlmCompletionRequest): LlmCompletionResponse {
+                calls.incrementAndGet()
+                throw LlmProviderException(prov, code, msg)
+            }
+        }
+        val chain = FallbackFreeLlmPort(
+            listOf(
+                failing("deepseek", "deepseek-flash", null, "deepseek timed out after 90s"),
+                failing("openrouter-free", "z-ai/glm-5.3:free", 429, "rate limited"),
+                failing("google-gemini-free", "gemini-3.5-flash-lite", 429, "quota exhausted"),
+            ),
+        )
+        val agent = ArcadeCodeOptimizerAgent(
+            llm = chain,
+            killSwitch = off,
+            transientLlmRetryBackoffMs = 0L,
+        )
+        var tracked = 0
+        val err = assertThrows(LlmProviderException::class.java) {
+            agent.completeWithSingleTransientRetry(LlmCompletionRequest("s", "u")) { tracked++ }
+        }
+        assertFalse(err.retryableAtCaller)
+        assertEquals(1, tracked)
+        assertEquals(3, calls.get())
+        assertTrue(err.message.orEmpty().contains("deepseek/deepseek-flash=timeout"), err.message)
+        assertTrue(err.message.orEmpty().contains("google-gemini-free/gemini-3.5-flash-lite=HTTP 429"), err.message)
+    }
+
+    @Test
+    fun `DisableAfterFailureLlmPort cools down HTTP 200 empty responses when configured`() {
+        var now = Instant.parse("2026-12-23T10:00:00Z")
+        val mutableClock = object : Clock() {
+            override fun getZone() = ZoneOffset.UTC
+            override fun withZone(zone: java.time.ZoneId?) = this
+            override fun instant() = now
+        }
+        var attempts = 0
+        val empty200 = object : FreeLlmPort {
+            override val providerName = "openrouter-free"
+            override val modelName = "openrouter/free"
+            override fun complete(request: LlmCompletionRequest): LlmCompletionResponse {
+                attempts++
+                throw LlmProviderException(providerName, 200, "openrouter-free returned empty choice content")
+            }
+        }
+        val port = DisableAfterFailureLlmPort(
+            delegate = empty200,
+            disableOn = { it.statusCode in setOf(400, 401, 402, 403, 404) },
+            cooldownOn = { it.statusCode == null || it.statusCode in setOf(200, 429, 502, 503, 504) },
+            cooldownDuration = Duration.ofSeconds(180),
+            clock = mutableClock,
+        )
+        assertThrows(LlmProviderException::class.java) { port.complete(LlmCompletionRequest("s", "u")) }
+        val cooling = assertThrows(LlmProviderException::class.java) { port.complete(LlmCompletionRequest("s", "u")) }
+        assertEquals(1, attempts)
+        assertTrue(cooling.message.orEmpty().contains("in cooldown"), cooling.message)
+    }
+
+    @Test
+    fun `shouldSkipDuplicatePr catches concurrent open branch or module`() {
+        val task = OptimizationTask(
+            taskId = "perf-embabel-agent-rag-pipeline-filter",
+            taskType = "perf",
+            module = "embabel-agent-rag/embabel-agent-rag-pipeline",
+            targetPackages = listOf("com.embabel.agent.rag.service.filter"),
+            description = "perf",
+            branchName = "auto/perf-embabel-agent-rag-pipeline-filter",
+            prTitle = "perf",
+            edgeSummary = "",
+        )
+        assertTrue(ArcadeOptimizerMain.shouldSkipDuplicatePr(task, setOf("auto/perf-embabel-agent-rag-pipeline-filter"), emptySet()))
+        assertTrue(ArcadeOptimizerMain.shouldSkipDuplicatePr(task, emptySet(), setOf("embabel-agent-rag/embabel-agent-rag-pipeline")))
+        assertFalse(ArcadeOptimizerMain.shouldSkipDuplicatePr(task, setOf("auto/other"), setOf("other-mod")))
+    }
+}

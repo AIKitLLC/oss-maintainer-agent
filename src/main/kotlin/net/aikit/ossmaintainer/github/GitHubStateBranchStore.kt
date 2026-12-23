@@ -165,6 +165,44 @@ class GitHubStateBranchStore(
     }
 
     /**
+     * Optimistically updates a redacted UTF-8 file on `triage-state`, re-reading the latest remote
+     * snapshot and re-running [transform] on HTTP 409 so concurrent lanes merge instead of clobbering.
+     */
+    fun updateFile(
+        target: RepoRef,
+        path: String,
+        commitMessage: String,
+        existingFile: RemoteStateFile? = null,
+        maxRetries: Int = 3,
+        transform: (RemoteStateFile?) -> String,
+    ): String {
+        require(maxRetries >= 0) { "maxRetries must be >= 0" }
+        validatePath(path)
+        writeGuard.authorize(WriteOp.UPDATE_AGENT_STATE_BRANCH, target)
+        val safeMessage = Redactor.excerpt(commitMessage, 140).ifBlank { "chore(state): update $path" }
+        val uri = contentsUri(target, path, includeRef = false)
+        val token = resolveWriteToken(target, uri)
+
+        var currentRemote = existingFile ?: readFile(target, path)
+        var attempt = 0
+        while (true) {
+            val safeContent = Redactor.redact(transform(currentRemote))
+            val contentBytes = safeContent.toByteArray(StandardCharsets.UTF_8)
+            require(contentBytes.size <= MAX_FILE_BYTES) {
+                "State file '$path' exceeds MAX_FILE_BYTES (${contentBytes.size} > $MAX_FILE_BYTES)"
+            }
+            val encoded = Base64.getEncoder().encodeToString(contentBytes)
+            val outcome = putContents(uri, token, safeMessage, encoded, currentRemote?.sha)
+            if (outcome.statusCode == 409 && attempt < maxRetries) {
+                attempt++
+                currentRemote = readFile(target, path)
+                continue
+            }
+            return extractWrittenSha(uri, outcome)
+        }
+    }
+
+    /**
      * Appends a single redacted JSON line to a bounded JSONL file on `triage-state`.
      * Pass [existingFile] when already read earlier in the run to avoid a redundant GET.
      */

@@ -278,10 +278,14 @@ private const val COLAB_CONNECT_TIMEOUT_SEC = 3L
 private const val DEFAULT_OPENROUTER_MAX_MODELS = 8
 private const val OPENROUTER_TIMEOUT_SEC = 45L
 private val OPENROUTER_DISABLE_STATUS_CODES = setOf(400, 401, 402, 403, 404)
-private val OPENROUTER_COOLDOWN_STATUS_CODES = setOf(429, 502, 503, 504)
-private val OPENROUTER_TIMEOUT_COOLDOWN_DURATION: Duration = Duration.ofSeconds(180)
-private val RATE_LIMIT_COOLDOWN_STATUS_CODES = setOf(429)
-private val RATE_LIMIT_COOLDOWN_DURATION: Duration = Duration.ofSeconds(90)
+private val OPENROUTER_COOLDOWN_STATUS_CODES = setOf(200, 429, 502, 503, 504)
+private val OPENROUTER_TIMEOUT_COOLDOWN_DURATION: Duration = Duration.ofSeconds(300)
+private val DEEPSEEK_COOLDOWN_STATUS_CODES = setOf(200, 429, 502, 503, 504)
+private val DEEPSEEK_COOLDOWN_DURATION: Duration = Duration.ofSeconds(180)
+private val GEMINI_DISABLE_STATUS_CODES = setOf(400, 401, 402, 403, 404)
+private val GEMINI_COOLDOWN_STATUS_CODES = setOf(200, 429, 502, 503, 504)
+private val GEMINI_COOLDOWN_DURATION: Duration = Duration.ofSeconds(180)
+private const val GEMINI_TIMEOUT_SEC = 60L
 private const val DEEPSEEK_TIMEOUT_SEC = 90L
 private const val DEFAULT_DEEPSEEK_REASONING_EFFORT = "medium"
 private val DEEPSEEK_DISABLE_STATUS_CODES = setOf(400, 401, 402, 403, 404)
@@ -350,7 +354,7 @@ internal class DisableAfterFailureLlmPort(
     private val delegate: FreeLlmPort,
     private val disableOn: (LlmProviderException) -> Boolean = { true },
     private val cooldownOn: (LlmProviderException) -> Boolean = { false },
-    private val cooldownDuration: Duration = RATE_LIMIT_COOLDOWN_DURATION,
+    private val cooldownDuration: Duration = DEEPSEEK_COOLDOWN_DURATION,
     private val clock: Clock = Clock.systemUTC(),
 ) : FreeLlmPort {
     private val disabled = AtomicBoolean(false)
@@ -538,8 +542,8 @@ object ArcadeOptimizerMain {
                         dailyBudget = dailyBudget,
                     ),
                     disableOn = { it.statusCode in DEEPSEEK_DISABLE_STATUS_CODES },
-                    cooldownOn = { it.statusCode in RATE_LIMIT_COOLDOWN_STATUS_CODES },
-                    cooldownDuration = RATE_LIMIT_COOLDOWN_DURATION,
+                    cooldownOn = { it.statusCode == null || it.statusCode in DEEPSEEK_COOLDOWN_STATUS_CODES },
+                    cooldownDuration = DEEPSEEK_COOLDOWN_DURATION,
                     clock = clock,
                 )
 
@@ -562,14 +566,23 @@ object ArcadeOptimizerMain {
                     clock = clock,
                 )
 
-                is LlmProviderEndpoint.GeminiApiFree -> GuardedLlmPort(
-                    delegate = GoogleGenAiRestLlmPort(
-                        endpoint = endpoint,
-                        credentialSupplier = { geminiApiKey },
-                        requestTimeout = Duration.ofSeconds(60),
+                is LlmProviderEndpoint.GeminiApiFree -> DisableAfterFailureLlmPort(
+                    delegate = GuardedLlmPort(
+                        delegate = DeadlineFreeLlmPort(
+                            delegate = GoogleGenAiRestLlmPort(
+                                endpoint = endpoint,
+                                credentialSupplier = { geminiApiKey },
+                                requestTimeout = Duration.ofSeconds(GEMINI_TIMEOUT_SEC),
+                            ),
+                            timeout = Duration.ofSeconds(GEMINI_TIMEOUT_SEC),
+                        ),
+                        gate = gate,
+                        dailyBudget = dailyBudget,
                     ),
-                    gate = gate,
-                    dailyBudget = dailyBudget,
+                    disableOn = { it.statusCode in GEMINI_DISABLE_STATUS_CODES },
+                    cooldownOn = { it.statusCode == null || it.statusCode in GEMINI_COOLDOWN_STATUS_CODES },
+                    cooldownDuration = GEMINI_COOLDOWN_DURATION,
+                    clock = clock,
                 )
 
                 else -> error("Unsupported ARCADE optimizer endpoint: ${endpoint.providerName}")
@@ -734,17 +747,26 @@ object ArcadeOptimizerMain {
                     )
                     var finalMetric = res.metric
                     if (res.passedHardGate && options.openPr) {
-                        val prUrl = commitPushAndOpenPr(
-                            worktreeDir = worktreeDir,
-                            targetRepo = options.targetRepo,
-                            task = task,
-                            result = res,
-                            baseline = baselineSnapshot,
-                            appTokenProvider = appTokenProvider,
-                            goal = options.goal,
+                        val freshOpenBranches = fetchOpenPrBranches(options.targetRepo, writeGuard, gate, appTokenProvider)
+                        val freshBlockedModules = ArcadeTaskDiscovery.blockedModulesByOpenBranches(
+                            allTasks = allUnfilteredTasks,
+                            openBranches = freshOpenBranches,
                         )
-                        finalMetric = finalMetric.copy(prUrl = prUrl)
-                        println("OPENED PR: $prUrl")
+                        if (shouldSkipDuplicatePr(task, freshOpenBranches, freshBlockedModules)) {
+                            println("SKIPPING PR OPEN for ${task.taskId} (${task.module}): concurrent PR already open on branch or module.")
+                        } else {
+                            val prUrl = commitPushAndOpenPr(
+                                worktreeDir = worktreeDir,
+                                targetRepo = options.targetRepo,
+                                task = task,
+                                result = res,
+                                baseline = baselineSnapshot,
+                                appTokenProvider = appTokenProvider,
+                                goal = options.goal,
+                            )
+                            finalMetric = finalMetric.copy(prUrl = prUrl)
+                            println("OPENED PR: $prUrl")
+                        }
                     }
 
                     historicalMetrics += finalMetric
@@ -778,23 +800,37 @@ object ArcadeOptimizerMain {
         } finally {
             runCatching { ruliteEngine?.close() }
             if (stateStore != null && runResults.isNotEmpty()) {
-                val metricsContent = historicalMetrics.takeLast(500).joinToString("\n") { InstructionRegistry.serializeMetricLine(it) } + "\n"
+                val newMetrics = runResults.map { it.metric }
                 runCatching {
-                    stateStore.writeFile(
+                    stateStore.updateFile(
                         target = RepoRef.AGENT_REPO,
                         path = GitHubStateBranchStore.HARNESS_METRICS_PATH,
-                        content = metricsContent,
                         commitMessage = "chore(harness): record optimizer metrics (${runResults.last().metric.runId})",
-                        existingSha = remoteMetricsFile?.sha,
-                    )
-                    stateStore.writeFile(
+                        existingFile = remoteMetricsFile,
+                    ) { latest ->
+                        val remoteList = InstructionRegistry.parseMetricsJsonl(latest?.content)
+                        val merged = InstructionRegistry.mergeMetrics(remoteList, newMetrics, maxLines = 500)
+                        merged.joinToString("\n") { InstructionRegistry.serializeMetricLine(it) } + "\n"
+                    }
+                    stateStore.updateFile(
                         target = RepoRef.AGENT_REPO,
                         path = GitHubStateBranchStore.HARNESS_LESSONS_PATH,
-                        content = InstructionRegistry.serializeLessons(activeLessons),
                         commitMessage = "chore(harness): evolve self-improvement lessons (${activeLessons.size} active)",
-                        existingSha = remoteLessonsFile?.sha,
-                    )
-                    println("Persisted harness/metrics.jsonl and harness/lessons.json to triage-state branch.")
+                        existingFile = remoteLessonsFile,
+                    ) { latest ->
+                        var mergedLessons = InstructionRegistry.parseLessons(latest?.content)
+                        for (res in runResults) {
+                            mergedLessons = InstructionRegistry.evolveLessons(
+                                existing = mergedLessons,
+                                runSucceeded = res.metric.succeeded,
+                                newRule = res.distilledLesson,
+                                newCategory = res.distilledCategory,
+                                now = clock.instant(),
+                            )
+                        }
+                        InstructionRegistry.serializeLessons(mergedLessons)
+                    }
+                    println("Persisted harness/metrics.jsonl and harness/lessons.json to triage-state branch (optimistic merge).")
                 }.onFailure { err ->
                     System.err.println("Warning: failed to persist harness state: ${Redactor.excerpt(err.message ?: err.javaClass.simpleName, 160)}")
                 }
@@ -844,6 +880,12 @@ object ArcadeOptimizerMain {
     }
 
     internal const val MAX_STAGNATION_ROTATIONS = 2
+
+    internal fun shouldSkipDuplicatePr(
+        task: OptimizationTask,
+        freshOpenBranches: Set<String>,
+        freshBlockedModules: Set<String>,
+    ): Boolean = task.branchName in freshOpenBranches || task.module in freshBlockedModules
 
     internal fun selectRotationCandidate(
         discovered: List<OptimizationTask>,
