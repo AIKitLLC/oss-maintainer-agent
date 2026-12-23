@@ -58,7 +58,9 @@ on:
     # Staggered +20m after :17 ARCADE lane and -10m before :47 RUL lane.
     - cron: "37 * * * *"
   repository_dispatch:
-    types: [performance-optimize]
+    # Subscribe to both dedicated performance-optimize events and the reliable hourly arcade-optimize
+    # heartbeat so GitHub Actions schedule throttling cannot starve the parallel performance lane.
+    types: [performance-optimize, arcade-optimize]
 
 permissions:
   contents: read
