@@ -236,6 +236,26 @@ object InstructionRegistry {
         }
     }
 
+    /**
+     * Merges newly recorded metrics into the latest remote list without dropping concurrent lane rows.
+     * Deduplicates by `runId` (new entry wins on exact id match) and bounds output to [maxLines].
+     */
+    fun mergeMetrics(
+        remote: List<HarnessRunMetric>,
+        additions: List<HarnessRunMetric>,
+        maxLines: Int = 500,
+    ): List<HarnessRunMetric> {
+        val byId = linkedMapOf<String, HarnessRunMetric>()
+        for (m in remote) {
+            byId[m.runId] = m
+        }
+        for (m in additions) {
+            byId[m.runId] = m
+        }
+        val merged = byId.values.toList()
+        return if (merged.size > maxLines) merged.takeLast(maxLines) else merged
+    }
+
     fun parseMetricsJsonl(rawJsonl: String?): List<HarnessRunMetric> {
         if (rawJsonl.isNullOrBlank()) return emptyList()
         val out = mutableListOf<HarnessRunMetric>()

@@ -94,6 +94,7 @@ class LlmProviderException(
     val statusCode: Int?,
     message: String,
     cause: Throwable? = null,
+    val retryableAtCaller: Boolean = true,
 ) : RuntimeException(message, cause)
 
 /** Zero-tool text completion port. Every implementation must be wrapped in [GuardedLlmPort]. */
@@ -151,13 +152,22 @@ class FallbackFreeLlmPort(
             } catch (e: DailyBudgetExceeded) {
                 throw e
             } catch (e: LlmProviderException) {
-                errors += "${provider.providerName}/${provider.modelName}: ${Redactor.excerpt(e.message ?: "error", 120)}"
+                val shortReason = when {
+                    e.statusCode == 200 -> "HTTP 200 empty"
+                    e.statusCode != null -> "HTTP ${e.statusCode}"
+                    (e.message ?: "").contains("timed out", ignoreCase = true) -> "timeout"
+                    (e.message ?: "").contains("in cooldown", ignoreCase = true) -> "cooldown"
+                    (e.message ?: "").contains("disabled after", ignoreCase = true) -> "disabled"
+                    else -> Redactor.excerpt(e.message ?: "error", 36)
+                }
+                errors += "${provider.providerName}/${provider.modelName}=$shortReason"
             }
         }
         throw LlmProviderException(
             provider = providerName,
             statusCode = null,
             message = "All free LLM providers failed: ${errors.joinToString(" | ")}",
+            retryableAtCaller = providers.size == 1,
         )
     }
 }
