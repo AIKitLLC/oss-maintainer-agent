@@ -6,11 +6,11 @@
     "ahead" : 150,
     "behind" : 3,
     "inSync" : false,
-    "checkedAt" : "2026-12-23T20:41:34.531950450Z"
+    "checkedAt" : "2026-12-23T21:21:28.800844834Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-23T20:41:35.415884899Z",
+    "checkedAt" : "2026-12-23T21:21:29.685486980Z",
     "recentCiRuns" : [ {
       "id" : 51431720981,
       "workflowName" : "Deploy Snapshots",
@@ -898,6 +898,17 @@
     "reasons" : [ "kind=BUG (deterministic title heuristic; no allowlisted label)", "updated 0 day(s) ago" ]
   }, {
     "rank" : 2,
+    "number" : 2393,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2393",
+    "kind" : "BUG",
+    "score" : 1.0,
+    "commentCount" : 0,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "OnnxEmbeddingService.close() frees the session while an embed is running (JVM crash at exit)",
+    "reasons" : [ "kind=BUG (deterministic title heuristic; no allowlisted label)", "updated 0 day(s) ago" ]
+  }, {
+    "rank" : 3,
     "number" : 1813,
     "url" : "https://github.com/embabel/embabel-agent/issues/1813",
     "kind" : "BUG",
@@ -908,7 +919,7 @@
     "titleExcerpt" : "createObject with Google GenAI thinking fails: answer JSON never selected from multi-part response",
     "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 5 day(s) ago" ]
   }, {
-    "rank" : 3,
+    "rank" : 4,
     "number" : 2315,
     "url" : "https://github.com/embabel/embabel-agent/issues/2315",
     "kind" : "BUG",
@@ -919,7 +930,7 @@
     "titleExcerpt" : "ThinkingBlockOrderingInterceptor fails with NoSuchMethodError on Anthropic Java SDK 3.x (HttpRequest.body() now returns ",
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: NoSuchMethodError caused by a binary compatibility break in the Anthropic Java SDK 3", "updated 7 day(s) ago" ]
   }, {
-    "rank" : 4,
+    "rank" : 5,
     "number" : 2289,
     "url" : "https://github.com/embabel/embabel-agent/issues/2289",
     "kind" : "BUG",
@@ -930,7 +941,7 @@
     "titleExcerpt" : "ChatClientLlmOperations rejects any LlmService not backed by Spring AI",
     "reasons" : [ "kind=BUG (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: ChatClientLlmOperations incorrectly rejects valid non-Spring AI LlmService implement", "updated 27 day(s) ago" ]
   }, {
-    "rank" : 5,
+    "rank" : 6,
     "number" : 1834,
     "url" : "https://github.com/embabel/embabel-agent/issues/1834",
     "kind" : "BUG",
@@ -941,7 +952,7 @@
     "titleExcerpt" : "Two agents using the same goal name: one goal is silently dropped",
     "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 68 day(s) ago" ]
   }, {
-    "rank" : 6,
+    "rank" : 7,
     "number" : 1990,
     "url" : "https://github.com/embabel/embabel-agent/issues/1990",
     "kind" : "BUG",
@@ -952,7 +963,7 @@
     "titleExcerpt" : "Apply FQN naming strategy to published tools",
     "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 68 day(s) ago" ]
   }, {
-    "rank" : 7,
+    "rank" : 8,
     "number" : 1810,
     "url" : "https://github.com/embabel/embabel-agent/issues/1810",
     "kind" : "BUG",
@@ -963,7 +974,7 @@
     "titleExcerpt" : "Z.ai: restore reasoning/thinking control via OpenAI-compatible reasoning_content",
     "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 120 day(s) ago" ]
   }, {
-    "rank" : 8,
+    "rank" : 9,
     "number" : 29,
     "url" : "https://github.com/embabel/embabel-agent/issues/29",
     "kind" : "GOOD_FIRST_ISSUE",
@@ -973,17 +984,6 @@
     "coveredByForkPr" : null,
     "titleExcerpt" : "Maintain proper test coverage",
     "reasons" : [ "kind=GOOD_FIRST_ISSUE (labels in allowlist: [GOOD_FIRST_ISSUE, HELP_WANTED])", "updated 132 day(s) ago" ]
-  }, {
-    "rank" : 9,
-    "number" : 818,
-    "url" : "https://github.com/embabel/embabel-agent/issues/818",
-    "kind" : "DOCS_TEST_GAP",
-    "score" : 0.517037037037037,
-    "commentCount" : 2,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Spring Security integration",
-    "reasons" : [ "kind=DOCS_TEST_GAP (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.85: The issue requests documenting Spring Security integration patterns and pr", "updated 132 day(s) ago" ]
   }, {
     "rank" : 10,
     "number" : 47,
@@ -1393,17 +1393,6 @@
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a feature proposal for unified resilient embedding ingestion across multip", "updated 17 day(s) ago" ]
   }, {
     "rank" : 47,
-    "number" : 2144,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2144",
-    "kind" : "OTHER",
-    "score" : 0.2824489795918368,
-    "commentCount" : 0,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Upgrade to A2A 1.0 with A2A Java SDK org.a2aproject.sdk 1.4.0.Final",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a library upgrade and feature migration request to adopt a new major versi", "updated 19 day(s) ago" ]
-  }, {
-    "rank" : 48,
     "number" : 2314,
     "url" : "https://github.com/embabel/embabel-agent/issues/2314",
     "kind" : "OTHER",
@@ -1413,6 +1402,17 @@
     "coveredByForkPr" : null,
     "titleExcerpt" : "Use Fornax for ONNX embeddings",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a library replacement and architecture upgrade proposal.)", "updated 19 day(s) ago" ]
+  }, {
+    "rank" : 48,
+    "number" : 2144,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2144",
+    "kind" : "OTHER",
+    "score" : 0.28,
+    "commentCount" : 0,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "Upgrade to A2A 1.0 with A2A Java SDK org.a2aproject.sdk 1.4.0.Final",
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a library upgrade and feature migration request to adopt a new major versi", "updated 20 day(s) ago" ]
   }, {
     "rank" : 49,
     "number" : 1479,
@@ -1592,13 +1592,13 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-23T20:43:32.938201869Z",
-    "durationMs" : 124535,
-    "cacheHits" : 27,
-    "cacheMisses" : 31,
-    "cacheHitRate" : 0.46551724137931033,
+    "completedAt" : "2026-12-23T21:23:27.447426518Z",
+    "durationMs" : 123612,
+    "cacheHits" : 26,
+    "cacheMisses" : 32,
+    "cacheHitRate" : 0.4482758620689655,
     "cacheEntries" : 144,
-    "llmCallsUsed" : 32,
+    "llmCallsUsed" : 33,
     "maxLlmCallsPerDay" : 100,
     "authMode" : "github-app",
     "stateBranch" : "triage-state",
@@ -1608,16 +1608,16 @@
     "rolling30d" : {
       "windowDays" : 30,
       "runCount" : 501,
-      "p50DurationMs" : 64008,
-      "p95DurationMs" : 123621,
-      "avgCacheHitRate" : 0.8386067068892943,
-      "totalLlmCallsUsed" : 4764,
-      "totalLlmCallsSaved" : 24258,
+      "p50DurationMs" : 64023,
+      "p95DurationMs" : 123814,
+      "avgCacheHitRate" : 0.8363853223882691,
+      "totalLlmCallsUsed" : 4829,
+      "totalLlmCallsSaved" : 24191,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 157697.28,
-      "projectedMonthlyGibSeconds" : 78848.64,
-      "freeTierVcpuPercent" : 87.6096,
-      "freeTierGibPercent" : 21.9024,
+      "projectedMonthlyVcpuSeconds" : 157729.68,
+      "projectedMonthlyGibSeconds" : 78864.84,
+      "freeTierVcpuPercent" : 87.6276,
+      "freeTierGibPercent" : 21.9069,
       "budgetWarning" : true
     }
   },
@@ -1670,7 +1670,7 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-23T20:41:33.406309157Z",
+    "checkedAt" : "2026-12-23T21:21:28.171513509Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-,auto/fix-",
     "scannedOpenPrs" : 0,
