@@ -1,106 +1,106 @@
 [ {
+  "id" : "L-61517",
+  "rule" : "Re-read only the needed line range after truncation instead of retrying full-file reads across turns; put new focused tests in a new file to avoid re-reading large existing tests.",
+  "category" : "strategy",
+  "createdAt" : "2026-12-23T21:31:57.832323966Z",
+  "appliedCount" : 0,
+  "successCount" : 0
+}, {
   "id" : "L-61198",
   "rule" : "ARCADE counts top-level+nested entities per package; consolidate nested types or split files to reduce counts, and run_arcade after one edit to verify total drops before more restructuring.",
   "category" : "arcade",
   "createdAt" : "2026-12-23T21:26:38.660803531Z",
-  "appliedCount" : 0,
-  "successCount" : 0
+  "appliedCount" : 1,
+  "successCount" : 1
 }, {
   "id" : "L-11592",
   "rule" : "After perf edits, add a focused deterministic test for the optimized path and batch spotless+maven+arcade in one turn to reach the hard gate faster.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T07:39:52.508400951Z",
-  "appliedCount" : 33,
-  "successCount" : 21
+  "appliedCount" : 34,
+  "successCount" : 22
 }, {
   "id" : "L-11944",
   "rule" : "Perf task: hoist per-call/per-instance ObjectMapper into a shared companion/lazy fallback, add a deterministic test asserting reuse, then verify with Maven + ARCADE.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T07:45:44.316396348Z",
-  "appliedCount" : 32,
-  "successCount" : 20
+  "appliedCount" : 33,
+  "successCount" : 21
 }, {
   "id" : "L-13911",
   "rule" : "When fixing a missing Kotlin field/declaration, use a fully-qualified type (e.g. java.util.concurrent.ConcurrentHashMap) instead of adding an import to avoid anchor drift after Spotless reformats.",
   "category" : "kotlin",
   "createdAt" : "2026-12-23T08:18:31.502331812Z",
-  "appliedCount" : 31,
-  "successCount" : 19
+  "appliedCount" : 32,
+  "successCount" : 20
 }, {
   "id" : "L-14133",
   "rule" : "After a partial edit turn, do one read-verify pass, then land remaining edits + focused test + spotless/maven/arcade together in one final turn.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T08:22:13.043770091Z",
-  "appliedCount" : 30,
-  "successCount" : 18
+  "appliedCount" : 31,
+  "successCount" : 19
 }, {
   "id" : "L-14838",
   "rule" : "After applying edits, batch Spotless, Maven, and ARCADE in one turn instead of re-reading files to confirm each edit landed; verify once before finishing.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T08:33:58.411686437Z",
-  "appliedCount" : 29,
-  "successCount" : 17
+  "appliedCount" : 30,
+  "successCount" : 18
 }, {
   "id" : "L-14994",
   "rule" : "Before writing a test, grep main sources for every type/helper you plan to reference; never invent helpers (e.g., EmptyRefinement) or assume an interface impl exists.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T08:36:34.230151128Z",
-  "appliedCount" : 28,
-  "successCount" : 16
+  "appliedCount" : 29,
+  "successCount" : 17
 }, {
   "id" : "L-16681",
   "rule" : "After edit_file succeeds, trust it—stop repeatedly re-reading files to confirm edits landed; batch all edits then run Spotless/Maven/ARCADE once.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T09:04:41.041151166Z",
-  "appliedCount" : 27,
-  "successCount" : 15
+  "appliedCount" : 28,
+  "successCount" : 16
 }, {
   "id" : "L-16822",
   "rule" : "Before editing a hot Kotlin file, read the full file plus constructor/type signatures needed for tests; then add a focused test and batch Spotless+Maven+ARCADE verification.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T09:07:02.242549072Z",
-  "appliedCount" : 26,
-  "successCount" : 14
+  "appliedCount" : 27,
+  "successCount" : 15
 }, {
   "id" : "L-18536",
   "rule" : "In Kotlin, place hoisted file-level vals/constants ABOVE the class KDoc, never between KDoc and declaration; batch Spotless+Maven+ARCADE to verify edits.",
   "category" : "kotlin",
   "createdAt" : "2026-12-23T09:35:36.170287752Z",
-  "appliedCount" : 24,
-  "successCount" : 12
-}, {
-  "id" : "L-20102",
-  "rule" : "Before running gates, finish all cache wiring and add reuse tests; then run Spotless, Maven, and ARCADE in separate batches to avoid truncated output and re-runs.",
-  "category" : "strategy",
-  "createdAt" : "2026-12-23T10:01:42.389250428Z",
-  "appliedCount" : 23,
-  "successCount" : 11
-}, {
-  "id" : "L-20295",
-  "rule" : "Read a test file once in full (not partial chunks across turns) before deciding to add tests; repeated re-reads of the same file burn turns.",
-  "category" : "strategy",
-  "createdAt" : "2026-12-23T10:04:55.317151582Z",
-  "appliedCount" : 22,
-  "successCount" : 10
-}, {
-  "id" : "L-20813",
-  "rule" : "Deduplicate reads: capture signatures (e.g., findAllChunksById) once, then land the main-source hot-path fix before re-reading test helpers.",
-  "category" : "strategy",
-  "createdAt" : "2026-12-23T10:13:33.035348061Z",
-  "appliedCount" : 21,
-  "successCount" : 9
-}, {
-  "id" : "L-21129",
-  "rule" : "For perf refactors, land the optimization with a focused deterministic hot-path test, run Spotless+Maven immediately, then confirm ARCADE zero-regression before finish.",
-  "category" : "strategy",
-  "createdAt" : "2026-12-23T10:18:49.437420868Z",
-  "appliedCount" : 20,
-  "successCount" : 8
+  "appliedCount" : 25,
+  "successCount" : 13
 }, {
   "id" : "L-54026",
   "rule" : "Don't burn turns calibrating ARCADE's Concern Overload from docs/sibling packages; after minimal reads, make one entity-reducing edit and use run_arcade to validate the metric.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T19:27:06.226358048Z",
-  "appliedCount" : 3,
-  "successCount" : 1
+  "appliedCount" : 4,
+  "successCount" : 2
+}, {
+  "id" : "L-20102",
+  "rule" : "Before running gates, finish all cache wiring and add reuse tests; then run Spotless, Maven, and ARCADE in separate batches to avoid truncated output and re-runs.",
+  "category" : "strategy",
+  "createdAt" : "2026-12-23T10:01:42.389250428Z",
+  "appliedCount" : 24,
+  "successCount" : 12
+}, {
+  "id" : "L-20295",
+  "rule" : "Read a test file once in full (not partial chunks across turns) before deciding to add tests; repeated re-reads of the same file burn turns.",
+  "category" : "strategy",
+  "createdAt" : "2026-12-23T10:04:55.317151582Z",
+  "appliedCount" : 23,
+  "successCount" : 11
+}, {
+  "id" : "L-20813",
+  "rule" : "Deduplicate reads: capture signatures (e.g., findAllChunksById) once, then land the main-source hot-path fix before re-reading test helpers.",
+  "category" : "strategy",
+  "createdAt" : "2026-12-23T10:13:33.035348061Z",
+  "appliedCount" : 22,
+  "successCount" : 10
 } ]
