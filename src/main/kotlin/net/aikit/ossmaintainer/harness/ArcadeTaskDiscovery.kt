@@ -123,17 +123,18 @@ data class JavaModernSignalSummary(
 data class JavaInfraBaseline(
     val pomJavaVersion: Int?,
     val ciJavaVersions: List<Int>,
+    val targetLatest: Int = 27,
     val targetLts: Int = 25,
 ) {
     val effectiveMajor: Int? get() = pomJavaVersion ?: ciJavaVersions.minOrNull()
-    val upgradeReady: Boolean get() = effectiveMajor?.let { it < targetLts } == true
+    val upgradeReady: Boolean get() = effectiveMajor?.let { it < targetLatest } == true
 
     fun formatSummary(): String {
         val pomPart = pomJavaVersion?.toString() ?: "inherited/unspecified"
         val ciPart = if (ciJavaVersions.isEmpty()) "none" else ciJavaVersions.distinct().sorted().joinToString(",")
         val advisory = when {
-            upgradeReady -> "upgrade-ready (JDK $effectiveMajor -> JDK $targetLts LTS)"
-            effectiveMajor != null -> "on JDK $effectiveMajor (>= $targetLts LTS)"
+            upgradeReady -> "upgrade-ready (JDK $effectiveMajor -> JDK $targetLatest latest GA; LTS=$targetLts)"
+            effectiveMajor != null -> "on JDK $effectiveMajor (latest GA=$targetLatest)"
             else -> "unknown (check parent POM)"
         }
         return "pom=$pomPart, ci=[$ciPart], status=$advisory"
@@ -720,6 +721,8 @@ object ArcadeTaskDiscovery {
         Regex("""Executors\.(?:newFixedThreadPool|newCachedThreadPool|newSingleThreadExecutor)\s*\(""")
     private val JAVA_LEGACY_JACKSON_V2_REGEX =
         Regex("""com\.fasterxml\.jackson\.(?:databind|core|module|dataformat)\.""")
+    private val JAVA_JEP500_REFLECTION_REGEX =
+        Regex("""\.setAccessible\s*\(\s*true\s*\)""")
     private val JAVA_LEGACY_HTTP_CLIENT_REGEX =
         Regex("""\bHttpURLConnection\b|\bRestTemplate\b|\bnew\s+URL\s*\(""")
     private val JAVA_RAW_THREAD_SPAWN_REGEX =
@@ -744,6 +747,7 @@ object ArcadeTaskDiscovery {
     private val HIGH_PRIORITY_JAVA_INFRA_CATEGORIES = setOf(
         "blocking_executor_pool",
         "legacy_jackson_v2",
+        "jep500_set_accessible",
         "legacy_http_client",
         "raw_thread_spawn",
     )
@@ -753,11 +757,13 @@ object ArcadeTaskDiscovery {
 
     /**
      * Weighted ROI score per modern-Java category, prioritizing infra/virtual threads,
-     * native Jackson 3 JSON, modern HTTP clients, and VT-safety ahead of minor syntax polish.
+     * native Jackson 3 JSON, JDK 26/27 JEP 500 reflection readiness, modern HTTP clients,
+     * and VT-safety ahead of minor syntax polish.
      */
     fun javaModernWeight(category: String): Int = when (category) {
         "blocking_executor_pool" -> 15
         "legacy_jackson_v2" -> 12
+        "jep500_set_accessible" -> 11
         "legacy_http_client" -> 10
         "raw_thread_spawn" -> 9
         "virtual_thread_pinning" -> 8
@@ -771,7 +777,7 @@ object ArcadeTaskDiscovery {
 
     /**
      * Read-only inspection of target repository JDK baseline from root `pom.xml` and `.github/workflows` YAML files.
-     * Never modifies build/workflow files; surfaces JDK 21 -> JDK 25 LTS readiness in task context and PRs.
+     * Never modifies build/workflow files; surfaces readiness toward latest GA JDK 27 (non-LTS; LTS=25).
      */
     fun detectRepoJavaBaseline(repoDir: Path): JavaInfraBaseline {
         val pomPath = repoDir.resolve("pom.xml")
@@ -827,6 +833,9 @@ object ArcadeTaskDiscovery {
                         }
                         if (JAVA_LEGACY_JACKSON_V2_REGEX.containsMatchIn(s)) {
                             findings += JavaModernSignalEntry("legacy_jackson_v2", rel, pkg, lineNo, excerpt)
+                        }
+                        if (JAVA_JEP500_REFLECTION_REGEX.containsMatchIn(s)) {
+                            findings += JavaModernSignalEntry("jep500_set_accessible", rel, pkg, lineNo, excerpt)
                         }
                         if (JAVA_LEGACY_HTTP_CLIENT_REGEX.containsMatchIn(s)) {
                             findings += JavaModernSignalEntry("legacy_http_client", rel, pkg, lineNo, excerpt)

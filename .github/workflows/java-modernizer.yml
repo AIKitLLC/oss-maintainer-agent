@@ -7,12 +7,13 @@ name: Autonomous Modern Java & Virtual-Thread Optimizer (Parallel Goal Lane)
 # delta) — changing ONLY the Goal (--goal=java-modern, instructions/java-modernizer/v1.md,
 # auto/java-* branches).
 #
-# Prioritizes highest-ROI modern Java opportunities first:
+# Prioritizes highest-ROI modern Java opportunities targeting latest GA JDK 27 (non-LTS; LTS=25):
 # 1. Infra / concurrency pools -> Virtual Threads (w=15)
 # 2. Native JSON / Jackson 2 -> Jackson 3 `tools.jackson.*` (w=12, keeps `com.fasterxml.jackson.annotation.*`)
-# 3. Legacy HTTP / URL clients -> `java.net.http.HttpClient` / `URI.create(...).toURL()` (w=10)
-# 4. Raw `Thread` spawns (w=9), JDK 21 VT pinning monitors (w=8), `ThreadLocal` (w=6)
-# 5. Legacy Date/StringBuffer (w=5), `Stream.toList()` / `List.of` (w=3)
+# 3. JDK 26/27 JEP 500 `setAccessible(true)` reflection safety (w=11)
+# 4. Legacy HTTP / URL clients -> `java.net.http.HttpClient` / HTTP/3-ready (w=10)
+# 5. Raw `Thread` spawns (w=9), JDK 21 VT pinning monitors (w=8), `ThreadLocal` / `ScopedValue` (w=6)
+# 6. Legacy Date/StringBuffer (w=5), `Stream.toList()` / `List.of` (w=3)
 #
 # Parallel safety guarantees:
 # - Staggered schedule (:52 vs :17 ARCADE lane vs :37 Perf lane vs :47 RUL lane) with independent concurrency group.

@@ -87,6 +87,46 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  build-jdk27:
+    name: Maven verify (JDK 27 latest GA)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '27'
+          cache: maven
+          cache-dependency-path: pom.xml
+      - name: Print JDK 27 runtime details
+        run: java -version
+      - name: Configure public Maven Central settings
+        run: |
+          mkdir -p ~/.m2
+          cp .mvn/public-maven-settings.xml ~/.m2/settings.xml
+      - name: Restore cached embabel-build & fork Maven artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/com/embabel
+          key: embabel-fork-m2-${{ runner.os }}-${{ hashFiles('scripts/install-fork-embabel.sh') }}
+      - name: Install embabel-build & pinned AIKitLLC/embabel-agent fork modules
+        run: bash scripts/install-fork-embabel.sh
+      - name: Restore cached rulite-mcp sidecar
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/bin/rulite-mcp
+          key: rulite-mcp-${{ runner.os }}-7e9bfc6a3356453265ead1b7b2fad75976d48582
+      - name: Ensure rulite-mcp sidecar (version-gated) & export env
+        run: |
+          bash scripts/build-rulite-mcp.sh
+          echo "OSM_RULITE_MODE=auto" >> "$GITHUB_ENV"
+          echo "OSM_RULITE_MCP_BIN=$HOME/.local/bin/rulite-mcp" >> "$GITHUB_ENV"
+      - name: Verify tests on JDK 27 latest GA (JEP 534/523/527/536 runtime)
+        run: mvn -B -ntp -T 1C -Daether.transport.http.retryHandler.count=5 -Daether.transport.http.retryHandler.interval=2000 -Daether.transport.http.retryHandler.intervalMax=15000 -Daether.transport.http.retryHandler.serviceUnavailable=429,503 -Daether.transport.http.maxConnectionsPerRoute=4 -Daether.connector.basic.threads=2 verify
+
   schemas-and-config:
     name: Schemas and config validation
     runs-on: ubuntu-latest
