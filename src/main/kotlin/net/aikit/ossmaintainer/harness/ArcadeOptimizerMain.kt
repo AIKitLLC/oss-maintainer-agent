@@ -625,9 +625,9 @@ object ArcadeOptimizerMain {
                 }
             }
         }
-        val (cooldownIds, cooledModuleTaskTypes) = if (options.ignoreCooldown) {
+        val (cooldownIds, cooledModuleTaskTypes, perfSuccessCooldownIds) = if (options.ignoreCooldown) {
             println("Cooldown bypassed (--ignore-cooldown / OSM_OPTIMIZE_IGNORE_COOLDOWN=true)")
-            emptySet<String>() to emptySet<Pair<String, String>>()
+            Triple(emptySet<String>(), emptySet<Pair<String, String>>(), emptySet<String>())
         } else {
             val taskCooldown = InstructionRegistry.cooldownTaskIds(
                 historicalMetrics,
@@ -645,7 +645,17 @@ object ArcadeOptimizerMain {
                 currentBaseSha = baseSha,
                 moduleUnchangedSinceSha = moduleUnchangedSinceSha,
             )
-            taskCooldown to swapCooldown
+            val perfCooldown = if (options.goal == OptimizerGoal.PERFORMANCE) {
+                InstructionRegistry.recentlySucceededTaskIds(
+                    historicalMetrics,
+                    taskType = "performance",
+                    cooldownWindow = java.time.Duration.ofHours(24),
+                    now = clock.instant(),
+                )
+            } else {
+                emptySet()
+            }
+            Triple(taskCooldown, swapCooldown, perfCooldown)
         }
 
         // Module-level cross-lane lock: an open auto/arcade-* OR auto/perf-* PR on module M blocks ALL M tasks
@@ -683,7 +693,7 @@ object ArcadeOptimizerMain {
                 repoDir = options.targetDir,
                 snapshot = baselineSnapshot,
                 openBranches = openBranches,
-                cooldownTaskIds = cooldownIds + options.excludeTaskIds,
+                cooldownTaskIds = cooldownIds + perfSuccessCooldownIds + options.excludeTaskIds,
             )
         }.let { all ->
             filterEligibleTasks(all, blockedModules, cooledModuleTaskTypes)
@@ -696,7 +706,12 @@ object ArcadeOptimizerMain {
         } else {
             ""
         }
-        println("Discovered ${discovered.size} eligible ${options.goal.cliName} task(s) (openBranches=${openBranches.size}, blockedModules=${blockedModules.size}, cooldown=${cooldownIds.size}$swapCooldownNote, claimed=${options.excludeTaskIds.size}): ${discovered.take(5).map { it.taskId }}")
+        val perfCooldownNote = if (perfSuccessCooldownIds.isNotEmpty()) {
+            ", perfSuccessCooldown=${perfSuccessCooldownIds.size}"
+        } else {
+            ""
+        }
+        println("Discovered ${discovered.size} eligible ${options.goal.cliName} task(s) (openBranches=${openBranches.size}, blockedModules=${blockedModules.size}, cooldown=${cooldownIds.size}$swapCooldownNote$perfCooldownNote, claimed=${options.excludeTaskIds.size}): ${discovered.take(5).map { it.taskId }}")
 
         val (ruliteEngine, ruliteInit) = RuliteKnowledgeEngine.openIfAvailable(
             explicitPath = options.ruliteMcpBin,
@@ -989,6 +1004,32 @@ object ArcadeOptimizerMain {
                 appendLine("- **Optimization summary:** ${result.summary}")
             } else {
                 appendLine("Autonomously resolves ARCADE Level-2 finding in `${task.module}`: ${task.description}.")
+            }
+            if (goal == OptimizerGoal.PERFORMANCE && result.perfProof != null) {
+                val p = result.perfProof
+                appendLine()
+                appendLine("## Performance Proof (Before vs After)")
+                appendLine("| Metric | Before (`main`) | After (PR) | Delta |")
+                appendLine("|---|---:|---:|---:|")
+                appendLine("| Target Package Hotspots | `${p.targetHotspotsBefore}` | `${p.targetHotspotsAfter}` | `${p.targetHotspotsAfter - p.targetHotspotsBefore}` |")
+                appendLine("| Target Package ROI Score | `${p.targetRoiBefore}` | `${p.targetRoiAfter}` | `${p.targetRoiAfter - p.targetRoiBefore}` |")
+                appendLine("| Module Hotspots | `${p.moduleHotspotsBefore}` | `${p.moduleHotspotsAfter}` | `${p.moduleHotspotsAfter - p.moduleHotspotsBefore}` |")
+                appendLine("| Module ROI Score | `${p.moduleRoiBefore}` | `${p.moduleRoiAfter}` | `${p.moduleRoiAfter - p.moduleRoiBefore}` |")
+                val allCats = (p.targetByCategoryBefore.keys + p.targetByCategoryAfter.keys).toSortedSet()
+                if (allCats.isNotEmpty()) {
+                    val catLine = allCats.joinToString(", ") { cat ->
+                        val b = p.targetByCategoryBefore[cat] ?: 0
+                        val a = p.targetByCategoryAfter[cat] ?: 0
+                        "`$cat`: `$b -> $a`"
+                    }
+                    appendLine("- **Category Breakdown (target package):** $catLine")
+                }
+                if (p.benchLines.isNotEmpty()) {
+                    appendLine("- **Measured Benchmark Output (`[PERF_BENCH]`):**")
+                    p.benchLines.forEach { appendLine("  - `$it`") }
+                } else {
+                    appendLine("- **Benchmark Output:** deterministic hotspot-scanner + Maven test proof only (no `[PERF_BENCH]` stdout emitted).")
+                }
             }
             appendLine()
             appendLine("## Architectural Impact (Measured ARCADE 2-Level FQN)")

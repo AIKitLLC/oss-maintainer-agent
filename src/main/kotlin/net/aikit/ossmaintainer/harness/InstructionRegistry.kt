@@ -430,6 +430,29 @@ object InstructionRegistry {
         }.keys
     }
 
+    /**
+     * Returns task IDs of [taskType] that already succeeded (opened a PR or passed dry-run)
+     * within [cooldownWindow], forcing the performance lane to rotate across distinct high-ROI
+     * packages instead of repeatedly churning on the same hot package across consecutive runs.
+     */
+    fun recentlySucceededTaskIds(
+        metrics: List<HarnessRunMetric>,
+        taskType: String = "performance",
+        cooldownWindow: Duration = Duration.ofHours(24),
+        now: Instant = Instant.now(),
+    ): Set<String> {
+        val cutoff = now.minus(cooldownWindow)
+        val out = mutableSetOf<String>()
+        for (m in metrics) {
+            if (!m.succeeded || m.taskId.isBlank() || m.taskType != taskType) continue
+            val ts = runCatching { Instant.parse(m.timestamp) }.getOrNull() ?: continue
+            if (!ts.isBefore(cutoff)) {
+                out += m.taskId
+            }
+        }
+        return out
+    }
+
     fun computeScorecard(metrics: List<HarnessRunMetric>, activeLessonsCount: Int): HarnessScorecard {
         val actionable = metrics.filter { it.outcome != HarnessRunMetric.OUTCOME_NO_TASKS && it.taskId.isNotBlank() }
         val total = actionable.size
