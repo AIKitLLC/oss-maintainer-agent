@@ -290,7 +290,7 @@ class ArcadeCodeOptimizerAgent(
                     onCall = { llmCalls++ },
                 )
             } catch (e: Exception) {
-                failureCategory = "llm_error:${Redactor.excerpt(e.message ?: e.javaClass.simpleName, 240)}"
+                failureCategory = "llm_error:${Redactor.excerpt(e.message ?: e.javaClass.simpleName, 270)}"
                 outcome = HarnessRunMetric.OUTCOME_FAILED_LLM
                 turnLog += "Turn $turn: LLM error: $failureCategory"
                 logTurnHeartbeat(turn, request.maxTurns, request.task.taskId, "llm_error")
@@ -457,7 +457,7 @@ class ArcadeCodeOptimizerAgent(
                                 topSmells = topSmells,
                                 recommendation = recommendation,
                             )
-                            failureCategory = if (smellSwapDetected) "stagnation_smell_swap" else "stagnation_early_stop"
+                            failureCategory = if (smellSwapDetected) InstructionRegistry.STAGNATION_SMELL_SWAP else "stagnation_early_stop"
                             outcome = HarnessRunMetric.OUTCOME_FAILED_ARCADE
                             turnObsParts += "[STAGNATION_EARLY_STOP] $reason Reset: ${resetRes.output}. Rotating to next target."
                             turnLog += "Turn $turn [${turnToolsUsed.joinToString("+")} -> STAGNATION_EARLY_STOP]: $reason (resetOk=${resetRes.ok})"

@@ -106,6 +106,8 @@ data class HarnessScorecard(
 object InstructionRegistry {
     const val DEFAULT_VERSION = "v1.0-arcade-kotlin"
     const val MAX_ACTIVE_LESSONS = 15
+    const val MAX_FAILURE_CATEGORY_CHARS = 280
+    const val STAGNATION_SMELL_SWAP = "stagnation_smell_swap"
     private val mapper: JsonMapper = JsonMapper.builder().build()
 
     fun loadInstructionProfile(instructionsFile: Path?, fallbackVersion: String = DEFAULT_VERSION): InstructionProfile {
@@ -319,7 +321,7 @@ object InstructionRegistry {
             "highSmellsBefore" to m.highSmellsBefore,
             "highSmellsAfter" to m.highSmellsAfter,
             "outcome" to m.outcome,
-            "failureCategory" to Redactor.redact(m.failureCategory).take(160),
+            "failureCategory" to Redactor.redact(m.failureCategory).take(MAX_FAILURE_CATEGORY_CHARS),
             "prUrl" to m.prUrl,
             "durationSec" to m.durationSec,
             "codegraphCalls" to m.codegraphCalls,
@@ -372,6 +374,57 @@ object InstructionRegistry {
             if (count < maxConsecutiveFailures) return@filter false
             if (cutoff == null) return@filter true
             val ts = lastFailureAt[taskId] ?: return@filter true
+            !ts.isBefore(cutoff)
+        }.keys
+    }
+
+    /**
+     * Returns `(module, taskType)` pairs that hit >= [maxConsecutiveSwaps] consecutive
+     * [STAGNATION_SMELL_SWAP] failures (across sibling tasks in the same module/taskType),
+     * preventing ARCADE from rotating between sibling packages in a stuck smell-swap loop.
+     *
+     * Transient errors (e.g. `FAILED_LLM`) do not reset the swap streak; only a succeeding run
+     * for that `(module, taskType)`, a changed module subtree SHA, or aging out past
+     * [cooldownWindow] clears the cooldown.
+     */
+    fun cooldownModuleTaskTypes(
+        metrics: List<HarnessRunMetric>,
+        maxConsecutiveSwaps: Int = 2,
+        cooldownWindow: Duration = Duration.ofHours(24),
+        now: Instant = Instant.now(),
+        currentBaseSha: String = "",
+        moduleUnchangedSinceSha: ((module: String, priorBaseSha: String) -> Boolean)? = null,
+    ): Set<Pair<String, String>> {
+        val streaks = mutableMapOf<Pair<String, String>, Int>()
+        val lastSwapAt = mutableMapOf<Pair<String, String>, Instant>()
+        for (m in metrics) {
+            if (m.module.isBlank() || m.taskType.isBlank() || m.outcome == HarnessRunMetric.OUTCOME_NO_TASKS) continue
+            val key = m.module to m.taskType
+            if (currentBaseSha.isNotBlank() && m.baseSha.isNotBlank() && !m.baseSha.startsWith(currentBaseSha.take(7))) {
+                val unchangedSubtree = moduleUnchangedSinceSha?.invoke(m.module, m.baseSha) == true
+                if (!unchangedSubtree) {
+                    streaks[key] = 0
+                    lastSwapAt.remove(key)
+                    continue
+                }
+            }
+            if (m.succeeded) {
+                streaks[key] = 0
+                lastSwapAt.remove(key)
+            } else if (m.failureCategory == STAGNATION_SMELL_SWAP) {
+                streaks[key] = (streaks[key] ?: 0) + 1
+                runCatching { Instant.parse(m.timestamp) }.getOrNull()?.let { ts ->
+                    val prev = lastSwapAt[key]
+                    if (prev == null || ts.isAfter(prev)) {
+                        lastSwapAt[key] = ts
+                    }
+                }
+            }
+        }
+        val cutoff = now.minus(cooldownWindow)
+        return streaks.filter { (key, count) ->
+            if (count < maxConsecutiveSwaps) return@filter false
+            val ts = lastSwapAt[key] ?: return@filter true
             !ts.isBefore(cutoff)
         }.keys
     }
