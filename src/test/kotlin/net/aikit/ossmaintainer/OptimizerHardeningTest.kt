@@ -26,7 +26,9 @@ import net.aikit.ossmaintainer.guard.WriteGuard
 import net.aikit.ossmaintainer.harness.ArcadeCodeOptimizerAgent
 import net.aikit.ossmaintainer.harness.ArcadeOptimizerMain
 import net.aikit.ossmaintainer.harness.DisableAfterFailureLlmPort
+import net.aikit.ossmaintainer.harness.HarnessLesson
 import net.aikit.ossmaintainer.harness.HarnessRunMetric
+import net.aikit.ossmaintainer.harness.InstructionProfile
 import net.aikit.ossmaintainer.harness.InstructionRegistry
 import net.aikit.ossmaintainer.harness.OptimizationTask
 import net.aikit.ossmaintainer.llm.FallbackFreeLlmPort
@@ -42,6 +44,8 @@ import org.junit.jupiter.api.Test
 import tools.jackson.databind.json.JsonMapper
 import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.Path
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -366,5 +370,104 @@ class OptimizerHardeningTest {
         val parsed = InstructionRegistry.parseMetricsJsonl(line).single()
         assertEquals(280, parsed.failureCategory.length)
         assertTrue(parsed.failureCategory.contains("google-gemini-free/gemini-3.5-flash-lite=HTTP 429"), parsed.failureCategory)
+    }
+
+    @Test
+    fun `finalizeTurnHistoryEntry commits only intact read_file observations and prevents truncated readCache poisoning`() {
+        val readCache = mutableMapOf<String, Pair<Int, String>>()
+        val header = "### Turn 1 (read_file, read_file)\nThought: batch read\n"
+        val file1 = "fun alpha() = 1\n".repeat(12)
+        val file2 = "fun beta() = 2\n".repeat(40)
+        val obsParts = listOf(
+            "[read_file -> OK]\n$file1",
+            "[read_file -> OK]\n$file2",
+        )
+        val pending = listOf(
+            ArcadeCodeOptimizerAgent.PendingReadCommit(0, "Alpha.kt:1-450", 1, ArcadeCodeOptimizerAgent.sha256Hex(file1)),
+            ArcadeCodeOptimizerAgent.PendingReadCommit(1, "Beta.kt:1-450", 1, ArcadeCodeOptimizerAgent.sha256Hex(file2)),
+        )
+        val entry = ArcadeCodeOptimizerAgent.finalizeTurnHistoryEntry(
+            header = header,
+            obsParts = obsParts,
+            readCache = readCache,
+            pendingReadCommits = pending,
+            maxChars = 400,
+        )
+        assertTrue(entry.endsWith("\n...[entry truncated]"), "Expected truncated entry, got:\n$entry")
+        assertTrue("Alpha.kt:1-450" in readCache, "Intact first observation should be committed to readCache")
+        assertFalse("Beta.kt:1-450" in readCache, "Truncated second observation must NOT poison readCache")
+
+        // When the full batch fits within the turn budget, both files commit to readCache cleanly.
+        val fullCache = mutableMapOf<String, Pair<Int, String>>()
+        val fullEntry = ArcadeCodeOptimizerAgent.finalizeTurnHistoryEntry(
+            header = header,
+            obsParts = obsParts,
+            readCache = fullCache,
+            pendingReadCommits = pending,
+            maxChars = ArcadeCodeOptimizerAgent.MAX_HISTORY_ENTRY_CHARS,
+        )
+        assertFalse(fullEntry.endsWith("\n...[entry truncated]"))
+        assertTrue("Alpha.kt:1-450" in fullCache)
+        assertTrue("Beta.kt:1-450" in fullCache)
+    }
+
+    @Test
+    fun `renderSystemPrompt orders lessons deterministically independent of runtime ranking`() {
+        val profile = InstructionProfile("v2", "# Instructions")
+        val l1 = HarnessLesson("L-100", "First rule for ARCADE cycles.", "arcade", "2026-12-20T00:00:00Z", appliedCount = 5, successCount = 1)
+        val l2 = HarnessLesson("L-200", "Second rule for Maven verify.", "maven", "2026-12-21T00:00:00Z", appliedCount = 5, successCount = 4)
+        val l3 = HarnessLesson("L-300", "Third rule for Kotlin typealias.", "kotlin", "2026-12-22T00:00:00Z", appliedCount = 0, successCount = 0)
+
+        val renderedA = InstructionRegistry.renderSystemPrompt(profile, listOf(l3, l2, l1))
+        val renderedB = InstructionRegistry.renderSystemPrompt(profile, listOf(l1, l3, l2))
+        assertEquals(renderedA, renderedB, "systemPrompt must stay byte-identical regardless of lesson ranking order")
+        assertTrue(renderedA.indexOf("L-100") < renderedA.indexOf("L-200"))
+        assertTrue(renderedA.indexOf("L-200") < renderedA.indexOf("L-300"))
+    }
+
+    @Test
+    fun `all workflows with Maven dependency goals use Maven 3_9 HTTP 429 retry flags, explicit plugin coordinates, and optimizer JAR cache`() {
+        val workflowsDir = Path.of(".github/workflows")
+        val barePrefixRegex = Regex("""(?<![:\w-])dependency:(copy-dependencies|build-classpath)\b""")
+        val mavenWorkflows = listOf(
+            "arcade-optimizer.yml",
+            "performance-optimizer.yml",
+            "arcade-optimizer-rul-inference.yml",
+            "arcade-speed-loop.yml",
+            "ci.yml",
+            "osm-dryrun.yml",
+            "visibility-dashboard.yml",
+        )
+        for (wf in mavenWorkflows) {
+            val content = Files.readString(workflowsDir.resolve(wf), StandardCharsets.UTF_8)
+            assertFalse(
+                barePrefixRegex.containsMatchIn(content),
+                "$wf must use explicit org.apache.maven.plugins:maven-dependency-plugin:<goal> instead of bare dependency: prefix",
+            )
+            assertTrue(
+                content.contains("aether.transport.http.retryHandler.serviceUnavailable=429,503"),
+                "$wf must configure Maven 3.9 HTTP 429/503 retry handler",
+            )
+            assertTrue(
+                content.contains("aether.transport.http.maxConnectionsPerRoute=4"),
+                "$wf must cap Maven Central connections per route",
+            )
+        }
+        val optimizerWorkflows = listOf(
+            "arcade-optimizer.yml",
+            "performance-optimizer.yml",
+            "arcade-optimizer-rul-inference.yml",
+        )
+        for (wf in optimizerWorkflows) {
+            val content = Files.readString(workflowsDir.resolve(wf), StandardCharsets.UTF_8)
+            assertTrue(
+                content.contains("key: osm-runtime-jar-\${{ runner.os }}-\${{ hashFiles('pom.xml', 'src/**') }}"),
+                "$wf must cache target/oss-maintainer-agent-*.jar and target/libs to avoid unnecessary Maven Central hits",
+            )
+            assertTrue(
+                content.contains("""mvn -B -ntp "${'$'}{MAVEN_RETRY[@]}" -DskipTests package org.apache.maven.plugins:maven-dependency-plugin:copy-dependencies"""),
+                "$wf must pass MAVEN_RETRY and explicit maven-dependency-plugin coordinates on package step",
+            )
+        }
     }
 }

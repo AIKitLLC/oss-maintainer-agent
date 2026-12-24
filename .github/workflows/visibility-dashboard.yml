@@ -87,7 +87,16 @@ jobs:
           bash scripts/install-fork-embabel.sh
       - name: Compile and resolve classpath
         if: steps.kill.outputs.engaged != 'true'
-        run: mvn -q -B -ntp -DskipTests compile dependency:build-classpath -Dmdep.outputFile=target/cp.txt
+        run: |
+          find "${HOME}/.m2/repository" -name '*.lastUpdated' -delete 2>/dev/null || true
+          mvn -q -B -ntp \
+            -Daether.transport.http.retryHandler.count=6 \
+            -Daether.transport.http.retryHandler.interval=2000 \
+            -Daether.transport.http.retryHandler.intervalMax=15000 \
+            -Daether.transport.http.retryHandler.serviceUnavailable=429,503 \
+            -Daether.transport.http.maxConnectionsPerRoute=4 \
+            -Daether.connector.basic.threads=2 \
+            -DskipTests compile org.apache.maven.plugins:maven-dependency-plugin:build-classpath -Dmdep.outputFile=target/cp.txt
       - name: Update pinned visibility dashboard (#13)
         if: steps.kill.outputs.engaged != 'true'
         env:
