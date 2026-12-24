@@ -67,8 +67,9 @@ on:
     # Staggered +5m after :47 RUL lane and well clear of :17 ARCADE / :37 Performance lanes.
     - cron: "52 * * * *"
   repository_dispatch:
-    # Subscribe to both dedicated java-modern-optimize events and the hourly arcade-optimize heartbeat.
-    types: [java-modern-optimize, arcade-optimize]
+    # Dedicated dispatch event only — never subscribe to `arcade-optimize`, which fires at :17
+    # and caused simultaneous 3-lane LLM timeouts on DeepSeek/OpenRouter (Cycle 41 telemetry).
+    types: [java-modern-optimize]
 
 permissions:
   contents: read

@@ -602,4 +602,29 @@ class ForkPrReviewMergeAgentTest {
         agent.reviewAll(ForkPrReviewRequest(autoMerge = true))
         assertEquals(1, portDiffBlocked.postedReviews.size)
     }
+
+    @Test
+    fun `buildCodegraphBlastQuery skips tests and speed-loop workflow wires rulite-mcp without lane dispatch collision`() {
+        val files = listOf(
+            ForkPrFile("mod/src/main/kotlin/a/FilterService.kt", "modified", 4, 2, 6, null),
+            ForkPrFile("mod/src/test/kotlin/a/FilterServiceTest.kt", "modified", 10, 0, 10, null),
+            ForkPrFile("mod/src/main/java/a/CodecHelper.java", "modified", 2, 1, 3, null),
+            ForkPrFile("mod/src/main/kotlin/a/FilterService.kt", "modified", 1, 1, 2, null),
+            ForkPrFile("docs/README.md", "modified", 1, 0, 1, null),
+        )
+        assertEquals("FilterService CodecHelper", ForkPrReviewMergeAgent.buildCodegraphBlastQuery(files))
+
+        val speedLoop = java.nio.file.Files.readString(java.nio.file.Path.of(".github/workflows/arcade-speed-loop.yml"))
+        assertTrue(speedLoop.contains("hashFiles('scripts/rulite-mcp.ref')"))
+        assertTrue(speedLoop.contains("scripts/build-rulite-mcp.sh"))
+        assertTrue(speedLoop.contains("OSM_TARGET_REPO_DIR: target-repo"))
+
+        val perfWf = java.nio.file.Files.readString(java.nio.file.Path.of(".github/workflows/performance-optimizer.yml"))
+        assertTrue(perfWf.contains("types: [performance-optimize]"))
+        assertFalse(perfWf.contains("types: [performance-optimize, arcade-optimize]"))
+
+        val javaWf = java.nio.file.Files.readString(java.nio.file.Path.of(".github/workflows/java-modernizer.yml"))
+        assertTrue(javaWf.contains("types: [java-modern-optimize]"))
+        assertFalse(javaWf.contains("types: [java-modern-optimize, arcade-optimize]"))
+    }
 }

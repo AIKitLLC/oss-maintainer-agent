@@ -28,6 +28,7 @@ import net.aikit.ossmaintainer.guard.KillSwitchEngaged
 import net.aikit.ossmaintainer.guard.Redactor
 import net.aikit.ossmaintainer.llm.FreeLlmPort
 import net.aikit.ossmaintainer.llm.LlmCompletionRequest
+import net.aikit.ossmaintainer.rulite.RuliteKnowledgeEngine
 import tools.jackson.databind.json.JsonMapper
 import java.nio.file.Files
 import java.nio.file.Path
@@ -199,6 +200,8 @@ class ForkPrReviewMergeAgent(
     private val freeLlm: FreeLlmPort? = null,
     private val clock: Clock = Clock.systemUTC(),
     private val precomputedReviews: Map<PrecomputedPrReviewKey, LlmPrReviewVerdict> = emptyMap(),
+    private val rulite: RuliteKnowledgeEngine? = null,
+    private val codeGraphHandle: String? = null,
 ) {
     private val mapper: JsonMapper = JsonMapper.builder().build()
 
@@ -325,9 +328,14 @@ class ForkPrReviewMergeAgent(
         val totalChanges = candidate.files.sumOf { it.additions + it.deletions }
         passed += "Diff & safety policy clean (${candidate.files.size} Kotlin files, $totalChanges lines changed, Apache-2.0 & zero forbidden patterns)"
 
+        val blastRadiusSummary = runCodegraphBlastRadius(candidate.files)
+        if (blastRadiusSummary != null) {
+            passed += blastRadiusSummary
+        }
+
         // Gate 6: Semantic second-opinion (prefers exact head_sha precomputed Colab/custom model verdict; falls back to FreeLlmPort)
         val precomputedKey = PrecomputedPrReviewKey(candidate.repo.fullName.lowercase(), pr.number, pr.headSha)
-        val llmVerdict = precomputedReviews[precomputedKey] ?: runLlmSecondOpinion(pr, candidate.files)
+        val llmVerdict = precomputedReviews[precomputedKey] ?: runLlmSecondOpinion(pr, candidate.files, blastRadiusSummary)
         if (llmVerdict != null) {
             if (!llmVerdict.approve || llmVerdict.risk.equals("HIGH", ignoreCase = true) || llmVerdict.blockingIssues.isNotEmpty()) {
                 val llmReasons = buildList {
@@ -599,13 +607,36 @@ class ForkPrReviewMergeAgent(
         return blockers.distinct()
     }
 
-    private fun runLlmSecondOpinion(pr: ForkPrDetail, files: List<ForkPrFile>): LlmPrReviewVerdict? {
+    private fun runCodegraphBlastRadius(files: List<ForkPrFile>): String? {
+        val engine = rulite ?: return null
+        val handle = codeGraphHandle ?: return null
+        val query = buildCodegraphBlastQuery(files) ?: return null
+        return try {
+            val res = engine.blastRadius(handle, query, k = 5, hops = 2)
+            val top = res.nodes.take(5).joinToString(", ") { "`${it.name}`" }
+            val detail = if (top.isEmpty()) "" else " — top impacted: $top"
+            "Codegraph blast radius (`rulite-mcp`): affected=`${res.affectedNodeCount}`, seeds=`${res.seedCount}`$detail"
+        } catch (e: KillSwitchEngaged) {
+            throw e
+        } catch (e: Exception) {
+            "Codegraph blast radius (`rulite-mcp`): skipped (${Redactor.excerpt(e.message ?: e.javaClass.simpleName, 100)})"
+        }
+    }
+
+    private fun runLlmSecondOpinion(
+        pr: ForkPrDetail,
+        files: List<ForkPrFile>,
+        blastRadiusSummary: String? = null,
+    ): LlmPrReviewVerdict? {
         val llm = freeLlm ?: return null
         val diffDigest = buildString {
             appendLine("pr_number: ${pr.number}")
             appendLine("title: ${Redactor.excerpt(pr.title, 180)}")
             appendLine("head_branch: ${pr.headRef}")
             appendLine("ci_status: 4/4 required CI checks (including Maven compile/test on JDK 21, Spotless, ARCADE spec, and Redteam Doctrine Gate) ALREADY PASSED on this exact commit.")
+            if (blastRadiusSummary != null) {
+                appendLine("codegraph_blast_radius: $blastRadiusSummary")
+            }
             appendLine("files:")
             for (f in files.take(15)) {
                 appendLine("- ${f.filename} (${f.status}, +${f.additions}/-${f.deletions})")
@@ -716,6 +747,20 @@ class ForkPrReviewMergeAgent(
     }
 
     companion object {
+        internal fun buildCodegraphBlastQuery(files: List<ForkPrFile>): String? {
+            val symbols = files.asSequence()
+                .map { it.filename.substringAfterLast('/') }
+                .filter { name ->
+                    name.endsWith(".kt") || name.endsWith(".java") ||
+                        name.endsWith(".ts") || name.endsWith(".py") || name.endsWith(".rs")
+                }
+                .map { it.substringBeforeLast('.') }
+                .filter { it.length >= 3 && !it.endsWith("Test") && !it.endsWith("Tests") }
+                .distinct()
+                .take(5)
+                .toList()
+            return if (symbols.isEmpty()) null else symbols.joinToString(" ")
+        }
         private val ALLOWED_KOTLIN_PATH = Regex("^([A-Za-z0-9._-]+/)*src/(main|test)/kotlin/[A-Za-z0-9._/-]+\\.kt$")
         private val FORBIDDEN_ADDED_PATTERNS: List<Pair<String, Regex>> = listOf(
             "@Disabled/@Ignore" to Regex("@(Disabled|Ignore)\\b"),

@@ -486,7 +486,7 @@ object OssMaintainerCli {
                 .onSuccess { if (it.isNotEmpty()) println("Loaded ${it.size} precomputed PR review verdict(s) from $path") }
                 .getOrDefault(emptyMap())
         }.orEmpty()
-        val runPrReviewer: () -> ForkPrReviewBatchReport = {
+        val runPrReviewer: (RuliteKnowledgeEngine?, String?) -> ForkPrReviewBatchReport = { reviewRulite, reviewGraphHandle ->
             val forkPrPort = GitHubRestForkPrPort(
                 writeGuard = writeGuard,
                 gate = gate,
@@ -499,6 +499,8 @@ object OssMaintainerCli {
                 freeLlm = freeLlm,
                 clock = clock,
                 precomputedReviews = precomputedReviews,
+                rulite = reviewRulite,
+                codeGraphHandle = reviewGraphHandle,
             )
             val reports = options.prReviewRepos.map { targetRepo ->
                 val requiredJobs = if (targetRepo == RepoRef.FORK) {
@@ -528,7 +530,26 @@ object OssMaintainerCli {
             )
         }
         if (options.prReviewOnly) {
-            val rep = runPrReviewer()
+            val (reviewRulite, _) = RuliteKnowledgeEngine.openIfAvailable(
+                explicitPath = options.ruliteMcpBin,
+                killSwitch = killSwitch,
+                enabled = options.ruliteMode != "off",
+            )
+            val rep = try {
+                val handle = options.targetRepoDir?.takeIf { reviewRulite != null && Files.isDirectory(it) }?.let { repoDir ->
+                    try {
+                        reviewRulite!!.ingestJvmCodeGraph(repoDir).first
+                    } catch (e: KillSwitchEngaged) {
+                        throw e
+                    } catch (err: Exception) {
+                        System.err.println("Warning: speed-loop rulite-mcp JVM codegraph skipped: ${Redactor.excerpt(err.message ?: err.javaClass.simpleName, 140)}")
+                        null
+                    }
+                }
+                runPrReviewer(reviewRulite, handle)
+            } finally {
+                reviewRulite?.close()
+            }
             for (outcome in rep.outcomes) {
                 println(
                     "ForkPrReviewMergeAgent PR #${outcome.prNumber} (${outcome.headBranch}): " +
@@ -539,7 +560,7 @@ object OssMaintainerCli {
             return
         }
         val parallelPrReviewFuture: CompletableFuture<ForkPrReviewBatchReport?>? = if (options.autoReviewForkPrs) {
-            CompletableFuture.supplyAsync { runPrReviewer() }
+            CompletableFuture.supplyAsync { runPrReviewer(null, null) }
         } else {
             null
         }
