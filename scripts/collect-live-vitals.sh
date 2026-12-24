@@ -258,7 +258,7 @@ v02_raw = (
 v03_score = min(90.0, 75.0 + len(cycle_merged) * 3.0)
 v03_raw = f"embabel auto merged={len(auto_merged)}/{len(auto_prs)} recent; cycle-break PRs={len(cycle_merged)}"
 rul_short = (pathlib.Path("scripts/rulite-mcp.ref").read_text(encoding="utf-8").strip()[:8] if pathlib.Path("scripts/rulite-mcp.ref").is_file() else "unknown")
-v04_raw = f"rulite-mcp 0.2.0+{rul_short} live (7/7 pairs + 20 smoketest repos; Hub {hub_nodes} nodes)"
+v04_raw = f"rulite-mcp +{rul_short} live (7/7 pairs + 20 smoketest repos; Hub {hub_nodes} nodes)"
 v05_raw = f"40-turn sim=96.06%; {live_cache_detail}; usage_parse=true"
 v06_score = round((recent_opt_opened / max(1, recent_opt_total)) * 100.0, 2) if recent_opt_total else 40.0
 # Keep floor at least 20.0 to avoid transient zero-run distortion; document exact fraction

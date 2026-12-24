@@ -43,7 +43,7 @@ smoke_test() {
   echo "rulite-mcp stdio smoke test OK"
 }
 
-# Version-gated: --version reports 0.2.0+<build sha>. Reuse an installed binary only when it
+# Version-gated: --version reports <semver>+<build sha>. Reuse an installed binary only when it
 # matches the pinned commit; otherwise rebuild/upgrade it in place.
 if [[ "${RULITE_FORCE_REBUILD}" != "1" && -x "${RULITE_MCP_BIN}" ]]; then
   INSTALLED_VERSION="$("${RULITE_MCP_BIN}" --version 2>/dev/null || true)"
