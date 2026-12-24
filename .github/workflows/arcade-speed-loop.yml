@@ -176,6 +176,26 @@ jobs:
             -Daether.connector.basic.threads=2 \
             -DskipTests package org.apache.maven.plugins:maven-dependency-plugin:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs
 
+      - name: Checkout target repository for rulite-mcp blast-radius review
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: AIKitLLC/embabel-agent
+          path: target-repo
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Restore cached rulite-mcp sidecar
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/bin/rulite-mcp
+          key: rulite-mcp-${{ runner.os }}-${{ hashFiles('scripts/rulite-mcp.ref') }}
+
+      - name: Ensure rulite-mcp sidecar is installed
+        run: |
+          bash scripts/build-rulite-mcp.sh
+          echo "OSM_RULITE_MODE=auto" >> "$GITHUB_ENV"
+          echo "OSM_RULITE_MCP_BIN=$HOME/.local/bin/rulite-mcp" >> "$GITHUB_ENV"
+
       - name: Auto-review and merge eligible ARCADE PRs
         id: review
         timeout-minutes: 10
@@ -186,6 +206,7 @@ jobs:
           OSM_GITHUB_APP_INSTALLATION_ID: ${{ secrets.OSM_GITHUB_APP_INSTALLATION_ID }}
           OSM_GITHUB_APP_PRIVATE_KEY: ${{ secrets.OSM_GITHUB_APP_PRIVATE_KEY }}
           OSM_LLM_PROVIDERS: deepseek,gemini
+          OSM_TARGET_REPO_DIR: target-repo
           OSM_KILL_FILE: /tmp/.osm-kill
         run: |
           set -o pipefail
