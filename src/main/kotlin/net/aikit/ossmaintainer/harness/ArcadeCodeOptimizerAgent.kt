@@ -108,6 +108,22 @@ data class PerfProofReport(
     val benchLines: List<String> = emptyList(),
 )
 
+data class JavaModernProofReport(
+    val moduleSignalsBefore: Int,
+    val moduleSignalsAfter: Int,
+    val moduleRoiBefore: Int,
+    val moduleRoiAfter: Int,
+    val targetSignalsBefore: Int,
+    val targetSignalsAfter: Int,
+    val targetRoiBefore: Int,
+    val targetRoiAfter: Int,
+    val targetByCategoryBefore: Map<String, Int>,
+    val targetByCategoryAfter: Map<String, Int>,
+    val testsUpdated: Boolean,
+    val repoJavaBaseline: String = "",
+    val benchLines: List<String> = emptyList(),
+)
+
 data class OptimizationRunResult(
     val metric: HarnessRunMetric,
     val passedHardGate: Boolean,
@@ -125,6 +141,7 @@ data class OptimizationRunResult(
     val diagnosis: TargetDiagnosis? = null,
     val shouldRotateTarget: Boolean = false,
     val perfProof: PerfProofReport? = null,
+    val javaModernProof: JavaModernProofReport? = null,
 ) {
     val promptCacheHitRatePct: Double
         get() {
@@ -230,9 +247,20 @@ class ArcadeCodeOptimizerAgent(
         var stagnationTriggered = false
         var targetDiagnosis: TargetDiagnosis? = null
         var latestPerfProof: PerfProofReport? = null
+        var latestJavaModernProof: JavaModernProofReport? = null
 
         val baselinePerfHotspots = if (request.goal == OptimizerGoal.PERFORMANCE) {
             ArcadeTaskDiscovery.scanModulePerformanceHotspots(request.worktreeDir, request.task.module)
+        } else {
+            null
+        }
+        val baselineJavaSignals = if (request.goal == OptimizerGoal.JAVA_MODERNIZE) {
+            ArcadeTaskDiscovery.scanModuleJavaModernizationSignals(request.worktreeDir, request.task.module)
+        } else {
+            null
+        }
+        val repoJavaBaseline = if (request.goal == OptimizerGoal.JAVA_MODERNIZE) {
+            ArcadeTaskDiscovery.detectRepoJavaBaseline(request.worktreeDir)
         } else {
             null
         }
@@ -249,8 +277,17 @@ class ArcadeCodeOptimizerAgent(
             if (baselinePerfHotspots != null) {
                 appendLine("- **Baseline Performance Hotspots (`${request.task.module}`):** `total=${baselinePerfHotspots.totalCount}` (${baselinePerfHotspots.countsByCategory})")
             }
+            if (baselineJavaSignals != null && repoJavaBaseline != null) {
+                appendLine("- **Detected Repo JDK Baseline:** `${repoJavaBaseline.formatSummary()}`")
+                appendLine("- **Baseline Java Modernization Signals (`${request.task.module}`):** `total=${baselineJavaSignals.totalCount}`, `roi=${baselineJavaSignals.roiScore}` (${baselineJavaSignals.countsByCategory})")
+            }
             appendLine()
-            appendLine(if (request.goal == OptimizerGoal.PERFORMANCE) "### Pre-Extracted Hot-Path Signals" else "### Pre-Extracted Package Graph / Files")
+            val signalHeading = when (request.goal) {
+                OptimizerGoal.PERFORMANCE -> "### Pre-Extracted Hot-Path Signals"
+                OptimizerGoal.JAVA_MODERNIZE -> "### Pre-Extracted Java Modernization Signals"
+                OptimizerGoal.ARCADE -> "### Pre-Extracted Package Graph / Files"
+            }
+            appendLine(signalHeading)
             appendLine(request.task.edgeSummary)
         }
 
@@ -355,9 +392,12 @@ class ArcadeCodeOptimizerAgent(
                         tools = tools,
                         request = request,
                         baselinePerfHotspots = baselinePerfHotspots,
+                        baselineJavaSignals = baselineJavaSignals,
+                        repoJavaBaseline = repoJavaBaseline,
                     )
                     latestSnapshot = gateOutcome.snapshot ?: latestSnapshot
                     latestPerfProof = gateOutcome.perfProof ?: latestPerfProof
+                    latestJavaModernProof = gateOutcome.javaModernProof ?: latestJavaModernProof
                     if (gateOutcome.compileFailed) compileFailures++
                     if (gateOutcome.spotlessFailed) spotlessFailures++
 
@@ -534,9 +574,12 @@ class ArcadeCodeOptimizerAgent(
                 tools = tools,
                 request = request,
                 baselinePerfHotspots = baselinePerfHotspots,
+                baselineJavaSignals = baselineJavaSignals,
+                repoJavaBaseline = repoJavaBaseline,
             )
             latestSnapshot = rescueGate.snapshot ?: latestSnapshot
             latestPerfProof = rescueGate.perfProof ?: latestPerfProof
+            latestJavaModernProof = rescueGate.javaModernProof ?: latestJavaModernProof
             if (rescueGate.compileFailed) compileFailures++
             if (rescueGate.spotlessFailed) spotlessFailures++
             if (rescueGate.passed) {
@@ -615,6 +658,7 @@ class ArcadeCodeOptimizerAgent(
             diagnosis = targetDiagnosis,
             shouldRotateTarget = stagnationTriggered,
             perfProof = latestPerfProof,
+            javaModernProof = latestJavaModernProof,
         )
     }
 
@@ -743,12 +787,15 @@ class ArcadeCodeOptimizerAgent(
         val compileFailed: Boolean = false,
         val spotlessFailed: Boolean = false,
         val perfProof: PerfProofReport? = null,
+        val javaModernProof: JavaModernProofReport? = null,
     )
 
     private fun verifyFinalHardGate(
         tools: CodingWorkspaceTools,
         request: OptimizationRunRequest,
         baselinePerfHotspots: PerformanceHotspotSummary? = null,
+        baselineJavaSignals: JavaModernSignalSummary? = null,
+        repoJavaBaseline: JavaInfraBaseline? = null,
     ): HardGateOutcome {
         val diff = tools.gitDiffStats()
         if (diff.changedFiles.isEmpty()) {
@@ -771,15 +818,21 @@ class ArcadeCodeOptimizerAgent(
             )
         }
 
-        if (request.goal == OptimizerGoal.PERFORMANCE) {
+        if (request.goal == OptimizerGoal.PERFORMANCE || request.goal == OptimizerGoal.JAVA_MODERNIZE) {
             val touchedProd = diff.changedFiles.any { path ->
                 path.contains("/src/main/") || path.startsWith("src/main/")
             }
             if (!touchedProd) {
+                val label = if (request.goal == OptimizerGoal.JAVA_MODERNIZE) "Java Modernization" else "Performance"
+                val category = if (request.goal == OptimizerGoal.JAVA_MODERNIZE) {
+                    "java_modern_no_production_change"
+                } else {
+                    "perf_no_production_change"
+                }
                 return HardGateOutcome(
                     passed = false,
-                    message = "Performance Hard Gate FAILED: diff must optimize at least one production file under src/main/ (changed=${diff.changedFiles}).",
-                    failureCategory = "perf_no_production_change",
+                    message = "$label Hard Gate FAILED: diff must update at least one production file under src/main/ (changed=${diff.changedFiles}).",
+                    failureCategory = category,
                     outcomeOnFail = HarnessRunMetric.OUTCOME_FAILED_ARCADE,
                 )
             }
@@ -821,10 +874,10 @@ class ArcadeCodeOptimizerAgent(
             return HardGateOutcome(
                 passed = false,
                 message = "ARCADE Hard Gate FAILED:\n${arcadeRes.output}",
-                failureCategory = if (request.goal == OptimizerGoal.PERFORMANCE) {
-                    "arcade_regression_in_perf_lane"
-                } else {
-                    "arcade_no_improvement_or_regression"
+                failureCategory = when (request.goal) {
+                    OptimizerGoal.PERFORMANCE -> "arcade_regression_in_perf_lane"
+                    OptimizerGoal.JAVA_MODERNIZE -> "arcade_regression_in_java_modern_lane"
+                    OptimizerGoal.ARCADE -> "arcade_no_improvement_or_regression"
                 },
                 outcomeOnFail = HarnessRunMetric.OUTCOME_FAILED_ARCADE,
                 snapshot = snap,
@@ -872,6 +925,48 @@ class ArcadeCodeOptimizerAgent(
             )
         }
 
+        if (request.goal == OptimizerGoal.JAVA_MODERNIZE) {
+            val afterSignals = ArcadeTaskDiscovery.scanModuleJavaModernizationSignals(
+                repoDir = request.worktreeDir,
+                module = request.task.module,
+            )
+            val beforeSignals = baselineJavaSignals ?: afterSignals
+            val targetPkgs = request.task.targetPackages.toSet()
+            val benchLines = maven.output.lineSequence()
+                .map { it.trim() }
+                .filter { it.contains("[JAVA_BENCH]") }
+                .map { Redactor.excerpt(it, 200) }
+                .toList()
+                .take(6)
+            val touchedTests = diff.changedFiles.any { path ->
+                path.contains("/src/test/") || path.startsWith("src/test/")
+            }
+            val (proof, failure) = evaluateJavaModernProofGate(
+                beforeSignals = beforeSignals,
+                afterSignals = afterSignals,
+                targetPackages = targetPkgs,
+                touchedTests = touchedTests,
+                repoJavaBaseline = repoJavaBaseline?.formatSummary().orEmpty(),
+                benchLines = benchLines,
+            )
+            if (failure != null) {
+                return HardGateOutcome(
+                    passed = false,
+                    message = failure.second,
+                    failureCategory = failure.first,
+                    outcomeOnFail = HarnessRunMetric.OUTCOME_FAILED_ARCADE,
+                    snapshot = snap,
+                    javaModernProof = proof,
+                )
+            }
+            return HardGateOutcome(
+                passed = true,
+                message = "Maven PASS + Downstream PASS + ARCADE ZERO-REGRESSION + JAVA MODERN PROOF (target ${proof.targetSignalsBefore}->${proof.targetSignalsAfter}, module ${proof.moduleSignalsBefore}->${proof.moduleSignalsAfter}, roi ${proof.moduleRoiBefore}->${proof.moduleRoiAfter}, benchLines=${benchLines.size}, cycles ${request.baselineSnapshot.totalCycles}->${snap.totalCycles}, high ${request.baselineSnapshot.totalHighSmells}->${snap.totalHighSmells}, total ${request.baselineSnapshot.totalSmells}->${snap.totalSmells}, files=${diff.changedFiles.size}, lines=${diff.totalChangedLines})",
+                snapshot = snap,
+                javaModernProof = proof,
+            )
+        }
+
         return HardGateOutcome(
             passed = true,
             message = "Maven PASS + ARCADE IMPROVED (cycles ${request.baselineSnapshot.totalCycles}->${snap.totalCycles}, high ${request.baselineSnapshot.totalHighSmells}->${snap.totalHighSmells}, total ${request.baselineSnapshot.totalSmells}->${snap.totalSmells}, files=${diff.changedFiles.size}, lines=${diff.totalChangedLines})",
@@ -885,7 +980,7 @@ class ArcadeCodeOptimizerAgent(
         candidate: ArcadeRepoSnapshot,
     ): Boolean = when (goal) {
         OptimizerGoal.ARCADE -> CodingWorkspaceTools.isStrictArcadeImprovement(baseline, candidate)
-        OptimizerGoal.PERFORMANCE -> CodingWorkspaceTools.isArcadeZeroRegression(baseline, candidate)
+        OptimizerGoal.PERFORMANCE, OptimizerGoal.JAVA_MODERNIZE -> CodingWorkspaceTools.isArcadeZeroRegression(baseline, candidate)
     }
 
     /**
@@ -1001,6 +1096,47 @@ class ArcadeCodeOptimizerAgent(
                 return proof to (
                     "perf_missing_verification_test" to
                         "Performance Proof Gate FAILED: add or update a deterministic verification/benchmark test under src/test/ covering the optimized hot path."
+                    )
+            }
+            return proof to null
+        }
+
+        internal fun evaluateJavaModernProofGate(
+            beforeSignals: JavaModernSignalSummary,
+            afterSignals: JavaModernSignalSummary,
+            targetPackages: Set<String>,
+            touchedTests: Boolean,
+            repoJavaBaseline: String = "",
+            benchLines: List<String> = emptyList(),
+        ): Pair<JavaModernProofReport, Pair<String, String>?> {
+            val proof = JavaModernProofReport(
+                moduleSignalsBefore = beforeSignals.totalCount,
+                moduleSignalsAfter = afterSignals.totalCount,
+                moduleRoiBefore = beforeSignals.roiScore,
+                moduleRoiAfter = afterSignals.roiScore,
+                targetSignalsBefore = beforeSignals.countForPackages(targetPackages),
+                targetSignalsAfter = afterSignals.countForPackages(targetPackages),
+                targetRoiBefore = beforeSignals.roiScoreForPackages(targetPackages),
+                targetRoiAfter = afterSignals.roiScoreForPackages(targetPackages),
+                targetByCategoryBefore = beforeSignals.countsByCategoryForPackages(targetPackages),
+                targetByCategoryAfter = afterSignals.countsByCategoryForPackages(targetPackages),
+                testsUpdated = touchedTests,
+                repoJavaBaseline = repoJavaBaseline,
+                benchLines = benchLines,
+            )
+            val targetReduced = proof.targetSignalsAfter < proof.targetSignalsBefore
+            val moduleRoiReduced = proof.moduleRoiAfter < proof.moduleRoiBefore
+            val noModuleRegression = proof.moduleSignalsAfter <= proof.moduleSignalsBefore
+            if (!targetReduced || !moduleRoiReduced || !noModuleRegression) {
+                return proof to (
+                    "java_modern_no_signal_reduction" to
+                        "Java Modernization Proof Gate FAILED: must strictly reduce target package signals and module ROI with zero new signals (target ${proof.targetSignalsBefore}->${proof.targetSignalsAfter}, module ${proof.moduleSignalsBefore}->${proof.moduleSignalsAfter}, roi ${proof.moduleRoiBefore}->${proof.moduleRoiAfter})."
+                    )
+            }
+            if (!touchedTests) {
+                return proof to (
+                    "java_modern_missing_verification_test" to
+                        "Java Modernization Proof Gate FAILED: add or update a deterministic verification test under src/test/ covering the modernized path."
                     )
             }
             return proof to null

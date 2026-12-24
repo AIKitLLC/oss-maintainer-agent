@@ -269,8 +269,8 @@ class PerformanceOptimizerLaneTest {
         val speedLoopWf = Files.readString(Path.of(".github/workflows/arcade-speed-loop.yml"))
         assertTrue(speedLoopWf.contains("""startswith("auto/perf-")"""), "Speed loop precheck must include auto/perf-")
         assertTrue(
-            speedLoopWf.contains("--auto-merge-branch-prefixes=auto/arcade-,auto/fix-,auto/perf-"),
-            "Speed loop auto-merge prefixes must include auto/perf-",
+            speedLoopWf.contains("--auto-merge-branch-prefixes=auto/arcade-,auto/fix-,auto/perf-,auto/java-"),
+            "Speed loop auto-merge prefixes must include auto/perf- and auto/java-",
         )
         assertTrue(
             speedLoopWf.contains("--dispatch-performance-optimizer"),

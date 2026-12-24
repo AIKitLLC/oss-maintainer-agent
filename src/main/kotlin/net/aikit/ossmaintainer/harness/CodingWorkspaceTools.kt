@@ -724,7 +724,7 @@ class CodingWorkspaceTools(
                 .takeLast(8)
             val benchLines = res.second.lineSequence()
                 .map { it.trim() }
-                .filter { it.contains("[PERF_BENCH]") }
+                .filter { it.contains("[PERF_BENCH]") || it.contains("[JAVA_BENCH]") }
                 .toList()
                 .takeLast(6)
             val summary = (benchLines + summaryLines).joinToString("\n")

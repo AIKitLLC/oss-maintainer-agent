@@ -68,6 +68,11 @@ enum class OptimizerGoal(
         defaultInstructionsPath = "instructions/performance-optimizer/v1.md",
         branchPrefix = "auto/perf-",
     ),
+    JAVA_MODERNIZE(
+        cliName = "java-modern",
+        defaultInstructionsPath = "instructions/java-modernizer/v1.md",
+        branchPrefix = "auto/java-",
+    ),
     ;
 
     companion object {
@@ -76,9 +81,62 @@ enum class OptimizerGoal(
             return when (normalized) {
                 "", "arcade" -> ARCADE
                 "performance", "perf" -> PERFORMANCE
-                else -> throw IllegalArgumentException("Unsupported optimizer goal '$raw' (expected: arcade | performance)")
+                "java-modern", "java-modernize", "java", "modern-java", "java-latest" -> JAVA_MODERNIZE
+                else -> throw IllegalArgumentException(
+                    "Unsupported optimizer goal '$raw' (expected: arcade | performance | java-modern)",
+                )
             }
         }
+    }
+}
+
+data class JavaModernSignalEntry(
+    val category: String,
+    val relativePath: String,
+    val packageName: String,
+    val lineNumber: Int,
+    val excerpt: String,
+)
+
+data class JavaModernSignalSummary(
+    val module: String,
+    val entries: List<JavaModernSignalEntry>,
+) {
+    val totalCount: Int get() = entries.size
+    val countsByCategory: Map<String, Int>
+        get() = entries.groupingBy { it.category }.eachCount()
+    val roiScore: Int
+        get() = entries.sumOf { ArcadeTaskDiscovery.javaModernWeight(it.category) }
+
+    fun entriesForPackages(packages: Set<String>): List<JavaModernSignalEntry> =
+        if (packages.isEmpty()) entries else entries.filter { it.packageName in packages }
+
+    fun countForPackages(packages: Set<String>): Int = entriesForPackages(packages).size
+
+    fun roiScoreForPackages(packages: Set<String>): Int =
+        entriesForPackages(packages).sumOf { ArcadeTaskDiscovery.javaModernWeight(it.category) }
+
+    fun countsByCategoryForPackages(packages: Set<String>): Map<String, Int> =
+        entriesForPackages(packages).groupingBy { it.category }.eachCount()
+}
+
+data class JavaInfraBaseline(
+    val pomJavaVersion: Int?,
+    val ciJavaVersions: List<Int>,
+    val targetLts: Int = 25,
+) {
+    val effectiveMajor: Int? get() = pomJavaVersion ?: ciJavaVersions.minOrNull()
+    val upgradeReady: Boolean get() = effectiveMajor?.let { it < targetLts } == true
+
+    fun formatSummary(): String {
+        val pomPart = pomJavaVersion?.toString() ?: "inherited/unspecified"
+        val ciPart = if (ciJavaVersions.isEmpty()) "none" else ciJavaVersions.distinct().sorted().joinToString(",")
+        val advisory = when {
+            upgradeReady -> "upgrade-ready (JDK $effectiveMajor -> JDK $targetLts LTS)"
+            effectiveMajor != null -> "on JDK $effectiveMajor (>= $targetLts LTS)"
+            else -> "unknown (check parent POM)"
+        }
+        return "pom=$pomPart, ci=[$ciPart], status=$advisory"
     }
 }
 
@@ -653,6 +711,241 @@ object ArcadeTaskDiscovery {
                 branchName = branch,
                 prTitle = "perf(${cand.module.module.substringAfterLast('/')}): optimize $topCategory hot path ($pkgSlug)",
                 edgeSummary = hotspotList,
+            )
+        }
+        return tasks
+    }
+
+    private val JAVA_BLOCKING_EXECUTOR_REGEX =
+        Regex("""Executors\.(?:newFixedThreadPool|newCachedThreadPool|newSingleThreadExecutor)\s*\(""")
+    private val JAVA_LEGACY_JACKSON_V2_REGEX =
+        Regex("""com\.fasterxml\.jackson\.(?:databind|core|module|dataformat)\.""")
+    private val JAVA_LEGACY_HTTP_CLIENT_REGEX =
+        Regex("""\bHttpURLConnection\b|\bRestTemplate\b|\bnew\s+URL\s*\(""")
+    private val JAVA_RAW_THREAD_SPAWN_REGEX =
+        Regex("""\bnew\s+Thread\s*\(|(?<![A-Za-z0-9_.])Thread\s*\(""")
+    private val JAVA_VT_PINNING_REGEX =
+        Regex("""\bsynchronized\s*\(|@Synchronized\b""")
+    private val JAVA_THREAD_LOCAL_REGEX =
+        Regex("""\bThreadLocal\b""")
+    private val JAVA_LEGACY_DATE_TIME_REGEX =
+        Regex("""\bSimpleDateFormat\b|\bjava\.util\.Calendar\b|\bnew\s+Date\s*\(""")
+    private val JAVA_LEGACY_STRING_BUFFER_REGEX =
+        Regex("""\bStringBuffer\b|\bStringTokenizer\b|\bVector\s*<|\bHashtable\s*<""")
+    private val JAVA_COLLECT_TO_LIST_REGEX =
+        Regex("""\.collect\s*\(\s*Collectors\.(?:toList|toUnmodifiableList)\s*\(\s*\)\s*\)""")
+    private val JAVA_LEGACY_COLLECTIONS_WRAPPER_REGEX =
+        Regex("""Collections\.(?:unmodifiableList|unmodifiableSet|unmodifiableMap|singletonList|emptyList)\s*\(""")
+    private val POM_JAVA_VERSION_REGEX =
+        Regex("""<(?:java\.version|maven\.compiler\.release|maven\.compiler\.target)>\s*(\d+)\s*</""")
+    private val CI_JAVA_VERSION_REGEX =
+        Regex("""java-version:\s*['"]?(\d+)['"]?""")
+
+    private val HIGH_PRIORITY_JAVA_INFRA_CATEGORIES = setOf(
+        "blocking_executor_pool",
+        "legacy_jackson_v2",
+        "legacy_http_client",
+        "raw_thread_spawn",
+    )
+
+    /** Minimum weighted ROI score required for a `(module, package)` candidate to enter the java-modern lane. */
+    const val MIN_JAVA_MODERN_ROI_SCORE = 5
+
+    /**
+     * Weighted ROI score per modern-Java category, prioritizing infra/virtual threads,
+     * native Jackson 3 JSON, modern HTTP clients, and VT-safety ahead of minor syntax polish.
+     */
+    fun javaModernWeight(category: String): Int = when (category) {
+        "blocking_executor_pool" -> 15
+        "legacy_jackson_v2" -> 12
+        "legacy_http_client" -> 10
+        "raw_thread_spawn" -> 9
+        "virtual_thread_pinning" -> 8
+        "thread_local" -> 6
+        "legacy_date_time" -> 5
+        "legacy_string_buffer" -> 5
+        "collect_to_list" -> 3
+        "legacy_collections_wrapper" -> 3
+        else -> 1
+    }
+
+    /**
+     * Read-only inspection of target repository JDK baseline from root `pom.xml` and `.github/workflows` YAML files.
+     * Never modifies build/workflow files; surfaces JDK 21 -> JDK 25 LTS readiness in task context and PRs.
+     */
+    fun detectRepoJavaBaseline(repoDir: Path): JavaInfraBaseline {
+        val pomPath = repoDir.resolve("pom.xml")
+        val pomVer = if (Files.isRegularFile(pomPath)) {
+            val content = runCatching { Files.readString(pomPath) }.getOrNull().orEmpty()
+            POM_JAVA_VERSION_REGEX.find(content)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        } else {
+            null
+        }
+        val ciVersions = mutableListOf<Int>()
+        val wfDir = repoDir.resolve(".github/workflows")
+        if (Files.isDirectory(wfDir)) {
+            Files.list(wfDir).use { stream ->
+                stream.filter { it.isRegularFile() && (it.extension == "yml" || it.extension == "yaml") }
+                    .sorted()
+                    .forEach { wf ->
+                        val text = runCatching { Files.readString(wf) }.getOrNull().orEmpty()
+                        for (m in CI_JAVA_VERSION_REGEX.findAll(text)) {
+                            m.groupValues[1].toIntOrNull()?.let { ciVersions += it }
+                        }
+                    }
+            }
+        }
+        return JavaInfraBaseline(pomJavaVersion = pomVer, ciJavaVersions = ciVersions.distinct().sorted())
+    }
+
+    /**
+     * Deterministic, zero-dependency scanner for modern-Java / virtual-thread / Jackson-3
+     * modernization opportunities inside a single Maven module's `src/main` tree.
+     * Note: intentionally leaves `com.fasterxml.jackson.annotation.*` untouched (retained in Jackson 3).
+     */
+    fun scanModuleJavaModernizationSignals(repoDir: Path, module: String): JavaModernSignalSummary {
+        val srcMain = repoDir.resolve(module).resolve("src/main")
+        if (!Files.isDirectory(srcMain)) return JavaModernSignalSummary(module, emptyList())
+        val findings = mutableListOf<JavaModernSignalEntry>()
+        Files.walk(srcMain).use { stream ->
+            stream.filter { it.isRegularFile() && (it.extension == "kt" || it.extension == "java") }
+                .sorted()
+                .forEach { file ->
+                    val content = runCatching { Files.readString(file) }.getOrNull() ?: return@forEach
+                    val pkg = PACKAGE_REGEX.find(content)?.groupValues?.getOrNull(1) ?: module.substringAfterLast('/')
+                    val rel = repoDir.relativize(file).toString().replace('\\', '/')
+                    content.lines().forEachIndexed { idx, rawLine ->
+                        val s = rawLine.trim()
+                        if (s.isEmpty() || s.startsWith("//") || s.startsWith("*") || s.startsWith("/*")) return@forEachIndexed
+                        val lineNo = idx + 1
+                        val excerpt = s.take(120)
+                        if (JAVA_BLOCKING_EXECUTOR_REGEX.containsMatchIn(s) &&
+                            !s.contains("ofVirtual") &&
+                            !s.contains("newVirtualThreadPerTaskExecutor")
+                        ) {
+                            findings += JavaModernSignalEntry("blocking_executor_pool", rel, pkg, lineNo, excerpt)
+                        }
+                        if (JAVA_LEGACY_JACKSON_V2_REGEX.containsMatchIn(s)) {
+                            findings += JavaModernSignalEntry("legacy_jackson_v2", rel, pkg, lineNo, excerpt)
+                        }
+                        if (JAVA_LEGACY_HTTP_CLIENT_REGEX.containsMatchIn(s)) {
+                            findings += JavaModernSignalEntry("legacy_http_client", rel, pkg, lineNo, excerpt)
+                        }
+                        val isThreadDecl = s.startsWith("class ") || s.startsWith("interface ") ||
+                            s.startsWith("fun ") || s.contains(" fun ") || s.contains("class Thread")
+                        if (!isThreadDecl && JAVA_RAW_THREAD_SPAWN_REGEX.containsMatchIn(s) &&
+                            !s.contains("ofVirtual") &&
+                            !s.contains("ofPlatform")
+                        ) {
+                            findings += JavaModernSignalEntry("raw_thread_spawn", rel, pkg, lineNo, excerpt)
+                        }
+                        if (JAVA_VT_PINNING_REGEX.containsMatchIn(s)) {
+                            findings += JavaModernSignalEntry("virtual_thread_pinning", rel, pkg, lineNo, excerpt)
+                        }
+                        if (JAVA_THREAD_LOCAL_REGEX.containsMatchIn(s)) {
+                            findings += JavaModernSignalEntry("thread_local", rel, pkg, lineNo, excerpt)
+                        }
+                        if (JAVA_LEGACY_DATE_TIME_REGEX.containsMatchIn(s)) {
+                            findings += JavaModernSignalEntry("legacy_date_time", rel, pkg, lineNo, excerpt)
+                        }
+                        if (JAVA_LEGACY_STRING_BUFFER_REGEX.containsMatchIn(s)) {
+                            findings += JavaModernSignalEntry("legacy_string_buffer", rel, pkg, lineNo, excerpt)
+                        }
+                        if (JAVA_COLLECT_TO_LIST_REGEX.containsMatchIn(s)) {
+                            findings += JavaModernSignalEntry("collect_to_list", rel, pkg, lineNo, excerpt)
+                        }
+                        if (JAVA_LEGACY_COLLECTIONS_WRAPPER_REGEX.containsMatchIn(s)) {
+                            findings += JavaModernSignalEntry("legacy_collections_wrapper", rel, pkg, lineNo, excerpt)
+                        }
+                    }
+                }
+        }
+        return JavaModernSignalSummary(module, findings)
+    }
+
+    /**
+     * Discovers highest-ROI modern Java tasks across modules in [snapshot], grouped by
+     * `(module, package)`, filtered by [minRoiScore], and ranked by weighted ROI score and
+     * infra/virtual-thread/JSON count before tractable module size.
+     */
+    fun discoverJavaModernizationTasks(
+        repoDir: Path,
+        snapshot: ArcadeRepoSnapshot,
+        openBranches: Set<String> = emptySet(),
+        cooldownTaskIds: Set<String> = emptySet(),
+        branchPrefix: String = OptimizerGoal.JAVA_MODERNIZE.branchPrefix,
+        minRoiScore: Int = MIN_JAVA_MODERN_ROI_SCORE,
+    ): List<OptimizationTask> {
+        data class Candidate(
+            val module: ArcadeModuleMetrics,
+            val packageName: String,
+            val entries: List<JavaModernSignalEntry>,
+            val roiScore: Int,
+            val infraCount: Int,
+        )
+
+        val candidates = mutableListOf<Candidate>()
+        for (mod in snapshot.modules) {
+            val summary = scanModuleJavaModernizationSignals(repoDir, mod.module)
+            if (summary.entries.isEmpty()) continue
+            val byPkg = summary.entries.groupBy { it.packageName }
+            for ((pkg, pkgEntries) in byPkg) {
+                val roi = pkgEntries.sumOf { javaModernWeight(it.category) }
+                if (roi < minRoiScore) continue
+                val infraCount = pkgEntries.count { it.category in HIGH_PRIORITY_JAVA_INFRA_CATEGORIES }
+                candidates += Candidate(mod, pkg, pkgEntries, roi, infraCount)
+            }
+        }
+
+        // Prioritize packages with true infra/concurrency/native-JSON/HTTP signals first,
+        // then weighted ROI score and infra count, breaking ties toward tractable modules.
+        val sorted = candidates.sortedWith(
+            compareByDescending<Candidate> { it.infraCount > 0 }
+                .thenByDescending { it.roiScore }
+                .thenByDescending { it.infraCount }
+                .thenBy { it.module.numEntities }
+                .thenBy { it.module.module }
+                .thenBy { it.packageName },
+        )
+
+        val tasks = mutableListOf<OptimizationTask>()
+        val seenIds = mutableSetOf<String>()
+        for (cand in sorted) {
+            val modSlug = slugify(cand.module.module.substringAfterLast('/'))
+            val pkgSlug = slugify(cand.packageName.substringAfterLast('.'))
+            val taskId = "java-$modSlug-$pkgSlug"
+            val branch = "$branchPrefix$modSlug-$pkgSlug"
+            if (taskId in seenIds || taskId in cooldownTaskIds || branch in openBranches) continue
+            seenIds += taskId
+
+            val catCounts = cand.entries.groupingBy { it.category }.eachCount()
+            val topCategory = catCounts.entries
+                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value * javaModernWeight(it.key) }.thenBy { it.key })
+                .firstOrNull()?.key ?: "java_modern"
+            val catSummary = catCounts.entries
+                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value * javaModernWeight(it.key) }.thenBy { it.key })
+                .joinToString(", ") { "${it.key}=${it.value}" }
+            val signalList = buildString {
+                cand.entries
+                    .sortedByDescending { javaModernWeight(it.category) }
+                    .take(20)
+                    .forEach { e ->
+                        appendLine("- [${e.category}, w=${javaModernWeight(e.category)}] `${e.relativePath}:${e.lineNumber}` — `${e.excerpt}`")
+                    }
+                if (cand.entries.size > 20) {
+                    appendLine("- ... (+${cand.entries.size - 20} more signal(s) in package)")
+                }
+            }.trim()
+
+            tasks += OptimizationTask(
+                taskId = taskId,
+                taskType = "java_modern",
+                module = cand.module.module,
+                targetPackages = listOf(cand.packageName),
+                description = "Modern Java / VT / native JSON upgrade (roi=${cand.roiScore}, ${cand.entries.size} signal(s): $catSummary) in `${cand.packageName}`",
+                branchName = branch,
+                prTitle = "chore(${cand.module.module.substringAfterLast('/')}): modernize $topCategory ($pkgSlug)",
+                edgeSummary = signalList,
             )
         }
         return tasks

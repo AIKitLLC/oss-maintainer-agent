@@ -645,21 +645,26 @@ object ArcadeOptimizerMain {
                 currentBaseSha = baseSha,
                 moduleUnchangedSinceSha = moduleUnchangedSinceSha,
             )
-            val perfCooldown = if (options.goal == OptimizerGoal.PERFORMANCE) {
-                InstructionRegistry.recentlySucceededTaskIds(
+            val laneSuccessCooldown = when (options.goal) {
+                OptimizerGoal.PERFORMANCE -> InstructionRegistry.recentlySucceededTaskIds(
                     historicalMetrics,
                     taskType = "performance",
                     cooldownWindow = java.time.Duration.ofHours(24),
                     now = clock.instant(),
                 )
-            } else {
-                emptySet()
+                OptimizerGoal.JAVA_MODERNIZE -> InstructionRegistry.recentlySucceededTaskIds(
+                    historicalMetrics,
+                    taskType = "java_modern",
+                    cooldownWindow = java.time.Duration.ofHours(24),
+                    now = clock.instant(),
+                )
+                OptimizerGoal.ARCADE -> emptySet()
             }
-            Triple(taskCooldown, swapCooldown, perfCooldown)
+            Triple(taskCooldown, swapCooldown, laneSuccessCooldown)
         }
 
-        // Module-level cross-lane lock: an open auto/arcade-* OR auto/perf-* PR on module M blocks ALL M tasks
-        // across both lanes so parallel ARCADE and Performance lanes never conflict on the same module.
+        // Module-level cross-lane lock: an open auto/arcade-*, auto/perf-*, OR auto/java-* PR on module M
+        // blocks ALL M tasks across all lanes so parallel optimizers never conflict on the same module.
         val allUnfilteredArcadeTasks = ArcadeTaskDiscovery.discoverTasks(
             repoDir = options.targetDir,
             snapshot = baselineSnapshot,
@@ -672,7 +677,13 @@ object ArcadeOptimizerMain {
             openBranches = emptySet(),
             cooldownTaskIds = emptySet(),
         )
-        val allUnfilteredTasks = allUnfilteredArcadeTasks + allUnfilteredPerfTasks
+        val allUnfilteredJavaModernTasks = ArcadeTaskDiscovery.discoverJavaModernizationTasks(
+            repoDir = options.targetDir,
+            snapshot = baselineSnapshot,
+            openBranches = emptySet(),
+            cooldownTaskIds = emptySet(),
+        )
+        val allUnfilteredTasks = allUnfilteredArcadeTasks + allUnfilteredPerfTasks + allUnfilteredJavaModernTasks
         val claimedModules = allUnfilteredTasks
             .filter { it.taskId in options.excludeTaskIds }
             .map { it.module }
@@ -695,6 +706,12 @@ object ArcadeOptimizerMain {
                 openBranches = openBranches,
                 cooldownTaskIds = cooldownIds + perfSuccessCooldownIds + options.excludeTaskIds,
             )
+            OptimizerGoal.JAVA_MODERNIZE -> ArcadeTaskDiscovery.discoverJavaModernizationTasks(
+                repoDir = options.targetDir,
+                snapshot = baselineSnapshot,
+                openBranches = openBranches,
+                cooldownTaskIds = cooldownIds + perfSuccessCooldownIds + options.excludeTaskIds,
+            )
         }.let { all ->
             filterEligibleTasks(all, blockedModules, cooledModuleTaskTypes)
         }.let { all ->
@@ -707,7 +724,7 @@ object ArcadeOptimizerMain {
             ""
         }
         val perfCooldownNote = if (perfSuccessCooldownIds.isNotEmpty()) {
-            ", perfSuccessCooldown=${perfSuccessCooldownIds.size}"
+            ", successCooldown=${perfSuccessCooldownIds.size}"
         } else {
             ""
         }
@@ -998,12 +1015,20 @@ object ArcadeOptimizerMain {
         val after = result.finalSnapshot ?: baseline
         val prBody = buildString {
             appendLine("## Why")
-            if (goal == OptimizerGoal.PERFORMANCE) {
-                appendLine("Autonomously optimizes JVM/Kotlin hot-path performance in `${task.module}`: ${task.description}.")
-                appendLine()
-                appendLine("- **Optimization summary:** ${result.summary}")
-            } else {
-                appendLine("Autonomously resolves ARCADE Level-2 finding in `${task.module}`: ${task.description}.")
+            when (goal) {
+                OptimizerGoal.PERFORMANCE -> {
+                    appendLine("Autonomously optimizes JVM/Kotlin hot-path performance in `${task.module}`: ${task.description}.")
+                    appendLine()
+                    appendLine("- **Optimization summary:** ${result.summary}")
+                }
+                OptimizerGoal.JAVA_MODERNIZE -> {
+                    appendLine("Autonomously modernizes Java/JVM concurrency, codecs, and JDK APIs in `${task.module}`: ${task.description}.")
+                    appendLine()
+                    appendLine("- **Modernization summary:** ${result.summary}")
+                }
+                OptimizerGoal.ARCADE -> {
+                    appendLine("Autonomously resolves ARCADE Level-2 finding in `${task.module}`: ${task.description}.")
+                }
             }
             if (goal == OptimizerGoal.PERFORMANCE && result.perfProof != null) {
                 val p = result.perfProof
@@ -1029,6 +1054,35 @@ object ArcadeOptimizerMain {
                     p.benchLines.forEach { appendLine("  - `$it`") }
                 } else {
                     appendLine("- **Benchmark Output:** deterministic hotspot-scanner + Maven test proof only (no `[PERF_BENCH]` stdout emitted).")
+                }
+            }
+            if (goal == OptimizerGoal.JAVA_MODERNIZE && result.javaModernProof != null) {
+                val j = result.javaModernProof
+                appendLine()
+                appendLine("## Java Modernization Proof (Before vs After)")
+                if (j.repoJavaBaseline.isNotBlank()) {
+                    appendLine("- **Detected Repo JDK Baseline:** `${j.repoJavaBaseline}`")
+                }
+                appendLine("| Metric | Before (`main`) | After (PR) | Delta |")
+                appendLine("|---|---:|---:|---:|")
+                appendLine("| Target Package Signals | `${j.targetSignalsBefore}` | `${j.targetSignalsAfter}` | `${j.targetSignalsAfter - j.targetSignalsBefore}` |")
+                appendLine("| Target Package ROI Score | `${j.targetRoiBefore}` | `${j.targetRoiAfter}` | `${j.targetRoiAfter - j.targetRoiBefore}` |")
+                appendLine("| Module Signals | `${j.moduleSignalsBefore}` | `${j.moduleSignalsAfter}` | `${j.moduleSignalsAfter - j.moduleSignalsBefore}` |")
+                appendLine("| Module ROI Score | `${j.moduleRoiBefore}` | `${j.moduleRoiAfter}` | `${j.moduleRoiAfter - j.moduleRoiBefore}` |")
+                val allCats = (j.targetByCategoryBefore.keys + j.targetByCategoryAfter.keys).toSortedSet()
+                if (allCats.isNotEmpty()) {
+                    val catLine = allCats.joinToString(", ") { cat ->
+                        val b = j.targetByCategoryBefore[cat] ?: 0
+                        val a = j.targetByCategoryAfter[cat] ?: 0
+                        "`$cat`: `$b -> $a`"
+                    }
+                    appendLine("- **Category Breakdown (target package):** $catLine")
+                }
+                if (j.benchLines.isNotEmpty()) {
+                    appendLine("- **Measured Benchmark Output (`[JAVA_BENCH]`):**")
+                    j.benchLines.forEach { appendLine("  - `$it`") }
+                } else {
+                    appendLine("- **Verification Output:** deterministic modernization-scanner + Maven test proof only (no `[JAVA_BENCH]` stdout emitted).")
                 }
             }
             appendLine()
