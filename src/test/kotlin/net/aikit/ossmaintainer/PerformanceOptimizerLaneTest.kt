@@ -289,4 +289,157 @@ class PerformanceOptimizerLaneTest {
             "Found deprecated Node 20 actions/cache@v4 pins in: $staleCacheWorkflows",
         )
     }
+
+    @Test
+    fun `discoverPerformanceTasks ranks by weighted ROI and filters low-impact noise`(@TempDir tmp: Path) {
+        val lowDir = tmp.resolve("mod-low/src/main/kotlin/com/example/low")
+        Files.createDirectories(lowDir)
+        Files.writeString(
+            lowDir.resolve("SingleChain.kt"),
+            """
+            package com.example.low
+            fun f(xs: List<String>) = xs.filter { it.isNotEmpty() }.toList()
+            """.trimIndent(),
+        )
+
+        val chainDir = tmp.resolve("mod-chain/src/main/kotlin/com/example/chain")
+        Files.createDirectories(chainDir)
+        Files.writeString(
+            chainDir.resolve("Chains.kt"),
+            """
+            package com.example.chain
+            fun f1(xs: List<String>) = xs.filter { it.isNotEmpty() }.toList()
+            fun f2(xs: List<String>) = xs.map { it.trim() }.toList()
+            fun f3(xs: List<String>) = xs.filter { it.length > 1 }.toList()
+            fun f4(xs: List<String>) = xs.map { it.lowercase() }.toList()
+            """.trimIndent(),
+        )
+
+        val mapperDir = tmp.resolve("mod-mapper/src/main/kotlin/com/example/mapper")
+        Files.createDirectories(mapperDir)
+        Files.writeString(
+            mapperDir.resolve("Codec.kt"),
+            """
+            package com.example.mapper
+            class Codec {
+                fun parse(): Any {
+                    val m = ObjectMapper()
+                    return m
+                }
+            }
+            """.trimIndent(),
+        )
+
+        val snap = ArcadeRepoSnapshot(
+            specErrors = 0,
+            specWarnings = 0,
+            unmappedEntities = 0,
+            modules = listOf(
+                ArcadeModuleMetrics("mod-low", 10, emptyList()),
+                ArcadeModuleMetrics("mod-chain", 10, emptyList()),
+                ArcadeModuleMetrics("mod-mapper", 10, emptyList()),
+            ),
+        )
+        val tasks = ArcadeTaskDiscovery.discoverPerformanceTasks(tmp, snap)
+        // Single chained_collection_alloc (roi=2 < MIN_PERF_ROI_SCORE=4) is filtered out;
+        // 1 mapper_allocation (roi=10) outranks 4 chained_collection_alloc (roi=8).
+        assertEquals(listOf("perf-mod-mapper-mapper", "perf-mod-chain-chain"), tasks.map { it.taskId })
+        assertTrue(tasks.first().description.contains("roi=10"), tasks.first().description)
+    }
+
+    @Test
+    fun `recentlySucceededTaskIds cools down recent perf successes for 24h without affecting arcade`() {
+        fun metric(id: String, taskId: String, taskType: String, ts: String, outcome: String) =
+            net.aikit.ossmaintainer.harness.HarnessRunMetric(
+                runId = id,
+                timestamp = ts,
+                instructionVersion = "v1.0-performance-kotlin-batched",
+                model = "deepseek/deepseek-flash",
+                targetRepo = "AIKitLLC/embabel-agent",
+                module = "embabel-agent-api",
+                taskId = taskId,
+                taskType = taskType,
+                baseSha = "abc",
+                turnsUsed = 12,
+                llmCalls = 12,
+                compileFailures = 0,
+                spotlessFailures = 0,
+                cyclesBefore = 2,
+                cyclesAfter = 2,
+                smellsBefore = 74,
+                smellsAfter = 74,
+                highSmellsBefore = 38,
+                highSmellsAfter = 38,
+                outcome = outcome,
+            )
+
+        val now = java.time.Instant.parse("2026-12-24T13:00:00Z")
+        val rows = listOf(
+            metric("1", "perf-embabel-agent-api-filter", "performance", "2026-12-24T10:56:00Z", net.aikit.ossmaintainer.harness.HarnessRunMetric.OUTCOME_PR_OPENED),
+            metric("2", "perf-embabel-agent-api-old", "performance", "2026-12-23T10:00:00Z", net.aikit.ossmaintainer.harness.HarnessRunMetric.OUTCOME_PR_OPENED),
+            metric("3", "perf-embabel-agent-api-failed", "performance", "2026-12-24T11:00:00Z", net.aikit.ossmaintainer.harness.HarnessRunMetric.OUTCOME_FAILED_LLM),
+            metric("4", "med-embabel-agent-ai-support", "medium_smell", "2026-12-24T11:00:00Z", net.aikit.ossmaintainer.harness.HarnessRunMetric.OUTCOME_PR_OPENED),
+        )
+        val cooled = net.aikit.ossmaintainer.harness.InstructionRegistry.recentlySucceededTaskIds(
+            metrics = rows,
+            taskType = "performance",
+            cooldownWindow = java.time.Duration.ofHours(24),
+            now = now,
+        )
+        assertEquals(setOf("perf-embabel-agent-api-filter"), cooled)
+    }
+
+    @Test
+    fun `evaluatePerfProofGate rejects zero-reduction churn, relocated hotspots, and missing tests`() {
+        val hMapper = net.aikit.ossmaintainer.harness.PerformanceHotspotEntry("mapper_allocation", "a/Foo.kt", "com.ex.target", 10, "ObjectMapper()")
+        val hChain = net.aikit.ossmaintainer.harness.PerformanceHotspotEntry("chained_collection_alloc", "a/Foo.kt", "com.ex.target", 20, ".filter{}.map{}")
+        val hOther = net.aikit.ossmaintainer.harness.PerformanceHotspotEntry("mapper_allocation", "b/Bar.kt", "com.ex.other", 30, "ObjectMapper()")
+
+        val before = net.aikit.ossmaintainer.harness.PerformanceHotspotSummary("mod-a", listOf(hMapper, hChain))
+        val target = setOf("com.ex.target")
+
+        // 0 reduction even with touched test -> REJECTED
+        val (_, zeroErr) = net.aikit.ossmaintainer.harness.ArcadeCodeOptimizerAgent.evaluatePerfProofGate(
+            before,
+            before,
+            target,
+            touchedTests = true,
+        )
+        assertEquals("perf_no_hotspot_reduction", zeroErr?.first)
+
+        // Hotspot moved out of target package to sibling package -> REJECTED
+        val relocated = net.aikit.ossmaintainer.harness.PerformanceHotspotSummary("mod-a", listOf(hChain, hOther))
+        val (_, moveErr) = net.aikit.ossmaintainer.harness.ArcadeCodeOptimizerAgent.evaluatePerfProofGate(
+            before,
+            relocated,
+            target,
+            touchedTests = true,
+        )
+        assertEquals("perf_no_hotspot_reduction", moveErr?.first)
+
+        // Reduced target hotspot & module ROI, but missing test -> REJECTED
+        val after = net.aikit.ossmaintainer.harness.PerformanceHotspotSummary("mod-a", listOf(hChain))
+        val (_, noTestErr) = net.aikit.ossmaintainer.harness.ArcadeCodeOptimizerAgent.evaluatePerfProofGate(
+            before,
+            after,
+            target,
+            touchedTests = false,
+        )
+        assertEquals("perf_missing_verification_test", noTestErr?.first)
+
+        // Reduced target hotspot & module ROI + test + [PERF_BENCH] -> PASS
+        val (proof, passErr) = net.aikit.ossmaintainer.harness.ArcadeCodeOptimizerAgent.evaluatePerfProofGate(
+            before,
+            after,
+            target,
+            touchedTests = true,
+            benchLines = listOf("[PERF_BENCH] mapper_reuse: before_ns=12000 after_ns=180 speedup=66.7x"),
+        )
+        assertEquals(null, passErr)
+        assertEquals(12, proof.targetRoiBefore)
+        assertEquals(2, proof.targetRoiAfter)
+        assertEquals(2, proof.moduleHotspotsBefore)
+        assertEquals(1, proof.moduleHotspotsAfter)
+        assertEquals(1, proof.benchLines.size)
+    }
 }

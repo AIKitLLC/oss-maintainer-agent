@@ -93,6 +93,21 @@ data class TargetDiagnosis(
     val recommendation: String,
 )
 
+data class PerfProofReport(
+    val moduleHotspotsBefore: Int,
+    val moduleHotspotsAfter: Int,
+    val moduleRoiBefore: Int,
+    val moduleRoiAfter: Int,
+    val targetHotspotsBefore: Int,
+    val targetHotspotsAfter: Int,
+    val targetRoiBefore: Int,
+    val targetRoiAfter: Int,
+    val targetByCategoryBefore: Map<String, Int>,
+    val targetByCategoryAfter: Map<String, Int>,
+    val testsUpdated: Boolean,
+    val benchLines: List<String> = emptyList(),
+)
+
 data class OptimizationRunResult(
     val metric: HarnessRunMetric,
     val passedHardGate: Boolean,
@@ -109,6 +124,7 @@ data class OptimizationRunResult(
     val promptCacheMissTokens: Int = 0,
     val diagnosis: TargetDiagnosis? = null,
     val shouldRotateTarget: Boolean = false,
+    val perfProof: PerfProofReport? = null,
 ) {
     val promptCacheHitRatePct: Double
         get() {
@@ -213,6 +229,7 @@ class ArcadeCodeOptimizerAgent(
         val seenNonImprovingStates = mutableSetOf<String>()
         var stagnationTriggered = false
         var targetDiagnosis: TargetDiagnosis? = null
+        var latestPerfProof: PerfProofReport? = null
 
         val baselinePerfHotspots = if (request.goal == OptimizerGoal.PERFORMANCE) {
             ArcadeTaskDiscovery.scanModulePerformanceHotspots(request.worktreeDir, request.task.module)
@@ -340,6 +357,7 @@ class ArcadeCodeOptimizerAgent(
                         baselinePerfHotspots = baselinePerfHotspots,
                     )
                     latestSnapshot = gateOutcome.snapshot ?: latestSnapshot
+                    latestPerfProof = gateOutcome.perfProof ?: latestPerfProof
                     if (gateOutcome.compileFailed) compileFailures++
                     if (gateOutcome.spotlessFailed) spotlessFailures++
 
@@ -518,6 +536,7 @@ class ArcadeCodeOptimizerAgent(
                 baselinePerfHotspots = baselinePerfHotspots,
             )
             latestSnapshot = rescueGate.snapshot ?: latestSnapshot
+            latestPerfProof = rescueGate.perfProof ?: latestPerfProof
             if (rescueGate.compileFailed) compileFailures++
             if (rescueGate.spotlessFailed) spotlessFailures++
             if (rescueGate.passed) {
@@ -595,6 +614,7 @@ class ArcadeCodeOptimizerAgent(
             promptCacheMissTokens = totalPromptCacheMissTokens,
             diagnosis = targetDiagnosis,
             shouldRotateTarget = stagnationTriggered,
+            perfProof = latestPerfProof,
         )
     }
 
@@ -722,6 +742,7 @@ class ArcadeCodeOptimizerAgent(
         val snapshot: ArcadeRepoSnapshot? = null,
         val compileFailed: Boolean = false,
         val spotlessFailed: Boolean = false,
+        val perfProof: PerfProofReport? = null,
     )
 
     private fun verifyFinalHardGate(
@@ -815,24 +836,39 @@ class ArcadeCodeOptimizerAgent(
                 repoDir = request.worktreeDir,
                 module = request.task.module,
             )
-            val beforeCount = baselinePerfHotspots?.totalCount ?: afterHotspots.totalCount
-            val hotspotsReduced = afterHotspots.totalCount < beforeCount
+            val beforeHotspots = baselinePerfHotspots ?: afterHotspots
+            val targetPkgs = request.task.targetPackages.toSet()
+            val benchLines = maven.output.lineSequence()
+                .map { it.trim() }
+                .filter { it.contains("[PERF_BENCH]") }
+                .map { Redactor.excerpt(it, 200) }
+                .toList()
+                .take(6)
             val touchedTests = diff.changedFiles.any { path ->
                 path.contains("/src/test/") || path.startsWith("src/test/")
             }
-            if (!hotspotsReduced && !touchedTests) {
+            val (proof, failure) = evaluatePerfProofGate(
+                beforeHotspots = beforeHotspots,
+                afterHotspots = afterHotspots,
+                targetPackages = targetPkgs,
+                touchedTests = touchedTests,
+                benchLines = benchLines,
+            )
+            if (failure != null) {
                 return HardGateOutcome(
                     passed = false,
-                    message = "Performance Evidence Gate FAILED: hotspot count did not decrease ($beforeCount -> ${afterHotspots.totalCount}) and no verification/benchmark test under src/test/ was added or updated.",
-                    failureCategory = "perf_missing_measurable_evidence",
+                    message = failure.second,
+                    failureCategory = failure.first,
                     outcomeOnFail = HarnessRunMetric.OUTCOME_FAILED_ARCADE,
                     snapshot = snap,
+                    perfProof = proof,
                 )
             }
             return HardGateOutcome(
                 passed = true,
-                message = "Maven PASS + Downstream PASS + ARCADE ZERO-REGRESSION + PERF EVIDENCE (hotspots $beforeCount->${afterHotspots.totalCount}, testsUpdated=$touchedTests, cycles ${request.baselineSnapshot.totalCycles}->${snap.totalCycles}, high ${request.baselineSnapshot.totalHighSmells}->${snap.totalHighSmells}, total ${request.baselineSnapshot.totalSmells}->${snap.totalSmells}, files=${diff.changedFiles.size}, lines=${diff.totalChangedLines})",
+                message = "Maven PASS + Downstream PASS + ARCADE ZERO-REGRESSION + PERF PROOF (target ${proof.targetHotspotsBefore}->${proof.targetHotspotsAfter}, module ${proof.moduleHotspotsBefore}->${proof.moduleHotspotsAfter}, roi ${proof.moduleRoiBefore}->${proof.moduleRoiAfter}, benchLines=${benchLines.size}, cycles ${request.baselineSnapshot.totalCycles}->${snap.totalCycles}, high ${request.baselineSnapshot.totalHighSmells}->${snap.totalHighSmells}, total ${request.baselineSnapshot.totalSmells}->${snap.totalSmells}, files=${diff.changedFiles.size}, lines=${diff.totalChangedLines})",
                 snapshot = snap,
+                perfProof = proof,
             )
         }
 
@@ -930,6 +966,45 @@ class ArcadeCodeOptimizerAgent(
     companion object {
         internal const val MAX_HISTORY_ENTRY_CHARS = 10_000
         private const val TRUNCATION_SUFFIX = "\n...[entry truncated]"
+
+        internal fun evaluatePerfProofGate(
+            beforeHotspots: PerformanceHotspotSummary,
+            afterHotspots: PerformanceHotspotSummary,
+            targetPackages: Set<String>,
+            touchedTests: Boolean,
+            benchLines: List<String> = emptyList(),
+        ): Pair<PerfProofReport, Pair<String, String>?> {
+            val proof = PerfProofReport(
+                moduleHotspotsBefore = beforeHotspots.totalCount,
+                moduleHotspotsAfter = afterHotspots.totalCount,
+                moduleRoiBefore = beforeHotspots.roiScore,
+                moduleRoiAfter = afterHotspots.roiScore,
+                targetHotspotsBefore = beforeHotspots.countForPackages(targetPackages),
+                targetHotspotsAfter = afterHotspots.countForPackages(targetPackages),
+                targetRoiBefore = beforeHotspots.roiScoreForPackages(targetPackages),
+                targetRoiAfter = afterHotspots.roiScoreForPackages(targetPackages),
+                targetByCategoryBefore = beforeHotspots.countsByCategoryForPackages(targetPackages),
+                targetByCategoryAfter = afterHotspots.countsByCategoryForPackages(targetPackages),
+                testsUpdated = touchedTests,
+                benchLines = benchLines,
+            )
+            val targetReduced = proof.targetHotspotsAfter < proof.targetHotspotsBefore
+            val moduleRoiReduced = proof.moduleRoiAfter < proof.moduleRoiBefore
+            val noModuleRegression = proof.moduleHotspotsAfter <= proof.moduleHotspotsBefore
+            if (!targetReduced || !moduleRoiReduced || !noModuleRegression) {
+                return proof to (
+                    "perf_no_hotspot_reduction" to
+                        "Performance Proof Gate FAILED: must strictly reduce target package hotspots and module ROI with zero new hotspots (target ${proof.targetHotspotsBefore}->${proof.targetHotspotsAfter}, module ${proof.moduleHotspotsBefore}->${proof.moduleHotspotsAfter}, roi ${proof.moduleRoiBefore}->${proof.moduleRoiAfter})."
+                    )
+            }
+            if (!touchedTests) {
+                return proof to (
+                    "perf_missing_verification_test" to
+                        "Performance Proof Gate FAILED: add or update a deterministic verification/benchmark test under src/test/ covering the optimized hot path."
+                    )
+            }
+            return proof to null
+        }
 
         internal fun capHistoryEntry(
             rawEntry: String,

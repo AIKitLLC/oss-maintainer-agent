@@ -718,11 +718,16 @@ class CodingWorkspaceTools(
         )
         if (res.first == 0) {
             verifyMetaInfCompiledClasses(safeMod)?.let { return it }
-            val summary = res.second.lineSequence()
+            val summaryLines = res.second.lineSequence()
                 .filter { it.contains("Tests run:") || it.contains("BUILD SUCCESS") || it.contains("Spotless") }
                 .toList()
                 .takeLast(8)
-                .joinToString("\n")
+            val benchLines = res.second.lineSequence()
+                .map { it.trim() }
+                .filter { it.contains("[PERF_BENCH]") }
+                .toList()
+                .takeLast(6)
+            val summary = (benchLines + summaryLines).joinToString("\n")
             return ToolResult(true, "PASS: Maven test + spotless:check succeeded for $safeMod\n$summary")
         }
         val isSpotless = isSpotlessFailureOutput(res.second)

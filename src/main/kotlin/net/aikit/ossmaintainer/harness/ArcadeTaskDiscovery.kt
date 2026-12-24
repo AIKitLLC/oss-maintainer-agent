@@ -97,6 +97,19 @@ data class PerformanceHotspotSummary(
     val totalCount: Int get() = entries.size
     val countsByCategory: Map<String, Int>
         get() = entries.groupingBy { it.category }.eachCount()
+    val roiScore: Int
+        get() = entries.sumOf { ArcadeTaskDiscovery.hotspotWeight(it.category) }
+
+    fun entriesForPackages(packages: Set<String>): List<PerformanceHotspotEntry> =
+        if (packages.isEmpty()) entries else entries.filter { it.packageName in packages }
+
+    fun countForPackages(packages: Set<String>): Int = entriesForPackages(packages).size
+
+    fun roiScoreForPackages(packages: Set<String>): Int =
+        entriesForPackages(packages).sumOf { ArcadeTaskDiscovery.hotspotWeight(it.category) }
+
+    fun countsByCategoryForPackages(packages: Set<String>): Map<String, Int> =
+        entriesForPackages(packages).groupingBy { it.category }.eachCount()
 }
 
 data class OptimizationTask(
@@ -542,9 +555,26 @@ object ArcadeTaskDiscovery {
         return PerformanceHotspotSummary(module, findings)
     }
 
+    /** Minimum weighted ROI score required for a `(module, package)` candidate to enter the perf lane. */
+    const val MIN_PERF_ROI_SCORE = 4
+
+    /**
+     * Weighted ROI score per JVM/Kotlin hotspot category so the performance lane prioritizes
+     * high-cost allocations/reflection/regex/quadratic loops over low-impact collection chains.
+     */
+    fun hotspotWeight(category: String): Int = when (category) {
+        "mapper_allocation" -> 10
+        "reflection_hotpath" -> 8
+        "regex_recompilation" -> 6
+        "string_loop_concat" -> 5
+        "chained_collection_alloc" -> 2
+        else -> 1
+    }
+
     /**
      * Discovers highest-ROI performance optimization tasks across modules in [snapshot], grouped by
-     * `(module, package)` and ranked by hotspot density while favoring tractable modules first.
+     * `(module, package)`, filtered by [minRoiScore], and ranked by weighted ROI score and
+     * high-impact hotspot count before tractable module size.
      */
     fun discoverPerformanceTasks(
         repoDir: Path,
@@ -552,11 +582,14 @@ object ArcadeTaskDiscovery {
         openBranches: Set<String> = emptySet(),
         cooldownTaskIds: Set<String> = emptySet(),
         branchPrefix: String = OptimizerGoal.PERFORMANCE.branchPrefix,
+        minRoiScore: Int = MIN_PERF_ROI_SCORE,
     ): List<OptimizationTask> {
         data class Candidate(
             val module: ArcadeModuleMetrics,
             val packageName: String,
             val entries: List<PerformanceHotspotEntry>,
+            val roiScore: Int,
+            val highImpactCount: Int,
         )
 
         val candidates = mutableListOf<Candidate>()
@@ -565,13 +598,18 @@ object ArcadeTaskDiscovery {
             if (summary.entries.isEmpty()) continue
             val byPkg = summary.entries.groupBy { it.packageName }
             for ((pkg, pkgEntries) in byPkg) {
-                candidates += Candidate(mod, pkg, pkgEntries)
+                val roi = pkgEntries.sumOf { hotspotWeight(it.category) }
+                if (roi < minRoiScore) continue
+                val highImpact = pkgEntries.count { it.category != "chained_collection_alloc" }
+                candidates += Candidate(mod, pkg, pkgEntries, roi, highImpact)
             }
         }
 
-        // Prioritize higher hotspot density in tractable modules first (compact/mid-sized before massive hubs)
+        // Prioritize highest weighted ROI and high-impact hotspots (mapper/reflection/regex/loop concat),
+        // breaking ties toward tractable modules first.
         val sorted = candidates.sortedWith(
-            compareByDescending<Candidate> { it.entries.size }
+            compareByDescending<Candidate> { it.roiScore }
+                .thenByDescending { it.highImpactCount }
                 .thenBy { it.module.numEntities }
                 .thenBy { it.module.module }
                 .thenBy { it.packageName },
@@ -588,14 +626,19 @@ object ArcadeTaskDiscovery {
             seenIds += taskId
 
             val catCounts = cand.entries.groupingBy { it.category }.eachCount()
-            val topCategory = catCounts.entries.maxByOrNull { it.value }?.key ?: "hotpath"
+            val topCategory = catCounts.entries
+                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value * hotspotWeight(it.key) }.thenBy { it.key })
+                .firstOrNull()?.key ?: "hotpath"
             val catSummary = catCounts.entries
-                .sortedByDescending { it.value }
+                .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value * hotspotWeight(it.key) }.thenBy { it.key })
                 .joinToString(", ") { "${it.key}=${it.value}" }
             val hotspotList = buildString {
-                cand.entries.take(20).forEach { e ->
-                    appendLine("- [${e.category}] `${e.relativePath}:${e.lineNumber}` — `${e.excerpt}`")
-                }
+                cand.entries
+                    .sortedByDescending { hotspotWeight(it.category) }
+                    .take(20)
+                    .forEach { e ->
+                        appendLine("- [${e.category}, w=${hotspotWeight(e.category)}] `${e.relativePath}:${e.lineNumber}` — `${e.excerpt}`")
+                    }
                 if (cand.entries.size > 20) {
                     appendLine("- ... (+${cand.entries.size - 20} more hotspot(s) in package)")
                 }
@@ -606,7 +649,7 @@ object ArcadeTaskDiscovery {
                 taskType = "performance",
                 module = cand.module.module,
                 targetPackages = listOf(cand.packageName),
-                description = "Performance hot-path optimization (${cand.entries.size} signal(s): $catSummary) in `${cand.packageName}`",
+                description = "Performance hot-path optimization (roi=${cand.roiScore}, ${cand.entries.size} signal(s): $catSummary) in `${cand.packageName}`",
                 branchName = branch,
                 prTitle = "perf(${cand.module.module.substringAfterLast('/')}): optimize $topCategory hot path ($pkgSlug)",
                 edgeSummary = hotspotList,
