@@ -1,0 +1,105 @@
+name: Weekly Latest Stack Checkpoint
+
+# Zero-LLM weekly freshness check for JDK (latest GA + LTS + EA), Kotlin, Spring Boot,
+# Jackson 3, Maven plugins, rulite-mcp (rul-sqlite), embabel-agent upstream, GitHub Actions SHA
+# drift, and OpenRouter :free tool-capable model availability.
+#
+# Persists `latest-checkpoint.json` + `checkpoints/YYYY-WW.json` onto the `triage-state` branch
+# with optimistic retry-rebase push, and comments on living Issue #91 ONLY when a GA version
+# changed since the previous checkpoint (or on manual workflow_dispatch).
+on:
+  schedule:
+    # Mondays at 02:23 UTC — staggered clear of hourly optimizer lanes (:17/:37/:47/:52).
+    - cron: "23 2 * * 1"
+  workflow_dispatch:
+    inputs:
+      post_issue_comment:
+        description: "Force posting checkpoint digest to Issue #91 even if unchanged"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weekly-latest-checkpoint
+  cancel-in-progress: false
+
+jobs:
+  checkpoint:
+    name: "Check latest GA stack & persist checkpoint"
+    if: github.repository == 'AIKitLLC/oss-maintainer-agent'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - name: Checkout main (read-only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout triage-state branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: triage-state
+          path: state-wt
+          fetch-depth: 1
+
+      - name: Run deterministic latest-stack check
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          PREV_FILE="${RUNNER_TEMP}/prev-checkpoint.json"
+          if [ -f state-wt/latest-checkpoint.json ]; then
+            cp state-wt/latest-checkpoint.json "${PREV_FILE}"
+          elif [ -f triage-state/latest-checkpoint.json ]; then
+            cp triage-state/latest-checkpoint.json "${PREV_FILE}"
+          fi
+          bash scripts/check-latest-stack.sh \
+            --out-json "${RUNNER_TEMP}/latest-checkpoint.json" \
+            --out-archive-dir "${RUNNER_TEMP}/checkpoints" \
+            --out-md "${RUNNER_TEMP}/checkpoint-summary.md" \
+            --prev "${PREV_FILE}"
+          cat "${RUNNER_TEMP}/checkpoint-summary.md" >> "${GITHUB_STEP_SUMMARY}"
+          CHANGED_COUNT="$(python3 -c "import json; print(len(json.load(open('${RUNNER_TEMP}/latest-checkpoint.json'))['changed_since_prev']))")"
+          echo "changed_count=${CHANGED_COUNT}" >> "${GITHUB_OUTPUT}"
+
+      - name: Persist checkpoint to triage-state (optimistic rebase retry)
+        run: |
+          set -euo pipefail
+          cp "${RUNNER_TEMP}/latest-checkpoint.json" state-wt/latest-checkpoint.json
+          mkdir -p state-wt/checkpoints
+          cp "${RUNNER_TEMP}"/checkpoints/*.json state-wt/checkpoints/
+          git -C state-wt config user.name "aikit-oss-maintainer[bot]"
+          git -C state-wt config user.email "aikit-oss-maintainer[bot]@users.noreply.github.com"
+          git -C state-wt add latest-checkpoint.json checkpoints/
+          if git -C state-wt diff --cached --quiet; then
+            echo "No checkpoint diff to commit."
+            exit 0
+          fi
+          CHECKPOINT_ID="$(python3 -c "import json; print(json.load(open('${RUNNER_TEMP}/latest-checkpoint.json'))['checkpoint_id'])")"
+          git -C state-wt commit -m "chore(checkpoint): update latest stack checkpoint ${CHECKPOINT_ID}"
+          for attempt in 1 2 3; do
+            if git -C state-wt push origin HEAD:triage-state; then
+              echo "Pushed latest-checkpoint.json on attempt ${attempt}."
+              exit 0
+            fi
+            echo "Push race on attempt ${attempt}; rebasing onto origin/triage-state..."
+            git -C state-wt pull --rebase origin triage-state
+          done
+          echo "ERROR: failed to push checkpoint to triage-state after 3 attempts" >&2
+          exit 1
+
+      - name: Post checkpoint delta to living Issue #91 (only on change or manual dispatch)
+        if: steps.check.outputs.changed_count != '0' || (github.event_name == 'workflow_dispatch' && inputs.post_issue_comment == true)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/update-vitals-issue.sh \
+            --repo AIKitLLC/oss-maintainer-agent \
+            --issue 91 \
+            --comment-file "${RUNNER_TEMP}/checkpoint-summary.md" || echo "::warning::Non-fatal: failed to post checkpoint delta on #91"

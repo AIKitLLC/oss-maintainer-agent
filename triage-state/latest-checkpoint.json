@@ -1,0 +1,123 @@
+{
+  "schema_version": "1.0",
+  "checkpoint_id": "2026-W52",
+  "checked_at_utc": "2026-12-24T14:12:56Z",
+  "prev_checkpoint_id": null,
+  "components": {
+    "jdk_latest_ga": {
+      "current": 21,
+      "ci_verified": 27,
+      "latest_ga": 27,
+      "lts": 25,
+      "ea_watch": 28,
+      "release_tag": "jdk-27.0.1.1+4",
+      "source": "adoptium-api"
+    },
+    "kotlin": {
+      "current": "2.2.21",
+      "latest_ga": "2.5.0",
+      "pre_watch": "2.5.20-Beta1",
+      "source": "maven-central"
+    },
+    "spring_boot": {
+      "current": "4.1.0",
+      "latest_ga": "4.2.1",
+      "branch_patch": "4.1.4",
+      "pre_watch": null,
+      "source": "maven-central"
+    },
+    "jackson3": {
+      "current": "bom",
+      "latest_ga": "3.3.1",
+      "pre_watch": null,
+      "source": "maven-central"
+    },
+    "maven_surefire": {
+      "current": "bom",
+      "latest_ga": "3.7.0",
+      "pre_watch": null,
+      "source": "maven-central"
+    },
+    "maven_compiler_3x": {
+      "current": "bom",
+      "latest_ga": "3.16.0",
+      "pre_watch": "4.0.0-beta-5",
+      "source": "maven-central"
+    },
+    "postgresql_jdbc": {
+      "current": "bom",
+      "latest_ga": "42.7.15",
+      "source": "maven-central"
+    },
+    "spotbugs_maven_plugin": {
+      "current": "target-repo",
+      "latest_ga": "4.10.5.0",
+      "source": "maven-central"
+    },
+    "sb_contrib": {
+      "current": "target-repo",
+      "latest_ga": "7.7.4",
+      "source": "maven-central"
+    },
+    "rulite_mcp": {
+      "current_sha": "2346f8d295f1247e73644a7a69da7beb7afcb860",
+      "latest_sha": "2346f8d295f1247e73644a7a69da7beb7afcb860",
+      "latest_date": "2026-12-24T13:25:45Z",
+      "label": "docs(bench): publish verified rul v1.3.3 benchmark snapshot (9b8f820) (#408)",
+      "source": "github-api"
+    },
+    "embabel_agent_upstream": {
+      "fork_version": "1.5.6-SNAPSHOT",
+      "fork_build_parent": "2.0.6-SNAPSHOT",
+      "upstream_version": "1.5.7-SNAPSHOT",
+      "upstream_build_parent": "2.0.6",
+      "source": "github-api"
+    },
+    "openrouter_free_tools": {
+      "count": 13,
+      "sample_ids": [
+        "prime-intellect/intellect-4:free",
+        "recursive/flint-v1.1:free",
+        "scaledown/toolcall:free",
+        "liquid/lfm-3-1.7b:free",
+        "particle-ai/particle-1:free",
+        "nvidia/nemotron-3.5-super-vl:free",
+        "z-ai/glm-5.3:free",
+        "nvidia/nemotron-3.5-lightning:free"
+      ],
+      "source": "openrouter-api"
+    }
+  },
+  "drift_items": [
+    {
+      "component": "jdk_latest_ga",
+      "key": "jdk_latest_ga:27",
+      "current": "21",
+      "latest": "27",
+      "severity": "info"
+    },
+    {
+      "component": "kotlin",
+      "key": "kotlin:2.5.0",
+      "current": "2.2.21",
+      "latest": "2.5.0",
+      "severity": "medium"
+    },
+    {
+      "component": "spring_boot",
+      "key": "spring_boot:4.2.1",
+      "current": "4.1.0",
+      "latest": "4.2.1",
+      "severity": "medium"
+    },
+    {
+      "component": "embabel_agent_upstream",
+      "key": "embabel_agent_upstream:1.5.7-SNAPSHOT",
+      "current": "1.5.6-SNAPSHOT",
+      "latest": "1.5.7-SNAPSHOT",
+      "severity": "medium"
+    }
+  ],
+  "changed_since_prev": [],
+  "actions_drift": []
+}
