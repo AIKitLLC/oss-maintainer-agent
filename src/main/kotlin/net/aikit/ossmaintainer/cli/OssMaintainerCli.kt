@@ -317,6 +317,12 @@ object OssMaintainerCli {
             )
             return
         }
+        if (args.any { it == "--dispatch-java-modernizer" }) {
+            net.aikit.ossmaintainer.harness.ArcadeOptimizerMain.dispatchViaGitHubApp(
+                eventType = "java-modern-optimize",
+            )
+            return
+        }
         if (args.any { it == "--dispatch-speed-loop" }) {
             net.aikit.ossmaintainer.harness.ArcadeOptimizerMain.dispatchViaGitHubApp(
                 eventType = net.aikit.ossmaintainer.harness.ArcadeOptimizerMain.ARCADE_SPEED_LOOP_EVENT,

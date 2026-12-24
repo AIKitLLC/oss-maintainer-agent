@@ -432,6 +432,7 @@ class OptimizerHardeningTest {
         val mavenWorkflows = listOf(
             "arcade-optimizer.yml",
             "performance-optimizer.yml",
+            "java-modernizer.yml",
             "arcade-optimizer-rul-inference.yml",
             "arcade-speed-loop.yml",
             "ci.yml",
@@ -456,6 +457,7 @@ class OptimizerHardeningTest {
         val optimizerWorkflows = listOf(
             "arcade-optimizer.yml",
             "performance-optimizer.yml",
+            "java-modernizer.yml",
             "arcade-optimizer-rul-inference.yml",
         )
         for (wf in optimizerWorkflows) {

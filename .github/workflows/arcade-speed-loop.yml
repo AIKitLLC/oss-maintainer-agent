@@ -81,7 +81,7 @@ jobs:
               -H "Accept: application/vnd.github+json" "${url}"
           }
           PRS_JSON="$(gh_curl "https://api.github.com/repos/AIKitLLC/embabel-agent/pulls?state=open&per_page=30")"
-          MATCHING="$(printf '%s' "${PRS_JSON}" | jq -r '.[] | select(.head.ref | startswith("auto/arcade-") or startswith("auto/fix-") or startswith("auto/perf-")) | "\(.number) \(.head.sha)"')"
+          MATCHING="$(printf '%s' "${PRS_JSON}" | jq -r '.[] | select(.head.ref | startswith("auto/arcade-") or startswith("auto/fix-") or startswith("auto/perf-") or startswith("auto/java-")) | "\(.number) \(.head.sha)"')"
           if [ -z "${MATCHING}" ]; then
             echo "Open matching PRs on AIKitLLC/embabel-agent: 0"
             echo "has_ready_pr=false" >> "${GITHUB_OUTPUT}"
@@ -204,7 +204,7 @@ jobs:
               --pr-review-only \
               --auto-merge-fork-prs \
               --pr-review-repos=AIKitLLC/embabel-agent \
-              --auto-merge-branch-prefixes=auto/arcade-,auto/fix-,auto/perf- \
+              --auto-merge-branch-prefixes=auto/arcade-,auto/fix-,auto/perf-,auto/java- \
               --max-rpm=30 \
               --rate-wait-seconds=60 \
               --llm=auto | tee "${LOG}"
@@ -220,12 +220,14 @@ jobs:
           done
           merged=$(grep -c -- "-> MERGED (" "${ALL_LOG}" || true)
           merged_perf=$(grep -cE -- "\(auto/perf-.*-> MERGED \(" "${ALL_LOG}" || true)
+          merged_java=$(grep -cE -- "\(auto/java-.*-> MERGED \(" "${ALL_LOG}" || true)
           merged_arcade=$(grep -cE -- "\(auto/(arcade|fix)-.*-> MERGED \(" "${ALL_LOG}" || true)
           echo "review_rc=${rc}" >> "${GITHUB_OUTPUT}"
           echo "merged=${merged}" >> "${GITHUB_OUTPUT}"
           echo "merged_perf=${merged_perf}" >> "${GITHUB_OUTPUT}"
+          echo "merged_java=${merged_java}" >> "${GITHUB_OUTPUT}"
           echo "merged_arcade=${merged_arcade}" >> "${GITHUB_OUTPUT}"
-          echo "review_rc=${rc} merged=${merged} merged_arcade=${merged_arcade} merged_perf=${merged_perf}"
+          echo "review_rc=${rc} merged=${merged} merged_arcade=${merged_arcade} merged_perf=${merged_perf} merged_java=${merged_java}"
           exit "${rc}"
 
       - name: Dispatch next optimizer lane after a merge (speed path)
@@ -233,6 +235,7 @@ jobs:
         env:
           MERGED_ARCADE: ${{ steps.review.outputs.merged_arcade || '0' }}
           MERGED_PERF: ${{ steps.review.outputs.merged_perf || '0' }}
+          MERGED_JAVA: ${{ steps.review.outputs.merged_java || '0' }}
           OSM_GITHUB_APP_ID: ${{ secrets.OSM_GITHUB_APP_ID }}
           OSM_GITHUB_APP_INSTALLATION_ID: ${{ secrets.OSM_GITHUB_APP_INSTALLATION_ID }}
           OSM_GITHUB_APP_PRIVATE_KEY: ${{ secrets.OSM_GITHUB_APP_PRIVATE_KEY }}
@@ -248,4 +251,9 @@ jobs:
             java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
               net.aikit.ossmaintainer.cli.OssMaintainerCli \
               --dispatch-performance-optimizer
+          fi
+          if [ "${MERGED_JAVA}" != "0" ]; then
+            java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
+              net.aikit.ossmaintainer.cli.OssMaintainerCli \
+              --dispatch-java-modernizer
           fi
