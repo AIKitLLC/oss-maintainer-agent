@@ -57,7 +57,14 @@ jobs:
       - name: Vitals 20-Metric PR Simulation & Monotonic Ratchet
         run: |
           set -euo pipefail
-          mvn -B -ntp -q -DskipTests dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs
+          mvn -B -ntp -q \
+            -Daether.transport.http.retryHandler.count=5 \
+            -Daether.transport.http.retryHandler.interval=2000 \
+            -Daether.transport.http.retryHandler.intervalMax=15000 \
+            -Daether.transport.http.retryHandler.serviceUnavailable=429,503 \
+            -Daether.transport.http.maxConnectionsPerRoute=4 \
+            -Daether.connector.basic.threads=2 \
+            -DskipTests org.apache.maven.plugins:maven-dependency-plugin:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs
           APP_JAR="$(find target -maxdepth 1 -type f -name 'oss-maintainer-agent-*.jar' | head -n 1)"
           mkdir -p target/vitals-out
           java -cp "${APP_JAR}:target/libs/*" \

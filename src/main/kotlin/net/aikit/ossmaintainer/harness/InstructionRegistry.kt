@@ -232,7 +232,8 @@ object InstructionRegistry {
             appendLine()
             appendLine()
             appendLine("## Distilled Operational Lessons (Auto-Evolved From Prior Runs)")
-            lessons.forEach { lesson ->
+            // Deterministic order independent of runtime success-rate ranking preserves DeepSeek KV-prefix cache across runs.
+            lessons.sortedWith(compareBy<HarnessLesson>({ it.createdAt }, { it.id })).forEach { lesson ->
                 appendLine("- [${lesson.id}/${lesson.category}] ${lesson.rule}")
             }
         }

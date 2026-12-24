@@ -168,9 +168,19 @@ jobs:
           echo "OSM_RULITE_MODE=auto" >> "$GITHUB_ENV"
           echo "OSM_RULITE_MCP_BIN=$HOME/.local/bin/rulite-mcp" >> "$GITHUB_ENV"
 
+      - name: Restore cached runtime JAR and libs
+        id: osm-jar-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            target/oss-maintainer-agent-*.jar
+            target/libs
+          key: osm-runtime-jar-${{ runner.os }}-${{ hashFiles('pom.xml', 'src/**') }}
+
       - name: Configure public Maven Central settings & pre-install target fork
         env:
           TARGET_M2_CACHE_HIT: ${{ steps.target-m2-cache.outputs.cache-hit }}
+          OSM_JAR_CACHE_HIT: ${{ steps.osm-jar-cache.outputs.cache-hit }}
         run: |
           mkdir -p ~/.m2
           cp .mvn/public-maven-settings.xml ~/.m2/settings.xml
@@ -192,7 +202,12 @@ jobs:
             # (e.g. embabel-agent-ai) never fail on missing sibling SNAPSHOT artifacts.
             (cd target-repo && mvn -B -ntp -T 1C "${MAVEN_RETRY[@]}" install -DskipTests -Dmaven.test.skip=false -Dspotless.check.skip=true -Dmaven.javadoc.skip=true -Dmaven.source.skip=true -Dmaven.gitcommitid.skip=true)
           fi
-          mvn -B -ntp -DskipTests package dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs
+          APP_JAR="$(find target -maxdepth 1 -type f -name 'oss-maintainer-agent-*.jar' 2>/dev/null | head -n 1 || true)"
+          if [[ "${OSM_JAR_CACHE_HIT}" == "true" && -n "${APP_JAR}" && -d target/libs ]]; then
+            echo "Exact oss-maintainer-agent runtime JAR cache hit; skipping Maven package."
+          else
+            mvn -B -ntp "${MAVEN_RETRY[@]}" -DskipTests package org.apache.maven.plugins:maven-dependency-plugin:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs
+          fi
 
       - name: Run Embabel Tool-Using ARCADE Optimizer (Google Free Gemini + Self-Improvement)
         id: optimize

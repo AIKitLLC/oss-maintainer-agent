@@ -325,6 +325,7 @@ class ArcadeCodeOptimizerAgent(
 
             val turnObsParts = mutableListOf<String>()
             val turnToolsUsed = mutableListOf<String>()
+            val pendingReadCommits = mutableListOf<PendingReadCommit>()
             for ((toolName, args) in actionItems.take(10)) {
                 turnToolsUsed += toolName
                 if (toolName in codegraphToolNames) codegraphCalls++
@@ -381,19 +382,34 @@ class ArcadeCodeOptimizerAgent(
                         val relPath = args.path("path").asString("").trim()
                         val startLine = args.path("startLine").asInt(1)
                         val endLine = args.path("endLine").asInt(CodingWorkspaceTools.DEFAULT_READ_LINES)
-                        deduplicateReadObservation(
-                            readCache = readCache,
-                            cacheKey = "$relPath:$startLine-$endLine",
-                            relPath = relPath,
-                            turn = turn,
-                            content = compactObservation(toolName, toolOutcome.result.output),
-                        )
+                        val cacheKey = "$relPath:$startLine-$endLine"
+                        val compacted = compactObservation(toolName, toolOutcome.result.output)
+                        val hash = sha256Hex(compacted)
+                        val prev = readCache[cacheKey]
+                        if (prev != null && prev.second == hash) {
+                            "[cache-ref: $relPath unchanged since Turn ${prev.first}]"
+                        } else {
+                            pendingReadCommits += PendingReadCommit(
+                                partIndex = turnObsParts.size,
+                                cacheKey = cacheKey,
+                                turn = turn,
+                                hash = hash,
+                            )
+                            compacted
+                        }
                     }
                     toolName in FILE_MUTATING_TOOLS && toolOutcome.result.ok -> {
                         val p = args.path("path").asString("").trim()
                         val src = args.path("src").asString("").trim()
                         val dst = args.path("dst").asString("").trim()
-                        invalidateReadCache(readCache, listOf(p, src, dst))
+                        val from = args.path("from").asString(args.path("fromPath").asString("")).trim()
+                        val to = args.path("to").asString(args.path("toPath").asString("")).trim()
+                        val mutatedPaths = listOf(p, src, dst, from, to).filter { it.isNotBlank() }
+                        invalidateReadCache(readCache, mutatedPaths)
+                        val mutatedPrefixes = mutatedPaths.map { "$it:" }
+                        if (mutatedPrefixes.isNotEmpty()) {
+                            pendingReadCommits.removeIf { c -> mutatedPrefixes.any { c.cacheKey.startsWith(it) } }
+                        }
                         compactObservation(toolName, toolOutcome.result.output)
                     }
                     else -> compactObservation(toolName, toolOutcome.result.output)
@@ -476,7 +492,12 @@ class ArcadeCodeOptimizerAgent(
             }
             if (turnObsParts.isNotEmpty()) {
                 turnLog += "Turn $turn [${turnToolsUsed.joinToString("+")}]: $thought"
-                history += capHistoryEntry("### Turn $turn (${turnToolsUsed.joinToString(", ")})\nThought: $thought\n" + turnObsParts.joinToString("\n\n"))
+                history += finalizeTurnHistoryEntry(
+                    header = "### Turn $turn (${turnToolsUsed.joinToString(", ")})\nThought: $thought\n",
+                    obsParts = turnObsParts,
+                    readCache = readCache,
+                    pendingReadCommits = pendingReadCommits,
+                )
                 logTurnHeartbeat(turn, request.maxTurns, request.task.taskId, turnToolsUsed.joinToString("+"))
             }
         }
@@ -899,15 +920,63 @@ class ArcadeCodeOptimizerAgent(
         hasCodeGraph = hasCodeGraph,
     )
 
-    companion object {
-        internal const val MAX_HISTORY_ENTRY_CHARS = 4_000
+    internal data class PendingReadCommit(
+        val partIndex: Int,
+        val cacheKey: String,
+        val turn: Int,
+        val hash: String,
+    )
 
-        internal fun capHistoryEntry(rawEntry: String): String =
-            if (rawEntry.length <= MAX_HISTORY_ENTRY_CHARS) {
+    companion object {
+        internal const val MAX_HISTORY_ENTRY_CHARS = 10_000
+        private const val TRUNCATION_SUFFIX = "\n...[entry truncated]"
+
+        internal fun capHistoryEntry(
+            rawEntry: String,
+            maxChars: Int = MAX_HISTORY_ENTRY_CHARS,
+        ): String =
+            if (rawEntry.length <= maxChars) {
                 rawEntry
             } else {
-                rawEntry.take(MAX_HISTORY_ENTRY_CHARS - 24) + "\n...[entry truncated]"
+                rawEntry.take((maxChars - TRUNCATION_SUFFIX.length).coerceAtLeast(0)) + TRUNCATION_SUFFIX
             }
+
+        /**
+         * Builds and caps a turn history entry while committing to [readCache] ONLY those
+         * `read_file` observations whose full text survived intact before truncation.
+         * Prevents truncated Turn-1 batched reads from poisoning `readCache` with false
+         * `[cache-ref: ... unchanged since Turn N]` stubs on Turn 2.
+         */
+        internal fun finalizeTurnHistoryEntry(
+            header: String,
+            obsParts: List<String>,
+            readCache: MutableMap<String, Pair<Int, String>>,
+            pendingReadCommits: List<PendingReadCommit>,
+            maxChars: Int = MAX_HISTORY_ENTRY_CHARS,
+        ): String {
+            val rawEntry = header + obsParts.joinToString("\n\n")
+            val capped = capHistoryEntry(rawEntry, maxChars)
+            val retainedLen = if (rawEntry.length <= maxChars) {
+                rawEntry.length
+            } else {
+                (maxChars - TRUNCATION_SUFFIX.length).coerceAtLeast(0)
+            }
+            if (pendingReadCommits.isNotEmpty()) {
+                val partEndOffsets = IntArray(obsParts.size)
+                var offset = header.length
+                for (i in obsParts.indices) {
+                    if (i > 0) offset += 2
+                    offset += obsParts[i].length
+                    partEndOffsets[i] = offset
+                }
+                for (commit in pendingReadCommits) {
+                    if (commit.partIndex in partEndOffsets.indices && partEndOffsets[commit.partIndex] <= retainedLen) {
+                        readCache[commit.cacheKey] = commit.turn to commit.hash
+                    }
+                }
+            }
+            return capped
+        }
 
         internal val FILE_MUTATING_TOOLS: Set<String> = setOf("edit_file", "create_file", "delete_file", "move_file", "revert_file")
 

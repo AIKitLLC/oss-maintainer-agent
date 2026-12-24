@@ -732,6 +732,7 @@ object ArcadeOptimizerMain {
                 deepSeekReasoningEffort = resolveDeepSeekReasoningEffort(),
             )
 
+            val runSystemPromptLessons = activeLessons.toList()
             val attemptedTaskIds = mutableSetOf<String>()
             val attemptedModules = mutableSetOf<String>()
             var completedSlots = 0
@@ -753,7 +754,7 @@ object ArcadeOptimizerMain {
                             task = task,
                             baselineSnapshot = baselineSnapshot,
                             instructionProfile = profile,
-                            activeLessons = activeLessons,
+                            activeLessons = runSystemPromptLessons,
                             maxTurns = options.maxTurns,
                             maxFiles = OptimizationRunRequest.maxFilesForTask(task.taskType),
                             maxChangedLines = OptimizationRunRequest.maxChangedLinesForTask(task.taskType),

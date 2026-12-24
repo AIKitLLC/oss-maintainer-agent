@@ -165,7 +165,16 @@ jobs:
 
       - name: Build oss-maintainer-agent
         if: steps.osm-jar-cache.outputs.cache-hit != 'true'
-        run: mvn -B -ntp -DskipTests package dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs
+        run: |
+          find "${HOME}/.m2/repository" -name '*.lastUpdated' -delete 2>/dev/null || true
+          mvn -B -ntp \
+            -Daether.transport.http.retryHandler.count=6 \
+            -Daether.transport.http.retryHandler.interval=2000 \
+            -Daether.transport.http.retryHandler.intervalMax=15000 \
+            -Daether.transport.http.retryHandler.serviceUnavailable=429,503 \
+            -Daether.transport.http.maxConnectionsPerRoute=4 \
+            -Daether.connector.basic.threads=2 \
+            -DskipTests package org.apache.maven.plugins:maven-dependency-plugin:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs
 
       - name: Auto-review and merge eligible ARCADE PRs
         id: review
