@@ -606,35 +606,46 @@ object ArcadeOptimizerMain {
         )
 
         val openBranches = fetchOpenPrBranches(options.targetRepo, writeGuard, gate, appTokenProvider)
-        val cooldownIds = if (options.ignoreCooldown) {
+        val moduleTreeCache = mutableMapOf<Pair<String, String>, Boolean>()
+        val currentModuleTrees = mutableMapOf<String, String?>()
+        val moduleUnchangedSinceSha: (String, String) -> Boolean = { module, priorSha ->
+            val normMod = module.trim('/')
+            if (normMod.isEmpty()) {
+                false
+            } else {
+                moduleTreeCache.getOrPut(normMod to priorSha) {
+                    val curTree = currentModuleTrees.getOrPut(normMod) {
+                        runCatching { runGit(options.targetDir, listOf("rev-parse", "$baseSha:$normMod")).trim() }
+                            .getOrNull()?.takeIf { it.isNotEmpty() }
+                    }
+                    val oldTree = runCatching {
+                        runGit(options.targetDir, listOf("rev-parse", "$priorSha:$normMod")).trim()
+                    }.getOrNull()?.takeIf { it.isNotEmpty() }
+                    curTree != null && curTree == oldTree
+                }
+            }
+        }
+        val (cooldownIds, cooledModuleTaskTypes) = if (options.ignoreCooldown) {
             println("Cooldown bypassed (--ignore-cooldown / OSM_OPTIMIZE_IGNORE_COOLDOWN=true)")
-            emptySet()
+            emptySet<String>() to emptySet<Pair<String, String>>()
         } else {
-            val moduleTreeCache = mutableMapOf<Pair<String, String>, Boolean>()
-            val currentModuleTrees = mutableMapOf<String, String?>()
-            InstructionRegistry.cooldownTaskIds(
+            val taskCooldown = InstructionRegistry.cooldownTaskIds(
                 historicalMetrics,
                 currentBaseSha = baseSha,
                 maxConsecutiveFailures = 2,
                 cooldownWindow = java.time.Duration.ofHours(12),
-                moduleUnchangedSinceSha = { module, priorSha ->
-                    val normMod = module.trim('/')
-                    if (normMod.isEmpty()) {
-                        false
-                    } else {
-                        moduleTreeCache.getOrPut(normMod to priorSha) {
-                            val curTree = currentModuleTrees.getOrPut(normMod) {
-                                runCatching { runGit(options.targetDir, listOf("rev-parse", "$baseSha:$normMod")).trim() }
-                                    .getOrNull()?.takeIf { it.isNotEmpty() }
-                            }
-                            val oldTree = runCatching {
-                                runGit(options.targetDir, listOf("rev-parse", "$priorSha:$normMod")).trim()
-                            }.getOrNull()?.takeIf { it.isNotEmpty() }
-                            curTree != null && curTree == oldTree
-                        }
-                    }
-                },
+                now = clock.instant(),
+                moduleUnchangedSinceSha = moduleUnchangedSinceSha,
             )
+            val swapCooldown = InstructionRegistry.cooldownModuleTaskTypes(
+                historicalMetrics,
+                maxConsecutiveSwaps = 2,
+                cooldownWindow = java.time.Duration.ofHours(24),
+                now = clock.instant(),
+                currentBaseSha = baseSha,
+                moduleUnchangedSinceSha = moduleUnchangedSinceSha,
+            )
+            taskCooldown to swapCooldown
         }
 
         // Module-level cross-lane lock: an open auto/arcade-* OR auto/perf-* PR on module M blocks ALL M tasks
@@ -674,11 +685,18 @@ object ArcadeOptimizerMain {
                 openBranches = openBranches,
                 cooldownTaskIds = cooldownIds + options.excludeTaskIds,
             )
-        }.filter { it.module !in blockedModules }.let { all ->
+        }.let { all ->
+            filterEligibleTasks(all, blockedModules, cooledModuleTaskTypes)
+        }.let { all ->
             if (options.taskIdFilter != null) all.filter { it.taskId == options.taskIdFilter } else all
         }
 
-        println("Discovered ${discovered.size} eligible ${options.goal.cliName} task(s) (openBranches=${openBranches.size}, blockedModules=${blockedModules.size}, cooldown=${cooldownIds.size}, claimed=${options.excludeTaskIds.size}): ${discovered.take(5).map { it.taskId }}")
+        val swapCooldownNote = if (cooledModuleTaskTypes.isNotEmpty()) {
+            ", smellSwapCooldown=${cooledModuleTaskTypes.size} (${cooledModuleTaskTypes.joinToString { "${it.first}:${it.second}" }})"
+        } else {
+            ""
+        }
+        println("Discovered ${discovered.size} eligible ${options.goal.cliName} task(s) (openBranches=${openBranches.size}, blockedModules=${blockedModules.size}, cooldown=${cooldownIds.size}$swapCooldownNote, claimed=${options.excludeTaskIds.size}): ${discovered.take(5).map { it.taskId }}")
 
         val (ruliteEngine, ruliteInit) = RuliteKnowledgeEngine.openIfAvailable(
             explicitPath = options.ruliteMcpBin,
@@ -886,6 +904,14 @@ object ArcadeOptimizerMain {
         freshOpenBranches: Set<String>,
         freshBlockedModules: Set<String>,
     ): Boolean = task.branchName in freshOpenBranches || task.module in freshBlockedModules
+
+    internal fun filterEligibleTasks(
+        tasks: List<OptimizationTask>,
+        blockedModules: Set<String>,
+        cooledModuleTaskTypes: Set<Pair<String, String>>,
+    ): List<OptimizationTask> = tasks.filter {
+        it.module !in blockedModules && (it.module to it.taskType) !in cooledModuleTaskTypes
+    }
 
     internal fun selectRotationCandidate(
         discovered: List<OptimizationTask>,

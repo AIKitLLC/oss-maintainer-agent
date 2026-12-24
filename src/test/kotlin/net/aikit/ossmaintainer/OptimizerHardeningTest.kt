@@ -230,4 +230,141 @@ class OptimizerHardeningTest {
         assertTrue(ArcadeOptimizerMain.shouldSkipDuplicatePr(task, emptySet(), setOf("embabel-agent-rag/embabel-agent-rag-pipeline")))
         assertFalse(ArcadeOptimizerMain.shouldSkipDuplicatePr(task, setOf("auto/other"), setOf("other-mod")))
     }
+
+    @Test
+    fun `cooldownModuleTaskTypes blocks sibling tasks after 2 swaps without blocking other taskTypes`() {
+        fun m(
+            id: String,
+            ts: String,
+            taskId: String,
+            module: String = "embabel-agent-common/embabel-agent-ai",
+            taskType: String = "medium_smell",
+            baseSha: String = "aaaaaaa",
+            outcome: String = HarnessRunMetric.OUTCOME_FAILED_ARCADE,
+            failureCategory: String = InstructionRegistry.STAGNATION_SMELL_SWAP,
+        ) = HarnessRunMetric(
+            runId = id,
+            timestamp = ts,
+            instructionVersion = "v2.0",
+            model = "deepseek/deepseek-flash",
+            targetRepo = "AIKitLLC/embabel-agent",
+            module = module,
+            taskId = taskId,
+            taskType = taskType,
+            baseSha = baseSha,
+            turnsUsed = 15,
+            llmCalls = 15,
+            compileFailures = 0,
+            spotlessFailures = 0,
+            cyclesBefore = 2,
+            cyclesAfter = 2,
+            smellsBefore = 74,
+            smellsAfter = 74,
+            highSmellsBefore = 38,
+            highSmellsAfter = 38,
+            outcome = outcome,
+            failureCategory = failureCategory,
+        )
+
+        val now = Instant.parse("2026-12-24T12:00:00Z")
+        val metrics = listOf(
+            m("r1", "2026-12-24T09:20:00Z", "med-embabel-agent-ai-support", baseSha = "aaaaaaa"),
+            m(
+                "r2",
+                "2026-12-24T10:15:00Z",
+                "med-embabel-agent-ai-converters",
+                baseSha = "bbbbbbb",
+                outcome = HarnessRunMetric.OUTCOME_FAILED_LLM,
+                failureCategory = "llm_error:timeout",
+            ),
+            m("r3", "2026-12-24T11:19:00Z", "med-embabel-agent-ai-observation", baseSha = "ccccccc"),
+        )
+        // Different repo HEAD SHA, but embabel-agent-ai subtree is unchanged -> cools down (module, medium_smell)
+        val cooled = InstructionRegistry.cooldownModuleTaskTypes(
+            metrics = metrics,
+            maxConsecutiveSwaps = 2,
+            cooldownWindow = Duration.ofHours(24),
+            now = now,
+            currentBaseSha = "ddddddd",
+            moduleUnchangedSinceSha = { mod, _ -> mod == "embabel-agent-common/embabel-agent-ai" },
+        )
+        assertEquals(setOf("embabel-agent-common/embabel-agent-ai" to "medium_smell"), cooled)
+
+        // Subtree moved -> streak resets
+        val resetOnSubtreeChange = InstructionRegistry.cooldownModuleTaskTypes(
+            metrics = metrics,
+            maxConsecutiveSwaps = 2,
+            cooldownWindow = Duration.ofHours(24),
+            now = now,
+            currentBaseSha = "ddddddd",
+            moduleUnchangedSinceSha = { _, _ -> false },
+        )
+        assertTrue(resetOnSubtreeChange.isEmpty())
+
+        // Success on same (module, taskType) resets streak
+        val resetOnSuccess = InstructionRegistry.cooldownModuleTaskTypes(
+            metrics = metrics + m("r4", "2026-12-24T11:40:00Z", "med-embabel-agent-ai-support", outcome = HarnessRunMetric.OUTCOME_PR_OPENED, failureCategory = ""),
+            maxConsecutiveSwaps = 2,
+            cooldownWindow = Duration.ofHours(24),
+            now = now,
+            currentBaseSha = "ddddddd",
+            moduleUnchangedSinceSha = { _, _ -> true },
+        )
+        assertTrue(resetOnSuccess.isEmpty())
+
+        // Aging past 24h clears cooldown
+        val expired = InstructionRegistry.cooldownModuleTaskTypes(
+            metrics = metrics,
+            maxConsecutiveSwaps = 2,
+            cooldownWindow = Duration.ofHours(24),
+            now = Instant.parse("2026-12-25T12:00:00Z"),
+            currentBaseSha = "ddddddd",
+            moduleUnchangedSinceSha = { _, _ -> true },
+        )
+        assertTrue(expired.isEmpty())
+
+        // filterEligibleTasks drops sibling medium_smell tasks but keeps cycle/perf tasks in same module
+        val medTask = OptimizationTask("med-embabel-agent-ai-newpkg", "medium_smell", "embabel-agent-common/embabel-agent-ai", emptyList(), "d", "auto/med", "t", "")
+        val cycleTask = medTask.copy(taskId = "cycle-embabel-agent-ai", taskType = "cycle", branchName = "auto/cycle")
+        val perfTask = medTask.copy(taskId = "perf-embabel-agent-ai-util", taskType = "perf", branchName = "auto/perf")
+        val filtered = ArcadeOptimizerMain.filterEligibleTasks(listOf(medTask, cycleTask, perfTask), emptySet(), cooled)
+        assertEquals(listOf("cycle-embabel-agent-ai", "perf-embabel-agent-ai-util"), filtered.map { it.taskId })
+    }
+
+    @Test
+    fun `serializeMetricLine preserves failureCategory up to 280 chars so trailing fallback providers survive`() {
+        val longErr = "llm_error:All free LLM providers failed: " +
+            "deepseek/deepseek-flash=timeout | " +
+            "openrouter-free/nvidia/nemotron-3.5-super-vl:free=timeout | " +
+            "openrouter-free/z-ai/glm-5.3:free=HTTP 429 | " +
+            "google-gemini-free/gemini-3.5-flash-lite=HTTP 429 | " +
+            "extra-trailing-segment-past-280-characters-padded-here-0123456789"
+        val metric = HarnessRunMetric(
+            runId = "r-long",
+            timestamp = "2026-12-24T12:00:00Z",
+            instructionVersion = "v2.0",
+            model = "deepseek/deepseek-flash",
+            targetRepo = "AIKitLLC/embabel-agent",
+            module = "embabel-agent-api",
+            taskId = "perf-embabel-agent-api-filter",
+            taskType = "perf",
+            baseSha = "abc",
+            turnsUsed = 12,
+            llmCalls = 12,
+            compileFailures = 0,
+            spotlessFailures = 0,
+            cyclesBefore = 2,
+            cyclesAfter = 2,
+            smellsBefore = 74,
+            smellsAfter = 74,
+            highSmellsBefore = 38,
+            highSmellsAfter = 38,
+            outcome = HarnessRunMetric.OUTCOME_FAILED_LLM,
+            failureCategory = longErr,
+        )
+        val line = InstructionRegistry.serializeMetricLine(metric)
+        val parsed = InstructionRegistry.parseMetricsJsonl(line).single()
+        assertEquals(280, parsed.failureCategory.length)
+        assertTrue(parsed.failureCategory.contains("google-gemini-free/gemini-3.5-flash-lite=HTTP 429"), parsed.failureCategory)
+    }
 }
