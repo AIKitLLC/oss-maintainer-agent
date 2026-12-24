@@ -3,8 +3,15 @@
 # Idempotent: skips the cargo build when the installed binary already reports the pinned revision.
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+RULITE_REF_FILE="${RULITE_REF_FILE:-${SCRIPT_DIR}/rulite-mcp.ref}"
+DEFAULT_RULITE_REF="$(head -n 1 "${RULITE_REF_FILE}" 2>/dev/null | tr -d '[:space:]' || true)"
 RULITE_REPO="${RULITE_REPO:-https://github.com/AIKitLLC/rul-sqlite.git}"
-RULITE_REF="${RULITE_REF:-7e9bfc6a3356453265ead1b7b2fad75976d48582}"
+RULITE_REF="${RULITE_REF:-${DEFAULT_RULITE_REF}}"
+if [[ ! "${RULITE_REF}" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "ERROR: invalid or missing RULITE_REF '${RULITE_REF}' (expected 40-char SHA in ${RULITE_REF_FILE})" >&2
+  exit 1
+fi
 RULITE_INSTALL_DIR="${RULITE_INSTALL_DIR:-${HOME}/.local/bin}"
 RULITE_MCP_BIN="${RULITE_MCP_BIN:-${RULITE_INSTALL_DIR}/rulite-mcp}"
 RULITE_FORCE_REBUILD="${RULITE_FORCE_REBUILD:-0}"
@@ -36,7 +43,7 @@ smoke_test() {
   echo "rulite-mcp stdio smoke test OK"
 }
 
-# Version-gated: --version reports 0.2.0+<build sha>. Reuse an installed binary only when it
+# Version-gated: --version reports <semver>+<build sha>. Reuse an installed binary only when it
 # matches the pinned commit; otherwise rebuild/upgrade it in place.
 if [[ "${RULITE_FORCE_REBUILD}" != "1" && -x "${RULITE_MCP_BIN}" ]]; then
   INSTALLED_VERSION="$("${RULITE_MCP_BIN}" --version 2>/dev/null || true)"

@@ -777,9 +777,13 @@ object ArcadeTaskDiscovery {
 
     /**
      * Read-only inspection of target repository JDK baseline from root `pom.xml` and `.github/workflows` YAML files.
-     * Never modifies build/workflow files; surfaces readiness toward latest GA JDK 27 (non-LTS; LTS=25).
+     * Dynamically reads `latest_ga` and `lts` from [checkpointPath] (default `triage-state/latest-checkpoint.json`)
+     * when present, falling back to JDK 27 latest GA / JDK 25 LTS. Never modifies build/workflow files.
      */
-    fun detectRepoJavaBaseline(repoDir: Path): JavaInfraBaseline {
+    fun detectRepoJavaBaseline(
+        repoDir: Path,
+        checkpointPath: Path? = Path.of("triage-state/latest-checkpoint.json"),
+    ): JavaInfraBaseline {
         val pomPath = repoDir.resolve("pom.xml")
         val pomVer = if (Files.isRegularFile(pomPath)) {
             val content = runCatching { Files.readString(pomPath) }.getOrNull().orEmpty()
@@ -801,7 +805,25 @@ object ArcadeTaskDiscovery {
                     }
             }
         }
-        return JavaInfraBaseline(pomJavaVersion = pomVer, ciJavaVersions = ciVersions.distinct().sorted())
+        var targetLatest = 27
+        var targetLts = 25
+        if (checkpointPath != null && Files.isRegularFile(checkpointPath)) {
+            runCatching {
+                val node = mapper.readTree(Files.readString(checkpointPath))
+                    .path("components")
+                    .path("jdk_latest_ga")
+                val lat = node.path("latest_ga").asInt(0)
+                val lts = node.path("lts").asInt(0)
+                if (lat >= 21) targetLatest = lat
+                if (lts >= 21) targetLts = lts
+            }
+        }
+        return JavaInfraBaseline(
+            pomJavaVersion = pomVer,
+            ciJavaVersions = ciVersions.distinct().sorted(),
+            targetLatest = targetLatest,
+            targetLts = targetLts,
+        )
     }
 
     /**

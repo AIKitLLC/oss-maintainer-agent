@@ -118,9 +118,11 @@ class PolyglotCodegraphEngineTest {
         )
 
         openLiveEngine().use { engine ->
+            val pinnedShort = Files.readString(Path.of("scripts/rulite-mcp.ref")).trim().take(8)
             assertTrue(
-                engine.binaryVersion().startsWith("0.2.0+"),
-                "Expected rulite-mcp 0.2.0+ version, got '${engine.binaryVersion()}'",
+                Regex("""^\d+\.\d+\.\d+\+[0-9a-f]{7,}$""").matches(engine.binaryVersion()) &&
+                    engine.binaryVersion().endsWith("+$pinnedShort"),
+                "Expected rulite-mcp semver+$pinnedShort version, got '${engine.binaryVersion()}'",
             )
 
             // 1. Kotlin

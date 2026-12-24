@@ -257,7 +257,8 @@ v02_raw = (
 )
 v03_score = min(90.0, 75.0 + len(cycle_merged) * 3.0)
 v03_raw = f"embabel auto merged={len(auto_merged)}/{len(auto_prs)} recent; cycle-break PRs={len(cycle_merged)}"
-v04_raw = f"rulite-mcp 0.2.0+7e9bfc6a live (7/7 pairs + 20 smoketest repos; Hub {hub_nodes} nodes)"
+rul_short = (pathlib.Path("scripts/rulite-mcp.ref").read_text(encoding="utf-8").strip()[:8] if pathlib.Path("scripts/rulite-mcp.ref").is_file() else "unknown")
+v04_raw = f"rulite-mcp +{rul_short} live (7/7 pairs + 20 smoketest repos; Hub {hub_nodes} nodes)"
 v05_raw = f"40-turn sim=96.06%; {live_cache_detail}; usage_parse=true"
 v06_score = round((recent_opt_opened / max(1, recent_opt_total)) * 100.0, 2) if recent_opt_total else 40.0
 # Keep floor at least 20.0 to avoid transient zero-run distortion; document exact fraction
@@ -270,7 +271,7 @@ telemetry = {
     "vitals_overrides": {
         "V02": {"raw": v02_raw, "score": v02_score, "source": "Live ARCADE + PRs"},
         "V03": {"raw": v03_raw, "score": v03_score, "source": "Live PRs"},
-        "V04": {"raw": v04_raw, "score": 97.0, "source": "Live MCP 7e9bfc6a"},
+        "V04": {"raw": v04_raw, "score": 97.0, "source": f"Live MCP {rul_short}"},
         "V05": {"raw": v05_raw, "score": 96.06, "source": "VitalsSimulationRunner + Live #91"},
         "V06": {"raw": v06_raw, "score": max(20.0, min(100.0, 40.0 if recent_opt_opened >= 1 else 20.0)), "source": "Live Optimizer (#91)"},
         "V15": {"raw": v15_raw, "score": v15_score, "source": "Live Compare (7/7)"},

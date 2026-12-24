@@ -95,7 +95,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.local/bin/rulite-mcp
-          key: rulite-mcp-${{ runner.os }}-7e9bfc6a3356453265ead1b7b2fad75976d48582
+          key: rulite-mcp-${{ runner.os }}-${{ hashFiles('scripts/rulite-mcp.ref') }}
 
       - name: Ensure rulite-mcp sidecar is installed
         if: github.event_name != 'schedule' || steps.kill.outputs.engaged != 'true'
