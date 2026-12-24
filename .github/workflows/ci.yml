@@ -114,6 +114,16 @@ jobs:
           key: embabel-fork-m2-${{ runner.os }}-${{ hashFiles('scripts/install-fork-embabel.sh') }}
       - name: Install embabel-build & pinned AIKitLLC/embabel-agent fork modules
         run: bash scripts/install-fork-embabel.sh
+      - name: Restore cached rulite-mcp sidecar
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/bin/rulite-mcp
+          key: rulite-mcp-${{ runner.os }}-7e9bfc6a3356453265ead1b7b2fad75976d48582
+      - name: Ensure rulite-mcp sidecar (version-gated) & export env
+        run: |
+          bash scripts/build-rulite-mcp.sh
+          echo "OSM_RULITE_MODE=auto" >> "$GITHUB_ENV"
+          echo "OSM_RULITE_MCP_BIN=$HOME/.local/bin/rulite-mcp" >> "$GITHUB_ENV"
       - name: Verify tests on JDK 27 latest GA (JEP 534/523/527/536 runtime)
         run: mvn -B -ntp -T 1C -Daether.transport.http.retryHandler.count=5 -Daether.transport.http.retryHandler.interval=2000 -Daether.transport.http.retryHandler.intervalMax=15000 -Daether.transport.http.retryHandler.serviceUnavailable=429,503 -Daether.transport.http.maxConnectionsPerRoute=4 -Daether.connector.basic.threads=2 verify
 
