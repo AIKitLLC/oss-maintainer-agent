@@ -1,106 +1,106 @@
 [ {
+  "id" : "L-47848",
+  "rule" : "ARCADE perf scanner flags literal tokens like `ObjectMapper(` even in @Bean signatures; rename the factory method instead of hoisting calls (keep bean id via @Bean(name=...)).",
+  "category" : "arcade",
+  "createdAt" : "2026-12-24T21:30:48.204095614Z",
+  "appliedCount" : 0,
+  "successCount" : 0
+}, {
   "id" : "L-45535",
   "rule" : "Access private MCP SDK fields (e.g. McpAsyncServer.tools) via MethodHandles.privateLookupIn, not setAccessible, and handle both List and Map field shapes.",
   "category" : "kotlin",
   "createdAt" : "2026-12-24T20:52:15.894781646Z",
-  "appliedCount" : 0,
-  "successCount" : 0
+  "appliedCount" : 1,
+  "successCount" : 1
 }, {
   "id" : "L-45535",
   "rule" : "For java_modern thread-pool modernizations in test-support modules, edit only the executor + focused test, then batch Spotless+Maven+ARCADE in one final turn; expect zero ARCADE delta.",
   "category" : "strategy",
   "createdAt" : "2026-12-24T20:52:15.894002481Z",
-  "appliedCount" : 1,
-  "successCount" : 1
+  "appliedCount" : 2,
+  "successCount" : 2
 }, {
   "id" : "L-44881",
   "rule" : "When hoisting regex/glob compilation into a once-compiled holder, restore referenced top-level helpers (e.g. glob translate) in the same edit; unresolved refs cost ~4 fix turns.",
   "category" : "strategy",
   "createdAt" : "2026-12-24T20:41:21.768509969Z",
-  "appliedCount" : 2,
-  "successCount" : 2
+  "appliedCount" : 3,
+  "successCount" : 3
 }, {
   "id" : "L-41791",
   "rule" : "For Jackson 2→3 migration (com.fasterxml→tools.jackson), match sibling modules: use `JsonMapper.builder().build()` or `jacksonObjectMapper()`; inspect one sibling example, then edit.",
   "category" : "kotlin",
   "createdAt" : "2026-12-24T19:49:51.010937298Z",
-  "appliedCount" : 7,
-  "successCount" : 6
+  "appliedCount" : 8,
+  "successCount" : 7
 }, {
   "id" : "L-43366",
   "rule" : "Kotlin KClass.memberProperties uses heavy full reflection—replace it with KClass.members filtered to KProperty1 to keep identical rendering while clearing scanner perf flags.",
   "category" : "kotlin",
   "createdAt" : "2026-12-24T20:16:06.773702080Z",
-  "appliedCount" : 6,
-  "successCount" : 5
+  "appliedCount" : 7,
+  "successCount" : 6
 }, {
   "id" : "L-43947",
   "rule" : "Before a Jackson 2→3 migration, grep 'com.fasterxml.jackson' across main and test in one pass; test TypeReference imports and ObjectMapper constructor signatures are the usual missed spots.",
   "category" : "kotlin",
   "createdAt" : "2026-12-24T20:25:47.926067339Z",
-  "appliedCount" : 5,
-  "successCount" : 4
+  "appliedCount" : 6,
+  "successCount" : 5
 }, {
   "id" : "L-43947",
   "rule" : "Don't re-read the same large test file in sections across many turns: read it once (or grep for the relevant test class) before editing, to avoid 5+ wasted turns.",
   "category" : "strategy",
   "createdAt" : "2026-12-24T20:25:47.926545306Z",
-  "appliedCount" : 4,
-  "successCount" : 3
+  "appliedCount" : 5,
+  "successCount" : 4
 }, {
   "id" : "L-26600",
   "rule" : "Perf-only edits in embabel-agent-api (Regex/Pattern hoisting) leave ARCADE cycles/high flat — expect unchanged metrics; verify Spotless+Maven+ARCADE once in one batch.",
   "category" : "strategy",
   "createdAt" : "2026-12-24T15:36:40.470241004Z",
-  "appliedCount" : 10,
-  "successCount" : 7
+  "appliedCount" : 11,
+  "successCount" : 8
 }, {
   "id" : "L-4523",
   "rule" : "Run ARCADE baseline before editing; skip refactors (e.g. collapsing private nested types) unlikely to reduce the specific reported smell—entity count alone rarely moves totals, causing stagnation.",
   "category" : "strategy",
   "createdAt" : "2026-12-24T09:28:43.720568900Z",
-  "appliedCount" : 18,
-  "successCount" : 10
+  "appliedCount" : 19,
+  "successCount" : 11
 }, {
   "id" : "L-11592",
   "rule" : "After perf edits, add a focused deterministic test for the optimized path and batch spotless+maven+arcade in one turn to reach the hard gate faster.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T07:39:52.508400951Z",
-  "appliedCount" : 63,
-  "successCount" : 35
+  "appliedCount" : 64,
+  "successCount" : 36
 }, {
   "id" : "L-11944",
   "rule" : "Perf task: hoist per-call/per-instance ObjectMapper into a shared companion/lazy fallback, add a deterministic test asserting reuse, then verify with Maven + ARCADE.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T07:45:44.316396348Z",
-  "appliedCount" : 62,
-  "successCount" : 34
+  "appliedCount" : 63,
+  "successCount" : 35
 }, {
   "id" : "L-13911",
   "rule" : "When fixing a missing Kotlin field/declaration, use a fully-qualified type (e.g. java.util.concurrent.ConcurrentHashMap) instead of adding an import to avoid anchor drift after Spotless reformats.",
   "category" : "kotlin",
   "createdAt" : "2026-12-23T08:18:31.502331812Z",
-  "appliedCount" : 61,
-  "successCount" : 33
+  "appliedCount" : 62,
+  "successCount" : 34
 }, {
   "id" : "L-14133",
   "rule" : "After a partial edit turn, do one read-verify pass, then land remaining edits + focused test + spotless/maven/arcade together in one final turn.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T08:22:13.043770091Z",
-  "appliedCount" : 60,
-  "successCount" : 32
+  "appliedCount" : 61,
+  "successCount" : 33
 }, {
   "id" : "L-14838",
   "rule" : "After applying edits, batch Spotless, Maven, and ARCADE in one turn instead of re-reading files to confirm each edit landed; verify once before finishing.",
   "category" : "strategy",
   "createdAt" : "2026-12-23T08:33:58.411686437Z",
-  "appliedCount" : 59,
-  "successCount" : 31
-}, {
-  "id" : "L-14994",
-  "rule" : "Before writing a test, grep main sources for every type/helper you plan to reference; never invent helpers (e.g., EmptyRefinement) or assume an interface impl exists.",
-  "category" : "strategy",
-  "createdAt" : "2026-12-23T08:36:34.230151128Z",
-  "appliedCount" : 58,
-  "successCount" : 30
+  "appliedCount" : 60,
+  "successCount" : 32
 } ]
