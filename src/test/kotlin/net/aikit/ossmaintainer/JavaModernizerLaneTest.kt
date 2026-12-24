@@ -57,7 +57,9 @@ class JavaModernizerLaneTest {
     @Test
     fun `java-modernizer v1 instructions have 1-to-1 tool and argument-key parity with ArcadeCodeOptimizerAgent`() {
         val instr = Files.readString(Path.of("instructions/java-modernizer/v1.md"))
-        assertTrue(instr.contains("v1.0-java-modern-kotlin-batched"))
+        assertTrue(instr.contains("v1.1-java-27-modern-kotlin-batched"))
+        assertTrue(instr.contains("JDK 27"))
+        assertTrue(instr.contains("jep500_set_accessible"))
         val agentText = Files.readString(
             Path.of("src/main/kotlin/net/aikit/ossmaintainer/harness/ArcadeCodeOptimizerAgent.kt"),
         )
@@ -222,8 +224,35 @@ class JavaModernizerLaneTest {
         val baseline = ArcadeTaskDiscovery.detectRepoJavaBaseline(tmp)
         assertEquals(21, baseline.pomJavaVersion)
         assertEquals(listOf(21, 25), baseline.ciJavaVersions)
+        assertEquals(27, baseline.targetLatest)
         assertTrue(baseline.upgradeReady)
-        assertTrue(baseline.formatSummary().contains("JDK 21 -> JDK 25 LTS"))
+        assertTrue(baseline.formatSummary().contains("JDK 21 -> JDK 27 latest GA; LTS=25"))
+
+        // Even JDK 25 LTS is still upgrade-ready relative to latest GA JDK 27.
+        val lts25 = net.aikit.ossmaintainer.harness.JavaInfraBaseline(pomJavaVersion = 25, ciJavaVersions = listOf(25))
+        assertTrue(lts25.upgradeReady)
+        assertTrue(lts25.formatSummary().contains("JDK 25 -> JDK 27 latest GA; LTS=25"))
+
+        val jdk27 = net.aikit.ossmaintainer.harness.JavaInfraBaseline(pomJavaVersion = 27, ciJavaVersions = listOf(27))
+        assertFalse(jdk27.upgradeReady)
+        assertTrue(jdk27.formatSummary().contains("on JDK 27 (latest GA=27)"))
+    }
+
+    @Test
+    fun `scanner flags JEP 500 setAccessible reflection calls as high-priority infra`(@TempDir tmp: Path) {
+        val refDir = tmp.resolve("mod-ref/src/main/kotlin/com/example/ref")
+        Files.createDirectories(refDir)
+        Files.writeString(
+            refDir.resolve("Reflector.kt"),
+            """
+            package com.example.ref
+            import java.lang.reflect.Field
+            fun expose(f: Field) { f.setAccessible(true) }
+            """.trimIndent(),
+        )
+        val summary = ArcadeTaskDiscovery.scanModuleJavaModernizationSignals(tmp, "mod-ref")
+        assertEquals(mapOf("jep500_set_accessible" to 1), summary.countsByCategory)
+        assertEquals(11, summary.roiScore)
     }
 
     @Test
@@ -296,5 +325,8 @@ class JavaModernizerLaneTest {
         assertTrue(speedLoopWf.contains("--auto-merge-branch-prefixes=auto/arcade-,auto/fix-,auto/perf-,auto/java-"))
         assertTrue(speedLoopWf.contains("--dispatch-java-modernizer"))
         assertFalse(wf.contains("actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830"))
+
+        val ciWf = Files.readString(Path.of(".github/workflows/ci.yml"))
+        assertTrue(ciWf.contains("java-version: '27'"), "Expected CI JDK 27 latest GA verification job")
     }
 }
