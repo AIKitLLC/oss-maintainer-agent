@@ -6,11 +6,11 @@
     "ahead" : 152,
     "behind" : 3,
     "inSync" : false,
-    "checkedAt" : "2026-12-24T04:40:37.117827197Z"
+    "checkedAt" : "2026-12-24T05:00:32.245157700Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-24T04:40:38.107882069Z",
+    "checkedAt" : "2026-12-24T05:00:33.252620309Z",
     "recentCiRuns" : [ {
       "id" : 51509472508,
       "workflowName" : "Build",
@@ -884,7 +884,7 @@
       "url" : "https://github.com/AIKitLLC/embabel-agent/pull/41"
     } ]
   },
-  "triagedCount" : 62,
+  "triagedCount" : 61,
   "items" : [ {
     "rank" : 1,
     "number" : 2312,
@@ -1078,7 +1078,7 @@
     "url" : "https://github.com/embabel/embabel-agent/issues/1739",
     "kind" : "OTHER",
     "score" : 0.36000000000000004,
-    "commentCount" : 29,
+    "commentCount" : 30,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Add Oracle RAG Module / Project",
@@ -1547,17 +1547,6 @@
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=1.00: Proposes a major new architectural feature and API for Evolving Mode.)", "updated 87 day(s) ago" ]
   }, {
     "rank" : 61,
-    "number" : 64,
-    "url" : "https://github.com/embabel/embabel-agent/issues/64",
-    "kind" : "OTHER",
-    "score" : 0.20687500000000003,
-    "commentCount" : 2,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Kotlin DSL improvements",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Request for architectural improvements and feature parity in Kotlin DSL.)", "updated 98 day(s) ago" ]
-  }, {
-    "rank" : 62,
     "number" : 2208,
     "url" : "https://github.com/embabel/embabel-agent/issues/2208",
     "kind" : "OTHER",
@@ -1581,11 +1570,11 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-24T04:42:38.990253349Z",
-    "durationMs" : 127582,
-    "cacheHits" : 21,
+    "completedAt" : "2026-12-24T05:02:32.780070030Z",
+    "durationMs" : 126145,
+    "cacheHits" : 20,
     "cacheMisses" : 38,
-    "cacheHitRate" : 0.3559322033898305,
+    "cacheHitRate" : 0.3448275862068966,
     "cacheEntries" : 144,
     "llmCallsUsed" : 39,
     "maxLlmCallsPerDay" : 100,
@@ -1597,16 +1586,16 @@
     "rolling30d" : {
       "windowDays" : 30,
       "runCount" : 501,
-      "p50DurationMs" : 64337,
-      "p95DurationMs" : 124884,
-      "avgCacheHitRate" : 0.8100723467022547,
-      "totalLlmCallsUsed" : 5594,
-      "totalLlmCallsSaved" : 23394,
+      "p50DurationMs" : 64360,
+      "p95DurationMs" : 124894,
+      "avgCacheHitRate" : 0.8087310785656587,
+      "totalLlmCallsUsed" : 5633,
+      "totalLlmCallsSaved" : 23354,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 158407.92,
-      "projectedMonthlyGibSeconds" : 79203.96,
-      "freeTierVcpuPercent" : 88.0044,
-      "freeTierGibPercent" : 22.0011,
+      "projectedMonthlyVcpuSeconds" : 158457.6,
+      "projectedMonthlyGibSeconds" : 79228.8,
+      "freeTierVcpuPercent" : 88.032,
+      "freeTierGibPercent" : 22.008,
       "budgetWarning" : true
     }
   },
@@ -1659,7 +1648,7 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-24T04:40:36.644961752Z",
+    "checkedAt" : "2026-12-24T05:00:31.435454711Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-,auto/fix-",
     "scannedOpenPrs" : 1,
