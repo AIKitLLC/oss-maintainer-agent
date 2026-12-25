@@ -3,104 +3,104 @@
   "rule" : "ARCADE perf tasks scan test sources too: add a deterministic test with a [PERF_BENCH] line but no hotspot tokens (e.g. inline Regex) in it.",
   "category" : "arcade",
   "createdAt" : "2026-12-25T20:50:21.469005116Z",
-  "appliedCount" : 0,
+  "appliedCount" : 1,
   "successCount" : 0
 }, {
   "id" : "L-94228",
   "rule" : "Don't loop on run_arcade after non-improving smell deltas; if 2 attempts keep total flat, stop and report instead of smell-swapping.",
   "category" : "arcade",
   "createdAt" : "2026-12-25T10:23:48.101991994Z",
-  "appliedCount" : 16,
+  "appliedCount" : 17,
   "successCount" : 11
 }, {
   "id" : "L-97623",
   "rule" : "Before editing for pinning fixes, grep the whole target package for all synchronized() sites first, then batch-edit them in one turn to avoid repeated verify turns.",
   "category" : "strategy",
   "createdAt" : "2026-12-25T11:20:23.128245893Z",
-  "appliedCount" : 15,
+  "appliedCount" : 16,
   "successCount" : 10
 }, {
   "id" : "L-99899",
   "rule" : "ARCADE flags literal `Class.declaredFields`/getDeclaredFields scans; replace with memoized cache (TypeBasedInputSchema pattern) or Spring ReflectionUtils; run spotlessApply then Maven.",
   "category" : "arcade",
   "createdAt" : "2026-12-25T11:58:19.500570500Z",
-  "appliedCount" : 14,
+  "appliedCount" : 15,
   "successCount" : 9
 }, {
   "id" : "L-41791",
   "rule" : "For Jackson 2→3 migration (com.fasterxml→tools.jackson), match sibling modules: use `JsonMapper.builder().build()` or `jacksonObjectMapper()`; inspect one sibling example, then edit.",
   "category" : "kotlin",
   "createdAt" : "2026-12-24T19:49:51.010937298Z",
-  "appliedCount" : 59,
+  "appliedCount" : 60,
   "successCount" : 36
 }, {
   "id" : "L-43366",
   "rule" : "Kotlin KClass.memberProperties uses heavy full reflection—replace it with KClass.members filtered to KProperty1 to keep identical rendering while clearing scanner perf flags.",
   "category" : "kotlin",
   "createdAt" : "2026-12-24T20:16:06.773702080Z",
-  "appliedCount" : 58,
+  "appliedCount" : 59,
   "successCount" : 35
 }, {
   "id" : "L-44881",
   "rule" : "When hoisting regex/glob compilation into a once-compiled holder, restore referenced top-level helpers (e.g. glob translate) in the same edit; unresolved refs cost ~4 fix turns.",
   "category" : "strategy",
   "createdAt" : "2026-12-24T20:41:21.768509969Z",
-  "appliedCount" : 54,
+  "appliedCount" : 55,
   "successCount" : 32
 }, {
   "id" : "L-45535",
   "rule" : "For java_modern thread-pool modernizations in test-support modules, edit only the executor + focused test, then batch Spotless+Maven+ARCADE in one final turn; expect zero ARCADE delta.",
   "category" : "strategy",
   "createdAt" : "2026-12-24T20:52:15.894002481Z",
-  "appliedCount" : 53,
+  "appliedCount" : 54,
   "successCount" : 31
 }, {
   "id" : "L-13179",
   "rule" : "Replacing synchronized with a private ReentrantLock in embabel file tools leaves ARCADE graph metrics unchanged; existing FileReadToolsTest.FileReadLog nested tests cover behavior.",
   "category" : "kotlin",
   "createdAt" : "2026-12-25T15:39:39.284883334Z",
-  "appliedCount" : 12,
+  "appliedCount" : 13,
   "successCount" : 7
 }, {
   "id" : "L-45535",
   "rule" : "Access private MCP SDK fields (e.g. McpAsyncServer.tools) via MethodHandles.privateLookupIn, not setAccessible, and handle both List and Map field shapes.",
   "category" : "kotlin",
   "createdAt" : "2026-12-24T20:52:15.894781646Z",
-  "appliedCount" : 52,
+  "appliedCount" : 53,
   "successCount" : 30
 }, {
   "id" : "L-47848",
   "rule" : "ARCADE perf scanner flags literal tokens like `ObjectMapper(` even in @Bean signatures; rename the factory method instead of hoisting calls (keep bean id via @Bean(name=...)).",
   "category" : "arcade",
   "createdAt" : "2026-12-24T21:30:48.204095614Z",
-  "appliedCount" : 51,
+  "appliedCount" : 52,
   "successCount" : 29
 }, {
   "id" : "L-48362",
   "rule" : "For Kotlin virtual-thread pinning fixes, swap all synchronized(this) to ReentrantLock/try/finally, add a focused concurrency test for every locked path, then run Maven+ARCADE.",
   "category" : "kotlin",
   "createdAt" : "2026-12-24T21:39:22.928016645Z",
-  "appliedCount" : 50,
+  "appliedCount" : 51,
   "successCount" : 28
 }, {
   "id" : "L-48362",
   "rule" : "Replace synchronized(this) with ReentrantLock to eliminate virtual-thread pinning; add a deterministic concurrency test and run Spotless+Maven+ARCADE in one batch.",
   "category" : "kotlin",
   "createdAt" : "2026-12-24T21:39:22.928297867Z",
-  "appliedCount" : 49,
+  "appliedCount" : 50,
   "successCount" : 27
 }, {
   "id" : "L-13179",
   "rule" : "If a hard gate reports signal X unchanged, don't just reduce usage—remove X's literal token from source (scanners are textual); re-run ARCADE/Maven before finish.",
   "category" : "strategy",
   "createdAt" : "2026-12-25T15:39:39.285548844Z",
-  "appliedCount" : 11,
+  "appliedCount" : 12,
   "successCount" : 6
 }, {
   "id" : "L-28887",
   "rule" : "To fix ARCADE Concern Overload, validate a proposed split with inspect_package_entities, then move internals to cohesive subpackages while preserving public FQNs.",
   "category" : "arcade",
   "createdAt" : "2026-12-25T20:01:27.377350022Z",
-  "appliedCount" : 4,
+  "appliedCount" : 5,
   "successCount" : 2
 } ]
