@@ -19,6 +19,7 @@ import com.embabel.agent.api.annotation.AchievesGoal
 import com.embabel.agent.api.annotation.Action
 import com.embabel.agent.api.annotation.Agent
 import net.aikit.ossmaintainer.domain.RepoRef
+import net.aikit.ossmaintainer.domain.RuliteCodeHint
 import net.aikit.ossmaintainer.github.ForkCiJob
 import net.aikit.ossmaintainer.github.ForkPrDetail
 import net.aikit.ossmaintainer.github.ForkPrFile
@@ -613,7 +614,7 @@ class ForkPrReviewMergeAgent(
         val query = buildCodegraphBlastQuery(files) ?: return null
         return try {
             val res = engine.blastRadius(handle, query, k = 5, hops = 2)
-            val top = res.nodes.take(5).joinToString(", ") { "`${it.name}`" }
+            val top = formatTopBlastNodes(res.nodes)
             val detail = if (top.isEmpty()) "" else " — top impacted: $top"
             "Codegraph blast radius (`rulite-mcp`): affected=`${res.affectedNodeCount}`, seeds=`${res.seedCount}`$detail"
         } catch (e: KillSwitchEngaged) {
@@ -747,6 +748,18 @@ class ForkPrReviewMergeAgent(
     }
 
     companion object {
+        internal fun formatTopBlastNodes(nodes: List<RuliteCodeHint>, limit: Int = 5): String =
+            nodes.asSequence()
+                .distinctBy { n ->
+                    val file = n.path.substringAfterLast('/').trim()
+                    if (file.isEmpty()) n.name else "${n.name}|$file"
+                }
+                .take(limit)
+                .joinToString(", ") { n ->
+                    val file = n.path.substringAfterLast('/').trim()
+                    if (file.isEmpty()) "`${n.name}`" else "`${n.name}` (`$file`)"
+                }
+
         internal fun buildCodegraphBlastQuery(files: List<ForkPrFile>): String? {
             val symbols = files.asSequence()
                 .map { it.filename.substringAfterLast('/') }

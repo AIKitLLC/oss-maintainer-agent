@@ -613,6 +613,19 @@ class ForkPrReviewMergeAgentTest {
             ForkPrFile("docs/README.md", "modified", 1, 0, 1, null),
         )
         assertEquals("FilterService CodecHelper", ForkPrReviewMergeAgent.buildCodegraphBlastQuery(files))
+        val formatted = ForkPrReviewMergeAgent.formatTopBlastNodes(
+            listOf(
+                net.aikit.ossmaintainer.domain.RuliteCodeHint("Order", "class", "a/b/Order.kt"),
+                net.aikit.ossmaintainer.domain.RuliteCodeHint("Order", "constructor", "a/b/Order.kt"),
+                net.aikit.ossmaintainer.domain.RuliteCodeHint("provider", "val", "a/b/Client.kt"),
+                net.aikit.ossmaintainer.domain.RuliteCodeHint("provider", "val", "a/b/Config.kt"),
+                net.aikit.ossmaintainer.domain.RuliteCodeHint("options", "val", ""),
+            ),
+        )
+        assertEquals(
+            "`Order` (`Order.kt`), `provider` (`Client.kt`), `provider` (`Config.kt`), `options`",
+            formatted,
+        )
 
         val speedLoop = java.nio.file.Files.readString(java.nio.file.Path.of(".github/workflows/arcade-speed-loop.yml"))
         assertTrue(speedLoop.contains("hashFiles('scripts/rulite-mcp.ref')"))
