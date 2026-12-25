@@ -5,8 +5,8 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <!-- Same Spring Boot line as embabel-agent 1.5.4 (embabel-build-parent: spring-boot.version 4.1.0) -->
-        <version>4.1.0</version>
+        <!-- Upgraded to latest GA 4.2.1 (Pha 2B; embabel-build-parent still on 4.1.0) -->
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
 
