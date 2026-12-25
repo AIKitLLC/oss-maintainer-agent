@@ -3,86 +3,118 @@
   "repo" : "embabel/embabel-agent",
   "dryRun" : false,
   "syncLag" : {
-    "ahead" : 170,
+    "ahead" : 172,
     "behind" : 4,
     "inSync" : false,
-    "checkedAt" : "2026-12-25T00:02:08.757560689Z"
+    "checkedAt" : "2026-12-25T00:40:50.563231090Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-25T00:02:09.645687227Z",
+    "checkedAt" : "2026-12-25T00:40:52.140768725Z",
     "recentCiRuns" : [ {
-      "id" : 51690014823,
-      "workflowName" : "Deploy Snapshots",
-      "status" : "completed",
-      "conclusion" : "skipped",
-      "createdAt" : "2026-12-24T23:56:55Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51690014823"
-    }, {
-      "id" : 51690009082,
+      "id" : 51695249777,
       "workflowName" : "Build",
       "status" : "completed",
       "conclusion" : "skipped",
-      "createdAt" : "2026-12-24T23:56:52Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51690009082"
+      "createdAt" : "2026-12-25T00:37:17Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51695249777"
     }, {
-      "id" : 51690008463,
+      "id" : 51695249049,
+      "workflowName" : "Arcade Architecture Analysis",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-25T00:37:16Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51695249049"
+    }, {
+      "id" : 51695249038,
+      "workflowName" : "Redteam Doctrine Gate",
+      "status" : "completed",
+      "conclusion" : "success",
+      "createdAt" : "2026-12-25T00:37:16Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51695249038"
+    }, {
+      "id" : 51695248964,
       "workflowName" : "CI (full)",
       "status" : "in_progress",
       "conclusion" : null,
-      "createdAt" : "2026-12-24T23:56:52Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51690008463"
+      "createdAt" : "2026-12-25T00:37:16Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51695248964"
     }, {
-      "id" : 51690008393,
-      "workflowName" : "Redteam Doctrine Gate",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-24T23:56:52Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51690008393"
-    }, {
-      "id" : 51690008367,
-      "workflowName" : "Arcade Architecture Analysis",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-24T23:56:52Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51690008367"
-    }, {
-      "id" : 51690008346,
-      "workflowName" : "Publish AIKitLLC Fork Packages (GitHub Packages)",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-24T23:56:52Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51690008346"
-    }, {
-      "id" : 51689807415,
+      "id" : 51695246257,
       "workflowName" : "Build",
       "status" : "completed",
       "conclusion" : "skipped",
-      "createdAt" : "2026-12-24T23:55:12Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51689807415"
+      "createdAt" : "2026-12-25T00:37:15Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51695246257"
     }, {
-      "id" : 51689806578,
+      "id" : 51694452501,
+      "workflowName" : "Deploy Snapshots",
+      "status" : "completed",
+      "conclusion" : "skipped",
+      "createdAt" : "2026-12-25T00:31:11Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51694452501"
+    }, {
+      "id" : 51694439255,
+      "workflowName" : "Deploy Snapshots",
+      "status" : "completed",
+      "conclusion" : "skipped",
+      "createdAt" : "2026-12-25T00:31:05Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51694439255"
+    }, {
+      "id" : 51694428425,
+      "workflowName" : "Build",
+      "status" : "completed",
+      "conclusion" : "skipped",
+      "createdAt" : "2026-12-25T00:31:00Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51694428425"
+    }, {
+      "id" : 51694427789,
+      "workflowName" : "CI (full)",
+      "status" : "in_progress",
+      "conclusion" : null,
+      "createdAt" : "2026-12-25T00:31:00Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51694427789"
+    }, {
+      "id" : 51694427689,
       "workflowName" : "Redteam Doctrine Gate",
       "status" : "completed",
       "conclusion" : "success",
-      "createdAt" : "2026-12-24T23:55:11Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51689806578"
-    }, {
-      "id" : 51689806573,
-      "workflowName" : "CI (full)",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-24T23:55:11Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51689806573"
-    }, {
-      "id" : 51689806549,
-      "workflowName" : "Arcade Architecture Analysis",
-      "status" : "completed",
-      "conclusion" : "success",
-      "createdAt" : "2026-12-24T23:55:11Z",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51689806549"
+      "createdAt" : "2026-12-25T00:31:00Z",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51694427689"
     } ],
     "pullRequests" : [ {
+      "number" : 162,
+      "state" : "open",
+      "merged" : false,
+      "headBranch" : "auto/java-embabel-agent-ai-model",
+      "updatedAt" : "2026-12-25T00:38:01Z",
+      "titleExcerpt" : "chore(embabel-agent-ai): modernize legacy_collections_wrapper (model)",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/pull/162"
+    }, {
+      "number" : 159,
+      "state" : "closed",
+      "merged" : true,
+      "headBranch" : "auto/java-embabel-agent-ai-support",
+      "updatedAt" : "2026-12-25T00:30:59Z",
+      "titleExcerpt" : "chore(embabel-agent-ai): modernize virtual_thread_pinning (support)",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/pull/159"
+    }, {
+      "number" : 160,
+      "state" : "closed",
+      "merged" : true,
+      "headBranch" : "auto/java-embabel-agent-rag-core-tools",
+      "updatedAt" : "2026-12-25T00:30:53Z",
+      "titleExcerpt" : "chore(embabel-agent-rag-core): modernize virtual_thread_pinning (tools)",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/pull/160"
+    }, {
+      "number" : 161,
+      "state" : "open",
+      "merged" : false,
+      "headBranch" : "auto/perf-embabel-agent-api-tool",
+      "updatedAt" : "2026-12-25T00:30:04Z",
+      "titleExcerpt" : "perf(embabel-agent-api): optimize reflection_hotpath hot path (tool)",
+      "url" : "https://github.com/AIKitLLC/embabel-agent/pull/161"
+    }, {
       "number" : 158,
       "state" : "closed",
       "merged" : true,
@@ -90,22 +122,6 @@
       "updatedAt" : "2026-12-24T23:56:51Z",
       "titleExcerpt" : "perf(embabel-agent-api): optimize reflection_hotpath hot path (core)",
       "url" : "https://github.com/AIKitLLC/embabel-agent/pull/158"
-    }, {
-      "number" : 160,
-      "state" : "open",
-      "merged" : false,
-      "headBranch" : "auto/java-embabel-agent-rag-core-tools",
-      "updatedAt" : "2026-12-24T23:55:53Z",
-      "titleExcerpt" : "chore(embabel-agent-rag-core): modernize virtual_thread_pinning (tools)",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/pull/160"
-    }, {
-      "number" : 159,
-      "state" : "open",
-      "merged" : false,
-      "headBranch" : "auto/java-embabel-agent-ai-support",
-      "updatedAt" : "2026-12-24T23:54:03Z",
-      "titleExcerpt" : "chore(embabel-agent-ai): modernize virtual_thread_pinning (support)",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/pull/159"
     }, {
       "number" : 157,
       "state" : "closed",
@@ -866,25 +882,9 @@
       "updatedAt" : "2026-12-20T21:24:49Z",
       "titleExcerpt" : "refactor(embabel-agent-bedrock-autoconfigure): reduce medium ARCADE Concern Overload smell (bedrock)",
       "url" : "https://github.com/AIKitLLC/embabel-agent/pull/65"
-    }, {
-      "number" : 64,
-      "state" : "closed",
-      "merged" : true,
-      "headBranch" : "auto/arcade-smell-embabel-agent-rag-core-concern-overload-tools",
-      "updatedAt" : "2026-12-20T19:50:47Z",
-      "titleExcerpt" : "refactor(embabel-agent-rag-core): reduce ARCADE Concern Overload smell (tools)",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/pull/64"
-    }, {
-      "number" : 62,
-      "state" : "closed",
-      "merged" : true,
-      "headBranch" : "auto/arcade-med-embabel-agent-google-genai-autoconfigure-googlegenai",
-      "updatedAt" : "2026-12-20T19:24:23Z",
-      "titleExcerpt" : "refactor(embabel-agent-google-genai-autoconfigure): reduce medium ARCADE Concern Overload smell (googlegenai)",
-      "url" : "https://github.com/AIKitLLC/embabel-agent/pull/62"
     } ]
   },
-  "triagedCount" : 62,
+  "triagedCount" : 60,
   "items" : [ {
     "rank" : 1,
     "number" : 1813,
@@ -964,17 +964,6 @@
     "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 70 day(s) ago" ]
   }, {
     "rank" : 8,
-    "number" : 1810,
-    "url" : "https://github.com/embabel/embabel-agent/issues/1810",
-    "kind" : "BUG",
-    "score" : 0.8397350993377484,
-    "commentCount" : 7,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Z.ai: restore reasoning/thinking control via OpenAI-compatible reasoning_content",
-    "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 121 day(s) ago" ]
-  }, {
-    "rank" : 9,
     "number" : 47,
     "url" : "https://github.com/embabel/embabel-agent/issues/47",
     "kind" : "OTHER",
@@ -985,7 +974,7 @@
     "titleExcerpt" : "Support more than one unknown condition",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 10,
+    "rank" : 9,
     "number" : 179,
     "url" : "https://github.com/embabel/embabel-agent/issues/179",
     "kind" : "OTHER",
@@ -996,7 +985,7 @@
     "titleExcerpt" : "StuckHandler that can look at potential next steps",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 11,
+    "rank" : 10,
     "number" : 301,
     "url" : "https://github.com/embabel/embabel-agent/issues/301",
     "kind" : "OTHER",
@@ -1007,7 +996,7 @@
     "titleExcerpt" : "Web form binding",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 12,
+    "rank" : 11,
     "number" : 302,
     "url" : "https://github.com/embabel/embabel-agent/issues/302",
     "kind" : "OTHER",
@@ -1018,7 +1007,7 @@
     "titleExcerpt" : "Semantic validation of FormSubmission",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 13,
+    "rank" : 12,
     "number" : 312,
     "url" : "https://github.com/embabel/embabel-agent/issues/312",
     "kind" : "OTHER",
@@ -1029,7 +1018,7 @@
     "titleExcerpt" : "Web endpoint taking payload to kick off agentic flow",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 14,
+    "rank" : 13,
     "number" : 580,
     "url" : "https://github.com/embabel/embabel-agent/issues/580",
     "kind" : "OTHER",
@@ -1040,7 +1029,7 @@
     "titleExcerpt" : "Conform to new A2A TCK",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 15,
+    "rank" : 14,
     "number" : 660,
     "url" : "https://github.com/embabel/embabel-agent/issues/660",
     "kind" : "OTHER",
@@ -1051,7 +1040,7 @@
     "titleExcerpt" : "Equivalent of `FormBindingRequest` for dynamic (schema) types",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 16,
+    "rank" : 15,
     "number" : 818,
     "url" : "https://github.com/embabel/embabel-agent/issues/818",
     "kind" : "OTHER",
@@ -1062,7 +1051,7 @@
     "titleExcerpt" : "Spring Security integration",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 17,
+    "rank" : 16,
     "number" : 978,
     "url" : "https://github.com/embabel/embabel-agent/issues/978",
     "kind" : "OTHER",
@@ -1073,7 +1062,7 @@
     "titleExcerpt" : "Add validation mechanism that does not require JSR-380 annotations",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 18,
+    "rank" : 17,
     "number" : 1716,
     "url" : "https://github.com/embabel/embabel-agent/issues/1716",
     "kind" : "OTHER",
@@ -1084,7 +1073,7 @@
     "titleExcerpt" : "Make NATIVE thinking-content available in both blocking and streaming calls through ThinkingResponse/StreamingEvent",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 19,
+    "rank" : 18,
     "number" : 1739,
     "url" : "https://github.com/embabel/embabel-agent/issues/1739",
     "kind" : "OTHER",
@@ -1095,7 +1084,7 @@
     "titleExcerpt" : "Add Oracle RAG Module / Project",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 20,
+    "rank" : 19,
     "number" : 1822,
     "url" : "https://github.com/embabel/embabel-agent/issues/1822",
     "kind" : "OTHER",
@@ -1106,7 +1095,7 @@
     "titleExcerpt" : "ScriptTool cannot execute model-authored source",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 21,
+    "rank" : 20,
     "number" : 2029,
     "url" : "https://github.com/embabel/embabel-agent/issues/2029",
     "kind" : "OTHER",
@@ -1117,7 +1106,7 @@
     "titleExcerpt" : "OpenAiCompatibleModelFactory dependencies review and refactoring",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 22,
+    "rank" : 21,
     "number" : 2054,
     "url" : "https://github.com/embabel/embabel-agent/issues/2054",
     "kind" : "OTHER",
@@ -1128,7 +1117,7 @@
     "titleExcerpt" : "Update to 2026-07-28 MCP Spec",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 23,
+    "rank" : 22,
     "number" : 2097,
     "url" : "https://github.com/embabel/embabel-agent/issues/2097",
     "kind" : "OTHER",
@@ -1139,7 +1128,7 @@
     "titleExcerpt" : "Proposal: a mutating tool call hook (ToolCallGate / ToolCallInterceptor)",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 24,
+    "rank" : 23,
     "number" : 2130,
     "url" : "https://github.com/embabel/embabel-agent/issues/2130",
     "kind" : "OTHER",
@@ -1150,7 +1139,7 @@
     "titleExcerpt" : "Default the decision and classification families to a prompted LLM service when no decision provider is configured",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 25,
+    "rank" : 24,
     "number" : 2165,
     "url" : "https://github.com/embabel/embabel-agent/issues/2165",
     "kind" : "OTHER",
@@ -1161,7 +1150,7 @@
     "titleExcerpt" : "Register Cloudflare chat and embedding models alongside its decision models",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 26,
+    "rank" : 25,
     "number" : 2168,
     "url" : "https://github.com/embabel/embabel-agent/issues/2168",
     "kind" : "OTHER",
@@ -1172,7 +1161,7 @@
     "titleExcerpt" : "Resolve decision and classification roles per call, like LLM roles",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 27,
+    "rank" : 26,
     "number" : 2334,
     "url" : "https://github.com/embabel/embabel-agent/issues/2334",
     "kind" : "OTHER",
@@ -1183,7 +1172,7 @@
     "titleExcerpt" : "Sending periodic status messages to the calling LLM while an @Agent or multi-@Agent process runs",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 28,
+    "rank" : 27,
     "number" : 2347,
     "url" : "https://github.com/embabel/embabel-agent/issues/2347",
     "kind" : "OTHER",
@@ -1194,7 +1183,7 @@
     "titleExcerpt" : "Killing an agent process doesn't stop the work in progress",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 29,
+    "rank" : 28,
     "number" : 2364,
     "url" : "https://github.com/embabel/embabel-agent/issues/2364",
     "kind" : "OTHER",
@@ -1205,7 +1194,7 @@
     "titleExcerpt" : "kill() does not stop the streaming tool loop",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 30,
+    "rank" : 29,
     "number" : 2385,
     "url" : "https://github.com/embabel/embabel-agent/issues/2385",
     "kind" : "OTHER",
@@ -1216,7 +1205,7 @@
     "titleExcerpt" : "SKILL.md files that start with a UTF-8 byte order mark do not load",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 31,
+    "rank" : 30,
     "number" : 2392,
     "url" : "https://github.com/embabel/embabel-agent/issues/2392",
     "kind" : "OTHER",
@@ -1227,7 +1216,7 @@
     "titleExcerpt" : "A2A Cross-Agent Reasoning",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 32,
+    "rank" : 31,
     "number" : 2395,
     "url" : "https://github.com/embabel/embabel-agent/issues/2395",
     "kind" : "OTHER",
@@ -1238,7 +1227,7 @@
     "titleExcerpt" : "Extract the entity-resolution SPI from rag-core into a standalone module (2.0 breaking change)",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 0 day(s) ago" ]
   }, {
-    "rank" : 33,
+    "rank" : 32,
     "number" : 2241,
     "url" : "https://github.com/embabel/embabel-agent/issues/2241",
     "kind" : "OTHER",
@@ -1249,7 +1238,7 @@
     "titleExcerpt" : "Follow-ups from #2235 review (reasoning effort)",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 34,
+    "rank" : 33,
     "number" : 2260,
     "url" : "https://github.com/embabel/embabel-agent/issues/2260",
     "kind" : "OTHER",
@@ -1260,7 +1249,7 @@
     "titleExcerpt" : "Token accounting: read provider usage per call, before Spring AI aggregates it",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 35,
+    "rank" : 34,
     "number" : 2346,
     "url" : "https://github.com/embabel/embabel-agent/issues/2346",
     "kind" : "OTHER",
@@ -1271,7 +1260,7 @@
     "titleExcerpt" : "Async Tool as a vehicle to control slow tools (a.k.a LLM call timeout covers the whole tool loop, so slow tools trigger ",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 36,
+    "rank" : 35,
     "number" : 2365,
     "url" : "https://github.com/embabel/embabel-agent/issues/2365",
     "kind" : "OTHER",
@@ -1282,7 +1271,7 @@
     "titleExcerpt" : "terminateAgent can overwrite KILLED with TERMINATED when a kill races it",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 37,
+    "rank" : 36,
     "number" : 2369,
     "url" : "https://github.com/embabel/embabel-agent/issues/2369",
     "kind" : "OTHER",
@@ -1293,7 +1282,7 @@
     "titleExcerpt" : "Streaming tool loop follow-ups from #2355 review",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 38,
+    "rank" : 37,
     "number" : 2379,
     "url" : "https://github.com/embabel/embabel-agent/issues/2379",
     "kind" : "OTHER",
@@ -1304,7 +1293,7 @@
     "titleExcerpt" : "Tool-not-found and empty-response retry counts carry over from one tool loop to the next",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 39,
+    "rank" : 38,
     "number" : 2380,
     "url" : "https://github.com/embabel/embabel-agent/issues/2380",
     "kind" : "OTHER",
@@ -1315,7 +1304,7 @@
     "titleExcerpt" : "EmbeddingTrackingConfiguration logs a BeanPostProcessor warning at startup",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 40,
+    "rank" : 39,
     "number" : 2384,
     "url" : "https://github.com/embabel/embabel-agent/issues/2384",
     "kind" : "OTHER",
@@ -1326,7 +1315,7 @@
     "titleExcerpt" : "GOAP planner returns no plan when one action needs 14+ inputs",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 41,
+    "rank" : 40,
     "number" : 2387,
     "url" : "https://github.com/embabel/embabel-agent/issues/2387",
     "kind" : "OTHER",
@@ -1337,7 +1326,7 @@
     "titleExcerpt" : "OutputTransformingTool turns errors and artifacts into plain text before ToolCallInspector sees them",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 42,
+    "rank" : 41,
     "number" : 2192,
     "url" : "https://github.com/embabel/embabel-agent/issues/2192",
     "kind" : "OTHER",
@@ -1348,7 +1337,7 @@
     "titleExcerpt" : "Credentials that carry an account id or base URL",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 3 day(s) ago" ]
   }, {
-    "rank" : 43,
+    "rank" : 42,
     "number" : 2039,
     "url" : "https://github.com/embabel/embabel-agent/issues/2039",
     "kind" : "OTHER",
@@ -1359,7 +1348,7 @@
     "titleExcerpt" : "Agent \"veto\" Plan checker interface",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 5 day(s) ago" ]
   }, {
-    "rank" : 44,
+    "rank" : 43,
     "number" : 1585,
     "url" : "https://github.com/embabel/embabel-agent/issues/1585",
     "kind" : "OTHER",
@@ -1370,18 +1359,18 @@
     "titleExcerpt" : "Design: Capability-based model abstraction",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=1.00: This issue is a large design proposal for a capability-based model abstraction arc", "updated 12 day(s) ago" ]
   }, {
-    "rank" : 45,
+    "rank" : 44,
     "number" : 2037,
     "url" : "https://github.com/embabel/embabel-agent/issues/2037",
     "kind" : "OTHER",
-    "score" : 0.2963636363636364,
+    "score" : 0.29333333333333333,
     "commentCount" : 5,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Embabel Evaluation Framework",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes a new agent evaluation framework feature for the architecture.)", "updated 14 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes a new agent evaluation framework feature for the architecture.)", "updated 15 day(s) ago" ]
   }, {
-    "rank" : 46,
+    "rank" : 45,
     "number" : 1033,
     "url" : "https://github.com/embabel/embabel-agent/issues/1033",
     "kind" : "OTHER",
@@ -1392,7 +1381,7 @@
     "titleExcerpt" : "Create GitHub Action to automate Maven Central deployment",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Automating deployment via a new GitHub Action is an infrastructure and tooling tas", "updated 17 day(s) ago" ]
   }, {
-    "rank" : 47,
+    "rank" : 46,
     "number" : 1920,
     "url" : "https://github.com/embabel/embabel-agent/issues/1920",
     "kind" : "OTHER",
@@ -1403,7 +1392,7 @@
     "titleExcerpt" : "Fuse vector and full-text results by rank instead of asking the model to choose",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes a major architectural change replacing tool routing with rank fusion.)", "updated 18 day(s) ago" ]
   }, {
-    "rank" : 48,
+    "rank" : 47,
     "number" : 2091,
     "url" : "https://github.com/embabel/embabel-agent/issues/2091",
     "kind" : "OTHER",
@@ -1414,7 +1403,7 @@
     "titleExcerpt" : "Resilient ingestion: pending embeddings are completed automatically, the same way in every store",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a feature proposal for unified resilient embedding ingestion across multip", "updated 18 day(s) ago" ]
   }, {
-    "rank" : 49,
+    "rank" : 48,
     "number" : 2144,
     "url" : "https://github.com/embabel/embabel-agent/issues/2144",
     "kind" : "OTHER",
@@ -1425,7 +1414,7 @@
     "titleExcerpt" : "Upgrade to A2A 1.0 with A2A Java SDK org.a2aproject.sdk 1.4.0.Final",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a library upgrade and feature migration request to adopt a new major versi", "updated 21 day(s) ago" ]
   }, {
-    "rank" : 50,
+    "rank" : 49,
     "number" : 2314,
     "url" : "https://github.com/embabel/embabel-agent/issues/2314",
     "kind" : "OTHER",
@@ -1436,7 +1425,7 @@
     "titleExcerpt" : "Use Fornax for ONNX embeddings",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a library replacement and architecture upgrade proposal.)", "updated 21 day(s) ago" ]
   }, {
-    "rank" : 51,
+    "rank" : 50,
     "number" : 1479,
     "url" : "https://github.com/embabel/embabel-agent/issues/1479",
     "kind" : "OTHER",
@@ -1447,7 +1436,7 @@
     "titleExcerpt" : "Allow dynamic tool registration / unregistration",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: The issue proposes a new architectural feature for dynamic tool registration.)", "updated 28 day(s) ago" ]
   }, {
-    "rank" : 52,
+    "rank" : 51,
     "number" : 2292,
     "url" : "https://github.com/embabel/embabel-agent/issues/2292",
     "kind" : "OTHER",
@@ -1458,7 +1447,7 @@
     "titleExcerpt" : "Interactive Embabel agents for 2.0 with AG-UI, A2UI, and MCP Apps",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This issue proposes a large feature architecture for interactive Embabel agents in", "updated 28 day(s) ago" ]
   }, {
-    "rank" : 53,
+    "rank" : 52,
     "number" : 2271,
     "url" : "https://github.com/embabel/embabel-agent/issues/2271",
     "kind" : "OTHER",
@@ -1469,7 +1458,7 @@
     "titleExcerpt" : "Make thinking() and streaming() on PromptRunner say what they do, before 2.0.0",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes API improvements and design changes for PromptRunner before version 2.0.0", "updated 34 day(s) ago" ]
   }, {
-    "rank" : 54,
+    "rank" : 53,
     "number" : 2211,
     "url" : "https://github.com/embabel/embabel-agent/issues/2211",
     "kind" : "OTHER",
@@ -1480,7 +1469,7 @@
     "titleExcerpt" : "Structured input for decision requests (System One state as a JSON object)",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a feature request for a new structured input capability in decision reques", "updated 38 day(s) ago" ]
   }, {
-    "rank" : 55,
+    "rank" : 54,
     "number" : 2193,
     "url" : "https://github.com/embabel/embabel-agent/issues/2193",
     "kind" : "OTHER",
@@ -1491,7 +1480,7 @@
     "titleExcerpt" : "Check a key per capability when it is saved, and name a refusal by capability",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes a new platform feature for per-capability key validation and named failur", "updated 52 day(s) ago" ]
   }, {
-    "rank" : 56,
+    "rank" : 55,
     "number" : 2190,
     "url" : "https://github.com/embabel/embabel-agent/issues/2190",
     "kind" : "OTHER",
@@ -1502,7 +1491,7 @@
     "titleExcerpt" : "Declare each model's capabilities in the provider catalog and check them at startup",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This is a feature proposal for architectural changes regarding model capabilities.", "updated 62 day(s) ago" ]
   }, {
-    "rank" : 57,
+    "rank" : 56,
     "number" : 2191,
     "url" : "https://github.com/embabel/embabel-agent/issues/2191",
     "kind" : "OTHER",
@@ -1513,7 +1502,7 @@
     "titleExcerpt" : "A per-call selection context with a credential for more than one provider",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a feature request and architectural proposal to support multiple credentia", "updated 62 day(s) ago" ]
   }, {
-    "rank" : 58,
+    "rank" : 57,
     "number" : 2129,
     "url" : "https://github.com/embabel/embabel-agent/issues/2129",
     "kind" : "OTHER",
@@ -1524,7 +1513,7 @@
     "titleExcerpt" : "Feat: add Heabsy as an OpenAI-compatible model provider",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a feature proposal to add a new model provider integration.)", "updated 64 day(s) ago" ]
   }, {
-    "rank" : 59,
+    "rank" : 58,
     "number" : 42,
     "url" : "https://github.com/embabel/embabel-agent/issues/42",
     "kind" : "OTHER",
@@ -1535,7 +1524,7 @@
     "titleExcerpt" : "Multimodal output support",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Multimodal output support is a large feature request for the framework.)", "updated 81 day(s) ago" ]
   }, {
-    "rank" : 60,
+    "rank" : 59,
     "number" : 1756,
     "url" : "https://github.com/embabel/embabel-agent/issues/1756",
     "kind" : "OTHER",
@@ -1546,18 +1535,7 @@
     "titleExcerpt" : "Auditing Capabilities (prerequisite for Evolving Mode)",
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=1.00: Proposes a major new architectural feature and API for Evolving Mode.)", "updated 88 day(s) ago" ]
   }, {
-    "rank" : 61,
-    "number" : 64,
-    "url" : "https://github.com/embabel/embabel-agent/issues/64",
-    "kind" : "OTHER",
-    "score" : 0.20687500000000003,
-    "commentCount" : 2,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Kotlin DSL improvements",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Request for architectural improvements and feature parity in Kotlin DSL.)", "updated 98 day(s) ago" ]
-  }, {
-    "rank" : 62,
+    "rank" : 60,
     "number" : 2208,
     "url" : "https://github.com/embabel/embabel-agent/issues/2208",
     "kind" : "OTHER",
@@ -1581,11 +1559,11 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-25T00:04:10.419424572Z",
-    "durationMs" : 127738,
-    "cacheHits" : 20,
+    "completedAt" : "2026-12-25T00:42:52.907414265Z",
+    "durationMs" : 128069,
+    "cacheHits" : 19,
     "cacheMisses" : 38,
-    "cacheHitRate" : 0.3448275862068966,
+    "cacheHitRate" : 0.3333333333333333,
     "cacheEntries" : 144,
     "llmCallsUsed" : 39,
     "maxLlmCallsPerDay" : 100,
@@ -1597,25 +1575,25 @@
     "rolling30d" : {
       "windowDays" : 30,
       "runCount" : 501,
-      "p50DurationMs" : 65409,
-      "p95DurationMs" : 127046,
-      "avgCacheHitRate" : 0.7331081081081081,
-      "totalLlmCallsUsed" : 7824,
-      "totalLlmCallsSaved" : 21106,
+      "p50DurationMs" : 65446,
+      "p95DurationMs" : 127076,
+      "avgCacheHitRate" : 0.7304050962587548,
+      "totalLlmCallsUsed" : 7902,
+      "totalLlmCallsSaved" : 21025,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 160723.44,
-      "projectedMonthlyGibSeconds" : 80361.72,
-      "freeTierVcpuPercent" : 89.2908,
-      "freeTierGibPercent" : 22.3227,
+      "projectedMonthlyVcpuSeconds" : 160803.36,
+      "projectedMonthlyGibSeconds" : 80401.68,
+      "freeTierVcpuPercent" : 89.33519999999999,
+      "freeTierGibPercent" : 22.333799999999997,
       "budgetWarning" : true
     }
   },
   "arcadeHealth" : {
     "repo" : "AIKitLLC/embabel-agent",
-    "commitSha" : "c79b3e295664d0fee2d860ddf8d5b9b649d4c628",
-    "workflowRunId" : 51690008367,
-    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51690008367",
-    "analyzedAt" : "2026-12-24T23:57:14.161382Z",
+    "commitSha" : "0445c5cc235ca2f1ed0018110e7b55f60c50771e",
+    "workflowRunId" : 51695249049,
+    "workflowRunUrl" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51695249049",
+    "analyzedAt" : "2026-12-25T00:37:55.640160Z",
     "components" : 52,
     "entities" : 7349,
     "edges" : 44545,
@@ -1639,7 +1617,7 @@
     "level2CleanModules" : 44,
     "delta" : {
       "baselineCommitSha" : "7ec616a16272d5930683bafa90fe9faf3a425b90",
-      "snapshotCount" : 172,
+      "snapshotCount" : 173,
       "balancedScoreDelta" : 0.037099999999999966,
       "principleAlignmentDelta" : -2.9999999999996696E-4,
       "totalSmellsDelta" : -9,
@@ -1659,10 +1637,10 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-25T00:02:07.763634218Z",
+    "checkedAt" : "2026-12-25T00:40:49.500655716Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-,auto/fix-",
-    "scannedOpenPrs" : 3,
+    "scannedOpenPrs" : 2,
     "outcomes" : [ ]
   }
 }
