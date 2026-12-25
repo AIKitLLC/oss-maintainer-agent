@@ -18,6 +18,8 @@ package net.aikit.ossmaintainer.harness
 import com.embabel.agent.api.annotation.AchievesGoal
 import com.embabel.agent.api.annotation.Action
 import com.embabel.agent.api.annotation.Agent
+import net.aikit.ossmaintainer.config.ContextCompactionSettings
+import net.aikit.ossmaintainer.config.PromptCachingSettings
 import net.aikit.ossmaintainer.guard.KillSwitch
 import net.aikit.ossmaintainer.guard.Redactor
 import net.aikit.ossmaintainer.llm.FreeLlmPort
@@ -46,6 +48,12 @@ data class ContextCompactionPolicy(
     companion object {
         const val DEFAULT_MAX_HISTORY_CHARS = 48_000
         const val DEFAULT_KEEP_RECENT_TURNS = 4
+
+        fun fromSettings(settings: ContextCompactionSettings): ContextCompactionPolicy = ContextCompactionPolicy(
+            enabled = settings.enabled,
+            maxHistoryChars = settings.maxHistoryChars,
+            keepRecentTurns = settings.keepRecentTurns,
+        )
     }
 }
 
@@ -66,6 +74,7 @@ data class OptimizationRunRequest(
     val maxStagnantAttempts: Int = DEFAULT_MAX_STAGNANT_ATTEMPTS,
     val goal: OptimizerGoal = OptimizerGoal.ARCADE,
     val compactionPolicy: ContextCompactionPolicy = ContextCompactionPolicy(),
+    val promptCaching: PromptCachingSettings = PromptCachingSettings(),
 ) {
     init {
         require(maxTurns in 1..MAX_TURNS_LIMIT) { "maxTurns must be 1..$MAX_TURNS_LIMIT" }
@@ -327,11 +336,11 @@ class ArcadeCodeOptimizerAgent(
         }
 
         val readCache = mutableMapOf<String, Pair<Int, String>>()
-        val cacheRoutingKey = if (request.goal == OptimizerGoal.ARCADE) {
-            "osm-${request.targetRepoSlug.substringAfterLast('/')}"
-        } else {
-            "osm-${request.goal.cliName}-${request.targetRepoSlug.substringAfterLast('/')}"
-        }
+        val cacheRoutingKey = request.promptCaching.routingKeyFor(
+            repoSlugOrName = request.targetRepoSlug,
+            goal = if (request.goal == OptimizerGoal.ARCADE) null else request.goal.cliName,
+        )
+        val promptCacheRetention = request.promptCaching.effectiveRetention()
         var totalPromptTokens = 0
         var totalCompletionTokens = 0
         var totalPromptCacheHitTokens = 0
@@ -383,6 +392,7 @@ class ArcadeCodeOptimizerAgent(
                         temperature = 0.0,
                         reasoningEffort = deepSeekReasoningEffort,
                         cacheRoutingKey = cacheRoutingKey,
+                        promptCacheRetention = promptCacheRetention,
                     ),
                     onCall = { llmCalls++ },
                 )

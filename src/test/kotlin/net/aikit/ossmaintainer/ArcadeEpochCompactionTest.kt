@@ -16,9 +16,12 @@
 package net.aikit.ossmaintainer
 
 import net.aikit.ossmaintainer.config.OssMaintainerSettings
+import net.aikit.ossmaintainer.config.PromptCachingSettings
+import net.aikit.ossmaintainer.domain.RepoRef
 import net.aikit.ossmaintainer.guard.KillSwitch
 import net.aikit.ossmaintainer.harness.ArcadeCodeOptimizerAgent
 import net.aikit.ossmaintainer.harness.ArcadeModuleMetrics
+import net.aikit.ossmaintainer.harness.ArcadeOptimizerMain
 import net.aikit.ossmaintainer.harness.ArcadeRepoSnapshot
 import net.aikit.ossmaintainer.harness.ArcadeSmellEntry
 import net.aikit.ossmaintainer.harness.ContextCompactionPolicy
@@ -28,6 +31,7 @@ import net.aikit.ossmaintainer.harness.InstructionRegistry
 import net.aikit.ossmaintainer.harness.OptimizationRunRequest
 import net.aikit.ossmaintainer.harness.OptimizationTask
 import net.aikit.ossmaintainer.harness.OptimizerCliOptions
+import net.aikit.ossmaintainer.harness.OptimizerGoal
 import net.aikit.ossmaintainer.llm.FreeLlmPort
 import net.aikit.ossmaintainer.llm.LlmCompletionRequest
 import net.aikit.ossmaintainer.llm.LlmCompletionResponse
@@ -36,6 +40,7 @@ import net.aikit.ossmaintainer.vitals.VitalsSimulationRunner
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -365,6 +370,142 @@ class ArcadeEpochCompactionTest {
             compactionPolicy = ContextCompactionPolicy(enabled = true, maxHistoryChars = 12_000, keepRecentTurns = 4),
         )
         assertTrue(compactedRate >= 95.0, "Expected epoch-compacted simulation >= 95%, got $compactedRate%")
+    }
+
+    @Test
+    fun `resolveEffectiveCacheAndCompaction merges MaintainerConfig, env overrides, and CLI flags with precedence`() {
+        val repoRoot = Path.of(".").toAbsolutePath().normalize()
+
+        // 1. MaintainerConfig defaults from maintainers/embabel-agent/maintainer.yaml
+        val cliDefault = OptimizerCliOptions.parse(
+            arrayOf("--target-dir=/tmp/repo", "--target-repo=${RepoRef.FORK.fullName}"),
+            env = { null },
+        )
+        val (yamlCache, yamlCompact) = ArcadeOptimizerMain.resolveEffectiveCacheAndCompaction(
+            options = cliDefault,
+            configRoot = repoRoot,
+            env = { null },
+        )
+        assertTrue(yamlCache.enabled)
+        assertEquals("in_memory", yamlCache.promptCacheRetention)
+        assertEquals("osm", yamlCache.promptCacheKeyPrefix)
+        assertTrue(yamlCompact.enabled)
+        assertEquals(48_000, yamlCompact.maxHistoryChars)
+        assertEquals(4, yamlCompact.keepRecentTurns)
+
+        // 2. Env overrides YAML, and CLI overrides env
+        val envMap = mapOf(
+            "OSM_PROMPT_CACHE_RETENTION" to "24h",
+            "OSM_PROMPT_CACHE_KEY_PREFIX" to "osm-ci",
+            "OSM_CONTEXT_COMPACT_MAX_CHARS" to "60000",
+            "OSM_CONTEXT_COMPACT_KEEP_RECENT" to "6",
+        )
+        val cliOverriding = OptimizerCliOptions.parse(
+            arrayOf("--target-dir=/tmp/repo", "--compact-max-chars=22000", "--no-auto-compact"),
+            env = { envMap[it] },
+        )
+        val (envCache, cliCompact) = ArcadeOptimizerMain.resolveEffectiveCacheAndCompaction(
+            options = cliOverriding,
+            configRoot = repoRoot,
+            env = { envMap[it] },
+        )
+        assertEquals("24h", envCache.promptCacheRetention)
+        assertEquals("osm-ci", envCache.promptCacheKeyPrefix)
+        assertFalse(cliCompact.enabled)
+        assertEquals(22_000, cliCompact.maxHistoryChars)
+        assertEquals(6, cliCompact.keepRecentTurns)
+    }
+
+    @Test
+    fun `OptimizationRunRequest promptCaching wires cacheRoutingKey and promptCacheRetention into LlmCompletionRequest`(@TempDir tempDir: Path) {
+        val worktree = tempDir.resolve("repo")
+        Files.createDirectories(worktree.resolve("src"))
+        Files.writeString(worktree.resolve("src/A.kt"), "package demo\n")
+        initTempGitRepo(worktree)
+        git(worktree, "add", ".")
+        git(worktree, "commit", "-m", "init")
+        val baseSha = "abcdef0123456789abcdef0123456789abcdef01"
+
+        val capturedRequests = mutableListOf<LlmCompletionRequest>()
+        val fakeLlm = object : FreeLlmPort {
+            override val providerName: String = "custom-openai"
+            override val modelName: String = "gpt-5"
+            override fun complete(request: LlmCompletionRequest): LlmCompletionResponse {
+                capturedRequests += request
+                return LlmCompletionResponse(
+                    text = """{"thought":"done","actions":[{"tool":"finish","args":{"summary":"ok"}}]}""",
+                    provider = "custom-openai",
+                    model = "gpt-5",
+                    usage = LlmTokenUsage(promptTokens = 100, completionTokens = 20),
+                )
+            }
+        }
+        val baseline = ArcadeRepoSnapshot(
+            specErrors = 0,
+            specWarnings = 0,
+            unmappedEntities = 0,
+            modules = listOf(
+                ArcadeModuleMetrics(
+                    "mod-a",
+                    1,
+                    listOf(ArcadeSmellEntry("c", "info", listOf("src"), "smell")),
+                ),
+            ),
+        )
+        val agent = ArcadeCodeOptimizerAgent(
+            llm = fakeLlm,
+            reflectorLlm = fakeLlm,
+            killSwitch = KillSwitch(OssMaintainerSettings(dryRun = true)),
+            clock = Clock.fixed(Instant.parse("2026-12-24T12:00:00Z"), ZoneOffset.UTC),
+            arcadeSnapshotRunner = { baseline },
+        )
+        val task = OptimizationTask(
+            taskId = "cache-glue-task",
+            taskType = "high_smell",
+            module = "mod-a",
+            targetPackages = listOf("src"),
+            description = "Verify prompt cache settings wiring",
+            branchName = "refactor/cache-glue",
+            prTitle = "refactor(mod-a): cache glue",
+            edgeSummary = "src",
+        )
+        val profile = InstructionProfile("v1", "Verify prompt cache settings.")
+
+        agent.optimize(
+            OptimizationRunRequest(
+                targetRepoSlug = "AIKitLLC/embabel-agent",
+                worktreeDir = worktree,
+                baseSha = baseSha,
+                task = task,
+                baselineSnapshot = baseline,
+                instructionProfile = profile,
+                maxTurns = 2,
+                goal = OptimizerGoal.PERFORMANCE,
+                promptCaching = PromptCachingSettings(
+                    enabled = true,
+                    promptCacheRetention = "24h",
+                    promptCacheKeyPrefix = "osm-test",
+                ),
+            ),
+        )
+        assertEquals("osm-test-performance-embabel-agent", capturedRequests.first().cacheRoutingKey)
+        assertEquals("24h", capturedRequests.first().promptCacheRetention)
+
+        capturedRequests.clear()
+        agent.optimize(
+            OptimizationRunRequest(
+                targetRepoSlug = "AIKitLLC/embabel-agent",
+                worktreeDir = worktree,
+                baseSha = baseSha,
+                task = task,
+                baselineSnapshot = baseline,
+                instructionProfile = profile,
+                maxTurns = 2,
+                promptCaching = PromptCachingSettings(enabled = false, promptCacheRetention = "24h"),
+            ),
+        )
+        assertNull(capturedRequests.first().cacheRoutingKey)
+        assertNull(capturedRequests.first().promptCacheRetention)
     }
 
     private fun initTempGitRepo(dir: Path) {

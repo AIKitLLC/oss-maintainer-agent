@@ -15,8 +15,12 @@
  */
 package net.aikit.ossmaintainer.harness
 
+import net.aikit.ossmaintainer.config.ContextCompactionSettings
 import net.aikit.ossmaintainer.config.OssMaintainerSettings
+import net.aikit.ossmaintainer.config.PromptCachingSettings
+import net.aikit.ossmaintainer.dogfood.MaintainerConfig
 import net.aikit.ossmaintainer.domain.RepoRef
+import net.aikit.ossmaintainer.registry.PairRegistry
 import net.aikit.ossmaintainer.github.GitHubAppTokenProvider
 import net.aikit.ossmaintainer.github.GitHubRestForkPrPort
 import net.aikit.ossmaintainer.github.GitHubRestReadPort
@@ -96,6 +100,9 @@ data class OptimizerCliOptions(
     val compactionEnabled: Boolean = true,
     val compactMaxChars: Int = ContextCompactionPolicy.DEFAULT_MAX_HISTORY_CHARS,
     val compactKeepRecent: Int = ContextCompactionPolicy.DEFAULT_KEEP_RECENT_TURNS,
+    internal val explicitCompactionEnabled: Boolean = false,
+    internal val explicitCompactMaxChars: Boolean = false,
+    internal val explicitCompactKeepRecent: Boolean = false,
 ) {
     fun toCompactionPolicy(): ContextCompactionPolicy = ContextCompactionPolicy(
         enabled = compactionEnabled,
@@ -144,15 +151,30 @@ data class OptimizerCliOptions(
             var ignoreCooldown = env("OSM_OPTIMIZE_IGNORE_COOLDOWN").equals("true", ignoreCase = true)
             var ruliteMode = env("OSM_RULITE_MODE")?.trim()?.lowercase()?.ifEmpty { null } ?: "auto"
             var ruliteMcpBin = env("OSM_RULITE_MCP_BIN")?.trim()?.takeIf { it.isNotEmpty() }?.let { Path.of(it) }
+            val envCompactEnabled = env("OSM_CONTEXT_COMPACT_ENABLED")?.trim()?.lowercase()
+            val envNoAutoCompact = env("OSM_NO_AUTO_COMPACT")?.trim()?.lowercase()
+            var explicitCompactionEnabled = false
             var compactionEnabled = when {
-                env("OSM_CONTEXT_COMPACT_ENABLED")?.trim()?.lowercase() in setOf("false", "0", "no", "off") -> false
-                env("OSM_NO_AUTO_COMPACT")?.trim()?.lowercase() in setOf("true", "1", "yes", "on") -> false
+                envCompactEnabled in setOf("false", "0", "no", "off") -> {
+                    explicitCompactionEnabled = true
+                    false
+                }
+                envNoAutoCompact in setOf("true", "1", "yes", "on") -> {
+                    explicitCompactionEnabled = true
+                    false
+                }
+                envCompactEnabled in setOf("true", "1", "yes", "on") -> {
+                    explicitCompactionEnabled = true
+                    true
+                }
                 else -> true
             }
-            var compactMaxChars = env("OSM_CONTEXT_COMPACT_MAX_CHARS")?.trim()?.toIntOrNull()
-                ?: ContextCompactionPolicy.DEFAULT_MAX_HISTORY_CHARS
-            var compactKeepRecent = env("OSM_CONTEXT_COMPACT_KEEP_RECENT")?.trim()?.toIntOrNull()
-                ?: ContextCompactionPolicy.DEFAULT_KEEP_RECENT_TURNS
+            val envCompactMaxChars = env("OSM_CONTEXT_COMPACT_MAX_CHARS")?.trim()?.toIntOrNull()
+            var explicitCompactMaxChars = envCompactMaxChars != null
+            var compactMaxChars = envCompactMaxChars ?: ContextCompactionPolicy.DEFAULT_MAX_HISTORY_CHARS
+            val envCompactKeepRecent = env("OSM_CONTEXT_COMPACT_KEEP_RECENT")?.trim()?.toIntOrNull()
+            var explicitCompactKeepRecent = envCompactKeepRecent != null
+            var compactKeepRecent = envCompactKeepRecent ?: ContextCompactionPolicy.DEFAULT_KEEP_RECENT_TURNS
 
             var i = 0
             while (i < args.size) {
@@ -176,17 +198,28 @@ data class OptimizerCliOptions(
                     arg == "--ignore-cooldown" -> ignoreCooldown = true
                     arg.startsWith("--rulite=") -> ruliteMode = arg.removePrefix("--rulite=").trim().lowercase()
                     arg.startsWith("--rulite-mcp-bin=") -> ruliteMcpBin = Path.of(arg.removePrefix("--rulite-mcp-bin="))
-                    arg.startsWith("--compact-max-chars=") -> compactMaxChars = arg.removePrefix("--compact-max-chars=").trim().toInt()
+                    arg.startsWith("--compact-max-chars=") -> {
+                        compactMaxChars = arg.removePrefix("--compact-max-chars=").trim().toInt()
+                        explicitCompactMaxChars = true
+                    }
                     arg == "--compact-max-chars" -> {
                         require(i + 1 < args.size) { "--compact-max-chars requires a value" }
                         compactMaxChars = args[++i].trim().toInt()
+                        explicitCompactMaxChars = true
                     }
-                    arg.startsWith("--compact-keep-recent=") -> compactKeepRecent = arg.removePrefix("--compact-keep-recent=").trim().toInt()
+                    arg.startsWith("--compact-keep-recent=") -> {
+                        compactKeepRecent = arg.removePrefix("--compact-keep-recent=").trim().toInt()
+                        explicitCompactKeepRecent = true
+                    }
                     arg == "--compact-keep-recent" -> {
                         require(i + 1 < args.size) { "--compact-keep-recent requires a value" }
                         compactKeepRecent = args[++i].trim().toInt()
+                        explicitCompactKeepRecent = true
                     }
-                    arg == "--no-auto-compact" -> compactionEnabled = false
+                    arg == "--no-auto-compact" -> {
+                        compactionEnabled = false
+                        explicitCompactionEnabled = true
+                    }
                     else -> throw IllegalArgumentException("Unknown argument: $arg")
                 }
                 i++
@@ -219,6 +252,9 @@ data class OptimizerCliOptions(
                 compactionEnabled = compactionEnabled,
                 compactMaxChars = compactMaxChars,
                 compactKeepRecent = compactKeepRecent,
+                explicitCompactionEnabled = explicitCompactionEnabled,
+                explicitCompactMaxChars = explicitCompactMaxChars,
+                explicitCompactKeepRecent = explicitCompactKeepRecent,
             )
         }
     }
@@ -508,10 +544,18 @@ object ArcadeOptimizerMain {
     }
 
     fun run(options: OptimizerCliOptions, clock: Clock = Clock.systemUTC()) {
-        val settings = OssMaintainerSettings(
+        val settings = OssMaintainerSettings.fromEnv(
             dryRun = !options.openPr && !options.persistState,
             maxRequestsPerMinute = 30,
             rateLimitMaxWait = Duration.ofSeconds(60),
+        )
+        val (effectivePromptCaching, effectiveCompactionPolicy) = resolveEffectiveCacheAndCompaction(
+            options = options,
+            baseSettings = settings,
+        )
+        println(
+            "Cache & compaction policy: promptCache(enabled=${effectivePromptCaching.enabled}, retention=${effectivePromptCaching.promptCacheRetention ?: "default"}, prefix=${effectivePromptCaching.promptCacheKeyPrefix}), " +
+                "compaction(enabled=${effectiveCompactionPolicy.enabled}, maxChars=${effectiveCompactionPolicy.maxHistoryChars}, keepRecent=${effectiveCompactionPolicy.keepRecentTurns})",
         )
         val killSwitch = KillSwitch(settings)
         killSwitch.check()
@@ -831,7 +875,8 @@ object ArcadeOptimizerMain {
                             rulite = ruliteEngine,
                             codeGraphHandle = codeGraphHandle,
                             goal = options.goal,
-                            compactionPolicy = options.toCompactionPolicy(),
+                            compactionPolicy = effectiveCompactionPolicy,
+                            promptCaching = effectivePromptCaching,
                         ),
                     )
                     var finalMetric = res.metric
@@ -1172,6 +1217,45 @@ object ArcadeOptimizerMain {
             error("GitHub PR creation returned HTTP ${resp.statusCode()}: ${Redactor.excerpt(resp.body(), 200)}")
         }
         return mapper.readTree(resp.body()).path("html_url").asString("")
+    }
+
+    internal fun resolveEffectiveCacheAndCompaction(
+        options: OptimizerCliOptions,
+        configRoot: Path = Path.of("."),
+        env: (String) -> String? = System::getenv,
+        baseSettings: OssMaintainerSettings = OssMaintainerSettings.fromEnv(env),
+    ): Pair<PromptCachingSettings, ContextCompactionPolicy> {
+        val maintainerPath = MaintainerConfig.configPath(configRoot, options.targetRepo.name)
+        val registryPath = configRoot.resolve("registry.yaml")
+        val (yamlCaching, yamlCompaction) = when {
+            Files.isRegularFile(maintainerPath) -> {
+                val cfg = MaintainerConfig.load(maintainerPath)
+                cfg.promptCaching to cfg.contextCompaction
+            }
+            Files.isRegularFile(registryPath) -> {
+                val reg = PairRegistry.load(registryPath)
+                reg.promptCaching to reg.contextCompaction
+            }
+            else -> baseSettings.promptCaching to baseSettings.contextCompaction
+        }
+
+        val resolvedCaching = yamlCaching.withEnvOverrides(env).requireValid()
+        var resolvedCompaction = yamlCompaction.withEnvOverrides(env)
+        if (env("OSM_NO_AUTO_COMPACT")?.trim()?.lowercase() in setOf("true", "1", "yes", "on")) {
+            resolvedCompaction = resolvedCompaction.copy(enabled = false)
+        }
+        if (options.explicitCompactionEnabled) {
+            resolvedCompaction = resolvedCompaction.copy(enabled = options.compactionEnabled)
+        }
+        if (options.explicitCompactMaxChars) {
+            resolvedCompaction = resolvedCompaction.copy(maxHistoryChars = options.compactMaxChars)
+        }
+        if (options.explicitCompactKeepRecent) {
+            resolvedCompaction = resolvedCompaction.copy(keepRecentTurns = options.compactKeepRecent)
+        }
+        resolvedCompaction.requireValid()
+
+        return resolvedCaching to ContextCompactionPolicy.fromSettings(resolvedCompaction)
     }
 
     private fun runGit(dir: Path, args: List<String>): String {
