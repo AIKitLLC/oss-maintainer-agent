@@ -59,6 +59,12 @@
     "llm_provider": {
       "$ref": "#/$defs/llmProviderConfig"
     },
+    "prompt_caching": {
+      "$ref": "#/$defs/promptCachingConfig"
+    },
+    "context_compaction": {
+      "$ref": "#/$defs/contextCompactionConfig"
+    },
     "gates": {
       "$ref": "#/$defs/gatesConfig"
     },
@@ -471,6 +477,60 @@
         },
         "omit_json_object_response_format": {
           "type": "boolean"
+        }
+      }
+    },
+    "promptCachingConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "prompt_cache_key_prefix"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "prompt_cache_retention": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "in_memory",
+            "24h",
+            null
+          ]
+        },
+        "prompt_cache_key_prefix": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9._-]+$"
+        }
+      }
+    },
+    "contextCompactionConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "max_history_chars",
+        "keep_recent_turns"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "max_history_chars": {
+          "type": "integer",
+          "minimum": 256,
+          "maximum": 1000000
+        },
+        "keep_recent_turns": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
         }
       }
     }

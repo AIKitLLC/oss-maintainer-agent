@@ -227,6 +227,14 @@ class PairRegistryTest {
         assertEquals("OSM_DEEPSEEK_MODELS", llm.modelsEnv)
         assertEquals(262_144, llm.maxOutputTokens)
         assertTrue(llm.omitJsonObjectResponseFormat)
+
+        assertTrue(registry.promptCaching.enabled)
+        assertEquals("in_memory", registry.promptCaching.promptCacheRetention)
+        assertEquals("osm", registry.promptCaching.promptCacheKeyPrefix)
+
+        assertTrue(registry.contextCompaction.enabled)
+        assertEquals(48_000, registry.contextCompaction.maxHistoryChars)
+        assertEquals(4, registry.contextCompaction.keepRecentTurns)
     }
 
     @Test
@@ -336,5 +344,22 @@ class PairRegistryTest {
             },
         )
         assertThrows(IllegalArgumentException::class.java) { overlapSpringAi.requireValid() }
+
+        assertTrue(
+            base.copy(promptCaching = base.promptCaching.copy(promptCacheRetention = "1h"))
+                .validate().any { it.contains("prompt_caching.prompt_cache_retention") },
+        )
+        assertTrue(
+            base.copy(promptCaching = base.promptCaching.copy(promptCacheKeyPrefix = "bad prefix!"))
+                .validate().any { it.contains("prompt_caching.prompt_cache_key_prefix") },
+        )
+        assertTrue(
+            base.copy(contextCompaction = base.contextCompaction.copy(maxHistoryChars = 64))
+                .validate().any { it.contains("context_compaction.max_history_chars") },
+        )
+        assertTrue(
+            base.copy(contextCompaction = base.contextCompaction.copy(keepRecentTurns = 0))
+                .validate().any { it.contains("context_compaction.keep_recent_turns") },
+        )
     }
 }

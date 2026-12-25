@@ -19,6 +19,16 @@ llm_provider:
   max_output_tokens: 262144
   omit_json_object_response_format: true
 
+prompt_caching:
+  enabled: true
+  prompt_cache_retention: "in_memory"
+  prompt_cache_key_prefix: "osm"
+
+context_compaction:
+  enabled: true
+  max_history_chars: 48000
+  keep_recent_turns: 4
+
 dogfood:
   runtime_name: "embabel-agent-api"
   runtime_artifact: "com.embabel.agent:embabel-agent-api:1.5.6-SNAPSHOT"
