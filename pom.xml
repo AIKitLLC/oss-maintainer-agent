@@ -29,7 +29,7 @@
     <properties>
         <!-- JDK 21: same as embabel-build-parent 2.0.6-SNAPSHOT (java.version=21, maven.compiler.source/target=21) -->
         <java.version>21</java.version>
-        <kotlin.version>2.2.21</kotlin.version>
+        <kotlin.version>2.5.0</kotlin.version>
         <!-- Latest GA Maven plugins verified on both JDK 21 and JDK 27 latest GA CI (never auto-bump compiler 4.0 beta) -->
         <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
         <maven-surefire-plugin.version>3.7.0</maven-surefire-plugin.version>
