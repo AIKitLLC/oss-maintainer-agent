@@ -6,11 +6,11 @@
     "ahead" : 188,
     "behind" : 4,
     "inSync" : false,
-    "checkedAt" : "2026-12-25T18:20:55.863081602Z"
+    "checkedAt" : "2026-12-25T20:01:02.816117745Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-25T18:20:56.715879433Z",
+    "checkedAt" : "2026-12-25T20:01:12.779119320Z",
     "recentCiRuns" : [ {
       "id" : 51827328428,
       "workflowName" : "Build",
@@ -87,7 +87,7 @@
       "state" : "open",
       "merged" : false,
       "headBranch" : "auto/perf-embabel-agent-api-filter",
-      "updatedAt" : "2026-12-25T18:13:14Z",
+      "updatedAt" : "2026-12-25T19:50:11Z",
       "titleExcerpt" : "perf(embabel-agent-api): optimize regex_recompilation hot path (filter)",
       "url" : "https://github.com/AIKitLLC/embabel-agent/pull/177"
     }, {
@@ -887,17 +887,6 @@
   "triagedCount" : 60,
   "items" : [ {
     "rank" : 1,
-    "number" : 1813,
-    "url" : "https://github.com/embabel/embabel-agent/issues/1813",
-    "kind" : "BUG",
-    "score" : 1.0,
-    "commentCount" : 8,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "createObject with Google GenAI thinking fails: answer JSON never selected from multi-part response",
-    "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 0 day(s) ago" ]
-  }, {
-    "rank" : 2,
     "number" : 2393,
     "url" : "https://github.com/embabel/embabel-agent/issues/2393",
     "kind" : "BUG",
@@ -907,6 +896,17 @@
     "coveredByForkPr" : null,
     "titleExcerpt" : "OnnxEmbeddingService.close() frees the session while an embed is running (JVM crash at exit)",
     "reasons" : [ "kind=BUG (deterministic title heuristic; no allowlisted label)", "updated 0 day(s) ago" ]
+  }, {
+    "rank" : 2,
+    "number" : 1813,
+    "url" : "https://github.com/embabel/embabel-agent/issues/1813",
+    "kind" : "BUG",
+    "score" : 0.9935483870967743,
+    "commentCount" : 8,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "createObject with Google GenAI thinking fails: answer JSON never selected from multi-part response",
+    "reasons" : [ "kind=BUG (labels in allowlist: [BUG])", "updated 1 day(s) ago" ]
   }, {
     "rank" : 3,
     "number" : 2312,
@@ -1206,17 +1206,6 @@
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
   }, {
     "rank" : 30,
-    "number" : 2346,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2346",
-    "kind" : "OTHER",
-    "score" : 0.3535483870967742,
-    "commentCount" : 19,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Async Tool as a vehicle to control slow tools (a.k.a LLM call timeout covers the whole tool loop, so slow tools trigger ",
-    "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
-  }, {
-    "rank" : 31,
     "number" : 2364,
     "url" : "https://github.com/embabel/embabel-agent/issues/2364",
     "kind" : "OTHER",
@@ -1227,40 +1216,7 @@
     "titleExcerpt" : "kill() does not stop the streaming tool loop",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 32,
-    "number" : 2365,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2365",
-    "kind" : "OTHER",
-    "score" : 0.3535483870967742,
-    "commentCount" : 0,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "terminateAgent can overwrite KILLED with TERMINATED when a kill races it",
-    "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
-  }, {
-    "rank" : 33,
-    "number" : 2369,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2369",
-    "kind" : "OTHER",
-    "score" : 0.3535483870967742,
-    "commentCount" : 0,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Streaming tool loop follow-ups from #2355 review",
-    "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
-  }, {
-    "rank" : 34,
-    "number" : 2379,
-    "url" : "https://github.com/embabel/embabel-agent/issues/2379",
-    "kind" : "OTHER",
-    "score" : 0.3535483870967742,
-    "commentCount" : 1,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Tool-not-found and empty-response retry counts carry over from one tool loop to the next",
-    "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
-  }, {
-    "rank" : 35,
+    "rank" : 31,
     "number" : 2384,
     "url" : "https://github.com/embabel/embabel-agent/issues/2384",
     "kind" : "OTHER",
@@ -1271,7 +1227,7 @@
     "titleExcerpt" : "GOAP planner returns no plan when one action needs 14+ inputs",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 36,
+    "rank" : 32,
     "number" : 2392,
     "url" : "https://github.com/embabel/embabel-agent/issues/2392",
     "kind" : "OTHER",
@@ -1282,7 +1238,7 @@
     "titleExcerpt" : "A2A Cross-Agent Reasoning",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 1 day(s) ago" ]
   }, {
-    "rank" : 37,
+    "rank" : 33,
     "number" : 2241,
     "url" : "https://github.com/embabel/embabel-agent/issues/2241",
     "kind" : "OTHER",
@@ -1293,7 +1249,7 @@
     "titleExcerpt" : "Follow-ups from #2235 review (reasoning effort)",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 2 day(s) ago" ]
   }, {
-    "rank" : 38,
+    "rank" : 34,
     "number" : 2260,
     "url" : "https://github.com/embabel/embabel-agent/issues/2260",
     "kind" : "OTHER",
@@ -1302,6 +1258,50 @@
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Token accounting: read provider usage per call, before Spring AI aggregates it",
+    "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 2 day(s) ago" ]
+  }, {
+    "rank" : 35,
+    "number" : 2346,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2346",
+    "kind" : "OTHER",
+    "score" : 0.34750000000000003,
+    "commentCount" : 19,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "Async Tool as a vehicle to control slow tools (a.k.a LLM call timeout covers the whole tool loop, so slow tools trigger ",
+    "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 2 day(s) ago" ]
+  }, {
+    "rank" : 36,
+    "number" : 2365,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2365",
+    "kind" : "OTHER",
+    "score" : 0.34750000000000003,
+    "commentCount" : 0,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "terminateAgent can overwrite KILLED with TERMINATED when a kill races it",
+    "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 2 day(s) ago" ]
+  }, {
+    "rank" : 37,
+    "number" : 2369,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2369",
+    "kind" : "OTHER",
+    "score" : 0.34750000000000003,
+    "commentCount" : 0,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "Streaming tool loop follow-ups from #2355 review",
+    "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 2 day(s) ago" ]
+  }, {
+    "rank" : 38,
+    "number" : 2379,
+    "url" : "https://github.com/embabel/embabel-agent/issues/2379",
+    "kind" : "OTHER",
+    "score" : 0.34750000000000003,
+    "commentCount" : 1,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "Tool-not-found and empty-response retry counts carry over from one tool loop to the next",
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 2 day(s) ago" ]
   }, {
     "rank" : 39,
@@ -1385,23 +1385,23 @@
     "number" : 1920,
     "url" : "https://github.com/embabel/embabel-agent/issues/1920",
     "kind" : "OTHER",
-    "score" : 0.28500000000000003,
+    "score" : 0.2824489795918368,
     "commentCount" : 4,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Fuse vector and full-text results by rank instead of asking the model to choose",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes a major architectural change replacing tool routing with rank fusion.)", "updated 18 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes a major architectural change replacing tool routing with rank fusion.)", "updated 19 day(s) ago" ]
   }, {
     "rank" : 47,
     "number" : 2091,
     "url" : "https://github.com/embabel/embabel-agent/issues/2091",
     "kind" : "OTHER",
-    "score" : 0.28500000000000003,
+    "score" : 0.2824489795918368,
     "commentCount" : 1,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Resilient ingestion: pending embeddings are completed automatically, the same way in every store",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a feature proposal for unified resilient embedding ingestion across multip", "updated 18 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a feature proposal for unified resilient embedding ingestion across multip", "updated 19 day(s) ago" ]
   }, {
     "rank" : 48,
     "number" : 2144,
@@ -1547,20 +1547,20 @@
     "reasons" : [ "kind=OTHER (labels in allowlist: [none])", "updated 3 day(s) ago", "untrusted text contains agent-directed instructions; human review required" ]
   } ],
   "nextFixPlan" : {
-    "issueNumber" : 1813,
-    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/1813",
+    "issueNumber" : 2393,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2393",
     "targetRepo" : "AIKitLLC/embabel-agent",
-    "proposedBranch" : "fix/issue-1813-createobject-with-google-genai-think",
-    "summary" : "Reproduce and fix upstream #1813 (BUG) inside fork AIKitLLC/embabel-agent with regression tests first.",
-    "suspectedScope" : "Search fork for symbols: Google, GenAI",
-    "testFirstSteps" : [ "Write a focused failing unit test reproducing the behavior described in #1813.", "Implement the minimal, type-safe fix on branch `fix/issue-1813-createobject-with-google-genai-think` in `AIKitLLC/embabel-agent` using one-way FQN package dependencies (no new intra-module cycles or smells).", "Run targeted module tests, formatting checks, and 2-level ARCADE FQN + Redteam Doctrine gates; include before/after score deltas in the PR body." ],
+    "proposedBranch" : "fix/issue-2393-onnxembeddingservice-close-frees-the",
+    "summary" : "Reproduce and fix upstream #2393 (BUG) inside fork AIKitLLC/embabel-agent with regression tests first.",
+    "suspectedScope" : "Search fork for symbols: OnnxEmbeddingService",
+    "testFirstSteps" : [ "Write a focused failing unit test reproducing the behavior described in #2393.", "Implement the minimal, type-safe fix on branch `fix/issue-2393-onnxembeddingservice-close-frees-the` in `AIKitLLC/embabel-agent` using one-way FQN package dependencies (no new intra-module cycles or smells).", "Run targeted module tests, formatting checks, and 2-level ARCADE FQN + Redteam Doctrine gates; include before/after score deltas in the PR body." ],
     "riskNotes" : [ "Target fork `AIKitLLC/embabel-agent` only; upstream PR remains HOLD until owner approval.", "Enforce 0 Level-1 inter-module cycles, 0 new Level-2 per-module FQN smells, and reduce touched-module smells where safe without breaking public API.", "Check defect invariants: persistence/restore sibling symmetry (cost, embeddingCost, tokens/usage, timestamp, metrics listeners), single-pass repo queries (no N+1/3x childProcesses() walks), typed domain exceptions, and structured observability/trajectory hooks." ],
     "generatedBy" : "deterministic-tdd-template",
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-25T18:22:57.619319174Z",
-    "durationMs" : 127186,
+    "completedAt" : "2026-12-25T20:03:04.040445823Z",
+    "durationMs" : 134169,
     "cacheHits" : 19,
     "cacheMisses" : 38,
     "cacheHitRate" : 0.3333333333333333,
@@ -1575,16 +1575,16 @@
     "rolling30d" : {
       "windowDays" : 30,
       "runCount" : 501,
-      "p50DurationMs" : 66390,
-      "p95DurationMs" : 127716,
-      "avgCacheHitRate" : 0.6590492312032726,
-      "totalLlmCallsUsed" : 9964,
-      "totalLlmCallsSaved" : 18907,
+      "p50DurationMs" : 66488,
+      "p95DurationMs" : 127738,
+      "avgCacheHitRate" : 0.6523839751728029,
+      "totalLlmCallsUsed" : 10158,
+      "totalLlmCallsSaved" : 18713,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 162842.4,
-      "projectedMonthlyGibSeconds" : 81421.2,
-      "freeTierVcpuPercent" : 90.46799999999999,
-      "freeTierGibPercent" : 22.616999999999997,
+      "projectedMonthlyVcpuSeconds" : 163054.08,
+      "projectedMonthlyGibSeconds" : 81527.04,
+      "freeTierVcpuPercent" : 90.58559999999999,
+      "freeTierGibPercent" : 22.646399999999996,
       "budgetWarning" : true
     }
   },
@@ -1637,7 +1637,7 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-25T18:20:55.113512796Z",
+    "checkedAt" : "2026-12-25T20:00:55.374175411Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-,auto/fix-",
     "scannedOpenPrs" : 1,
