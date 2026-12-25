@@ -1,106 +1,106 @@
 [ {
+  "id" : "L-74963",
+  "rule" : "Kotlin buildSet/buildMap yield mutable runtime collections and custom AbstractSet overrides hit mapped-type errors; use Collections.unmodifiable* or a helper wrapper for immutability.",
+  "category" : "kotlin",
+  "createdAt" : "2026-12-25T05:02:43.153349920Z",
+  "appliedCount" : 0,
+  "successCount" : 0
+}, {
   "id" : "L-74178",
   "rule" : "After one batched read of target, tests, and blast radius, edit directly—don't re-read the same test/property files across turns; batch Spotless+Maven+ARCADE in one turn.",
   "category" : "strategy",
   "createdAt" : "2026-12-25T04:49:38.850985683Z",
-  "appliedCount" : 0,
-  "successCount" : 0
+  "appliedCount" : 1,
+  "successCount" : 1
 }, {
   "id" : "L-74178",
   "rule" : "When migrating Jackson 2→3 in Kotlin tests, grep the whole module for leftover asText()/ObjectNode imports and bridge SDK JSON via plain Map/Any before running gates.",
   "category" : "kotlin",
   "createdAt" : "2026-12-25T04:49:38.850677748Z",
-  "appliedCount" : 1,
-  "successCount" : 1
+  "appliedCount" : 2,
+  "successCount" : 2
 }, {
   "id" : "L-72956",
   "rule" : "Moved Kotlin types to a new subpackage? Grep all Java test callers first, add missing/check mangled imports before running Maven, not after.",
   "category" : "kotlin",
   "createdAt" : "2026-12-25T04:29:16.160301041Z",
-  "appliedCount" : 2,
-  "successCount" : 2
+  "appliedCount" : 3,
+  "successCount" : 3
 }, {
   "id" : "L-41791",
   "rule" : "For Jackson 2→3 migration (com.fasterxml→tools.jackson), match sibling modules: use `JsonMapper.builder().build()` or `jacksonObjectMapper()`; inspect one sibling example, then edit.",
   "category" : "kotlin",
   "createdAt" : "2026-12-24T19:49:51.010937298Z",
-  "appliedCount" : 30,
-  "successCount" : 22
+  "appliedCount" : 31,
+  "successCount" : 23
 }, {
   "id" : "L-43366",
   "rule" : "Kotlin KClass.memberProperties uses heavy full reflection—replace it with KClass.members filtered to KProperty1 to keep identical rendering while clearing scanner perf flags.",
   "category" : "kotlin",
   "createdAt" : "2026-12-24T20:16:06.773702080Z",
-  "appliedCount" : 29,
-  "successCount" : 21
+  "appliedCount" : 30,
+  "successCount" : 22
 }, {
   "id" : "L-44881",
   "rule" : "When hoisting regex/glob compilation into a once-compiled holder, restore referenced top-level helpers (e.g. glob translate) in the same edit; unresolved refs cost ~4 fix turns.",
   "category" : "strategy",
   "createdAt" : "2026-12-24T20:41:21.768509969Z",
-  "appliedCount" : 25,
-  "successCount" : 18
+  "appliedCount" : 26,
+  "successCount" : 19
 }, {
   "id" : "L-45535",
   "rule" : "For java_modern thread-pool modernizations in test-support modules, edit only the executor + focused test, then batch Spotless+Maven+ARCADE in one final turn; expect zero ARCADE delta.",
   "category" : "strategy",
   "createdAt" : "2026-12-24T20:52:15.894002481Z",
-  "appliedCount" : 24,
-  "successCount" : 17
+  "appliedCount" : 25,
+  "successCount" : 18
 }, {
   "id" : "L-45535",
   "rule" : "Access private MCP SDK fields (e.g. McpAsyncServer.tools) via MethodHandles.privateLookupIn, not setAccessible, and handle both List and Map field shapes.",
   "category" : "kotlin",
   "createdAt" : "2026-12-24T20:52:15.894781646Z",
-  "appliedCount" : 23,
-  "successCount" : 16
+  "appliedCount" : 24,
+  "successCount" : 17
 }, {
   "id" : "L-47848",
   "rule" : "ARCADE perf scanner flags literal tokens like `ObjectMapper(` even in @Bean signatures; rename the factory method instead of hoisting calls (keep bean id via @Bean(name=...)).",
   "category" : "arcade",
   "createdAt" : "2026-12-24T21:30:48.204095614Z",
-  "appliedCount" : 22,
-  "successCount" : 15
+  "appliedCount" : 23,
+  "successCount" : 16
 }, {
   "id" : "L-48362",
   "rule" : "For Kotlin virtual-thread pinning fixes, swap all synchronized(this) to ReentrantLock/try/finally, add a focused concurrency test for every locked path, then run Maven+ARCADE.",
   "category" : "kotlin",
   "createdAt" : "2026-12-24T21:39:22.928016645Z",
-  "appliedCount" : 21,
-  "successCount" : 14
+  "appliedCount" : 22,
+  "successCount" : 15
 }, {
   "id" : "L-48362",
   "rule" : "Replace synchronized(this) with ReentrantLock to eliminate virtual-thread pinning; add a deterministic concurrency test and run Spotless+Maven+ARCADE in one batch.",
   "category" : "kotlin",
   "createdAt" : "2026-12-24T21:39:22.928297867Z",
-  "appliedCount" : 20,
-  "successCount" : 13
+  "appliedCount" : 21,
+  "successCount" : 14
 }, {
   "id" : "L-49276",
   "rule" : "For Kotlin reflection hotspots, extend existing FieldReflectionCache ConcurrentHashMap caches and derive new Field sets from its existing scan; add a focused test, then run Spotless+Maven before ARCADE.",
   "category" : "kotlin",
   "createdAt" : "2026-12-24T21:54:36.883228926Z",
-  "appliedCount" : 19,
-  "successCount" : 12
+  "appliedCount" : 20,
+  "successCount" : 13
 }, {
   "id" : "L-49664",
   "rule" : "Before running gates, search touched test files for ALL pool sites (newCachedThreadPool/newFixedThreadPool) and fix them in one pass; also verify no duplicate nested test classes were appended.",
   "category" : "strategy",
   "createdAt" : "2026-12-24T22:01:04.415629407Z",
-  "appliedCount" : 18,
-  "successCount" : 11
+  "appliedCount" : 19,
+  "successCount" : 12
 }, {
   "id" : "L-49664",
   "rule" : "Replace synchronized blocks (pin virtual threads) with ReentrantLock+try/finally, add deterministic concurrency test, and run Spotless+Maven+ARCADE together in one turn.",
   "category" : "kotlin",
   "createdAt" : "2026-12-24T22:01:04.415984532Z",
-  "appliedCount" : 17,
-  "successCount" : 10
-}, {
-  "id" : "L-51147",
-  "rule" : "Reflection perf scanner flags getDeclaredFields/Methods tokens anywhere (helpers, tests); migrate both main and test code to Spring ReflectionUtils.doWithFields/doWithMethods.",
-  "category" : "strategy",
-  "createdAt" : "2026-12-24T22:25:47.146117316Z",
-  "appliedCount" : 16,
-  "successCount" : 9
+  "appliedCount" : 18,
+  "successCount" : 11
 } ]
