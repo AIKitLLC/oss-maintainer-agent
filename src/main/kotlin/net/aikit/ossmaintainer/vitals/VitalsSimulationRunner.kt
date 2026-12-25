@@ -17,6 +17,7 @@ package net.aikit.ossmaintainer.vitals
 
 import net.aikit.ossmaintainer.dogfood.MaintainerConfig
 import net.aikit.ossmaintainer.harness.ArcadeCodeOptimizerAgent
+import net.aikit.ossmaintainer.harness.ContextCompactionPolicy
 import net.aikit.ossmaintainer.llm.OpenAiCompatibleFreeLlmPort
 import net.aikit.ossmaintainer.registry.PairRegistry
 import net.aikit.ossmaintainer.triage.ForkPrReviewRequest
@@ -54,9 +55,14 @@ object VitalsSimulationRunner {
 
     /**
      * Measures exact byte-level KV-prefix cache hit ratio over a 40-turn optimization session
-     * across the FULL DeepSeek request (`systemPrompt + userPrompt`), including unchanged-read dedup.
+     * across the FULL DeepSeek request (`systemPrompt + userPrompt`), including unchanged-read dedup
+     * and epoch-based context compaction.
      */
-    fun simulatePrefixCacheHitRate(turns: Int = 40): Double {
+    @JvmOverloads
+    fun simulatePrefixCacheHitRate(
+        turns: Int = 40,
+        compactionPolicy: ContextCompactionPolicy = ContextCompactionPolicy(),
+    ): Double {
         val systemPrompt = net.aikit.ossmaintainer.harness.InstructionRegistry.renderSystemPrompt(
             profile = net.aikit.ossmaintainer.harness.InstructionRegistry.loadInstructionProfile(null),
             lessons = emptyList(),
@@ -69,6 +75,7 @@ object VitalsSimulationRunner {
         }
         val history = mutableListOf<String>()
         val readCache = mutableMapOf<String, Pair<Int, String>>()
+        var epochNumber = 0
         var previousPayload = ""
         var totalBytes = 0L
         var cachedPrefixBytes = 0L
@@ -102,6 +109,17 @@ object VitalsSimulationRunner {
             )
             val obs = "### Turn $turn (read_file)\nThought: Inspecting $targetSlice\nObservation: $deduped"
             history += ArcadeCodeOptimizerAgent.capHistoryEntry(obs)
+            val compacted = ArcadeCodeOptimizerAgent.compactHistoryEpochIfNeeded(
+                history = history,
+                policy = compactionPolicy,
+                currentEpoch = epochNumber,
+            )
+            if (compacted.compacted) {
+                epochNumber = compacted.epochNumber
+                if (compacted.endTurn > 0) {
+                    readCache.entries.removeIf { it.value.first <= compacted.endTurn }
+                }
+            }
         }
         if (totalBytes == 0L) return 0.0
         return round2((cachedPrefixBytes.toDouble() * 100.0) / totalBytes.toDouble()).coerceIn(0.0, 100.0)

@@ -15,6 +15,8 @@
  */
 package net.aikit.ossmaintainer.registry
 
+import net.aikit.ossmaintainer.config.ContextCompactionSettings
+import net.aikit.ossmaintainer.config.PromptCachingSettings
 import net.aikit.ossmaintainer.domain.RepoRef
 import org.yaml.snakeyaml.LoaderOptions
 import org.yaml.snakeyaml.Yaml
@@ -269,6 +271,8 @@ data class PairRegistry(
     val llmProvider: LlmProviderConfig,
     val mergePolicy: MergePolicy,
     val pairs: List<RepoPair>,
+    val promptCaching: PromptCachingSettings = PromptCachingSettings(),
+    val contextCompaction: ContextCompactionSettings = ContextCompactionSettings(),
 ) {
     fun pairById(id: String): RepoPair =
         pairs.firstOrNull { it.id == id }
@@ -371,6 +375,8 @@ data class PairRegistry(
         validateExtendedAndDogfoodPolicies(errors)
         validateStudioMcp(errors)
         validateLlmProvider(errors)
+        errors += promptCaching.validate("prompt_caching")
+        errors += contextCompaction.validate("context_compaction")
         validateMergePolicy(errors)
         validatePairs(definedGuilds, errors)
 
@@ -771,6 +777,14 @@ data class PairRegistry(
             val selfDogfoodPolicy = parseSelfDogfoodPolicy(requireMap(root, "self_dogfood_policy", "root"))
             val studioMcp = parseStudioMcp(requireMap(root, "studio_mcp", "root"))
             val llmProvider = parseLlmProvider(requireMap(root, "llm_provider", "root"))
+            val promptCaching = PromptCachingSettings.fromYamlMap(
+                requireMap(root, "prompt_caching", "root"),
+                "prompt_caching",
+            )
+            val contextCompaction = ContextCompactionSettings.fromYamlMap(
+                requireMap(root, "context_compaction", "root"),
+                "context_compaction",
+            )
             val mergePolicy = parseMergePolicy(requireMap(root, "merge_policy", "root"))
 
             val pairs = requireListOfMaps(root, "pairs", "root").mapIndexed { idx, m ->
@@ -833,6 +847,8 @@ data class PairRegistry(
                 llmProvider = llmProvider,
                 mergePolicy = mergePolicy,
                 pairs = pairs,
+                promptCaching = promptCaching,
+                contextCompaction = contextCompaction,
             )
         }
 

@@ -119,6 +119,53 @@ class MaintainerConfigTest {
         )
         assertEquals("deepseek-reasoner", envOnly.llmProvider.defaultModel)
         assertEquals(listOf("deepseek-reasoner", "deepseek-flash"), envOnly.llmProvider.modelChain)
+
+        // Env + --set overrides for prompt_caching and context_compaction (CLI wins over env)
+        val cacheCompactEnvOnly = base.applyOverrides(
+            MaintainerConfigOverrides(
+                env = mapOf(
+                    "OSM_PROMPT_CACHE_ENABLED" to "true",
+                    "OSM_PROMPT_CACHE_RETENTION" to "24h",
+                    "OSM_PROMPT_CACHE_KEY_PREFIX" to "env-osm",
+                    "OSM_CONTEXT_COMPACT_ENABLED" to "true",
+                    "OSM_CONTEXT_COMPACT_MAX_CHARS" to "32000",
+                    "OSM_CONTEXT_COMPACT_KEEP_RECENT" to "6",
+                ),
+            ),
+        )
+        assertTrue(cacheCompactEnvOnly.promptCaching.enabled)
+        assertEquals("24h", cacheCompactEnvOnly.promptCaching.promptCacheRetention)
+        assertEquals("env-osm", cacheCompactEnvOnly.promptCaching.promptCacheKeyPrefix)
+        assertTrue(cacheCompactEnvOnly.contextCompaction.enabled)
+        assertEquals(32_000, cacheCompactEnvOnly.contextCompaction.maxHistoryChars)
+        assertEquals(6, cacheCompactEnvOnly.contextCompaction.keepRecentTurns)
+
+        val cacheCompactCliWins = base.applyOverrides(
+            MaintainerConfigOverrides(
+                setValues = mapOf(
+                    "prompt_caching.enabled" to "false",
+                    "prompt_caching.prompt_cache_retention" to "none",
+                    "prompt_caching.prompt_cache_key_prefix" to "cli-osm",
+                    "context_compaction.enabled" to "false",
+                    "context_compaction.max_history_chars" to "64000",
+                    "context_compaction.keep_recent_turns" to "3",
+                ),
+                env = mapOf(
+                    "OSM_PROMPT_CACHE_ENABLED" to "true",
+                    "OSM_PROMPT_CACHE_RETENTION" to "24h",
+                    "OSM_PROMPT_CACHE_KEY_PREFIX" to "env-osm",
+                    "OSM_CONTEXT_COMPACT_ENABLED" to "true",
+                    "OSM_CONTEXT_COMPACT_MAX_CHARS" to "32000",
+                    "OSM_CONTEXT_COMPACT_KEEP_RECENT" to "6",
+                ),
+            ),
+        )
+        assertFalse(cacheCompactCliWins.promptCaching.enabled)
+        assertEquals(null, cacheCompactCliWins.promptCaching.promptCacheRetention)
+        assertEquals("cli-osm", cacheCompactCliWins.promptCaching.promptCacheKeyPrefix)
+        assertFalse(cacheCompactCliWins.contextCompaction.enabled)
+        assertEquals(64_000, cacheCompactCliWins.contextCompaction.maxHistoryChars)
+        assertEquals(3, cacheCompactCliWins.contextCompaction.keepRecentTurns)
     }
 
     @Test
@@ -183,6 +230,17 @@ class MaintainerConfigTest {
         assertThrows(Exception::class.java) {
             MaintainerConfig.parse(sampleYaml(spec) + "\nschema_version: \"1.0\"\n")
         }
+
+        // Invalid prompt_caching / context_compaction overrides fail closed
+        assertThrows(IllegalArgumentException::class.java) {
+            valid.applyOverrides(MaintainerConfigOverrides(env = mapOf("OSM_PROMPT_CACHE_RETENTION" to "1h")))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            valid.applyOverrides(MaintainerConfigOverrides(setValues = mapOf("context_compaction.max_history_chars" to "64")))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            valid.applyOverrides(MaintainerConfigOverrides(setValues = mapOf("context_compaction.keep_recent_turns" to "0")))
+        }
     }
 
     @Test
@@ -211,6 +269,14 @@ class MaintainerConfigTest {
             assertEquals(cfg.project, manifest.project)
             assertTrue(manifest.generation >= 0)
             assertTrue(manifest.status in RuntimeManifest.VALID_STATUSES)
+            if (cfg.project == "embabel-agent") {
+                assertTrue(cfg.promptCaching.enabled)
+                assertEquals("in_memory", cfg.promptCaching.promptCacheRetention)
+                assertEquals("osm", cfg.promptCaching.promptCacheKeyPrefix)
+                assertTrue(cfg.contextCompaction.enabled)
+                assertEquals(48_000, cfg.contextCompaction.maxHistoryChars)
+                assertEquals(4, cfg.contextCompaction.keepRecentTurns)
+            }
         }
     }
 

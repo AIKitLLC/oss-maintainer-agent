@@ -15,6 +15,8 @@
  */
 package net.aikit.ossmaintainer.dogfood
 
+import net.aikit.ossmaintainer.config.ContextCompactionSettings
+import net.aikit.ossmaintainer.config.PromptCachingSettings
 import net.aikit.ossmaintainer.domain.RepoRef
 import net.aikit.ossmaintainer.llm.LlmProviderEndpoint
 import org.yaml.snakeyaml.LoaderOptions
@@ -160,6 +162,8 @@ data class MaintainerConfig(
     val dogfood: DogfoodConfig,
     val rulCodegraphMcp: RulCodegraphMcpConfig,
     val gates: GatesConfig,
+    val promptCaching: PromptCachingSettings = PromptCachingSettings(),
+    val contextCompaction: ContextCompactionSettings = ContextCompactionSettings(),
 ) {
     fun resolveForkDir(overrides: MaintainerConfigOverrides = MaintainerConfigOverrides()): Path? {
         if (overrides.forkDirOverride != null) return overrides.forkDirOverride
@@ -183,6 +187,8 @@ data class MaintainerConfig(
         var codegraph = rulCodegraphMcp
         var dogfoodCfg = dogfood
         var customGates = gates.customGates
+        var caching = promptCaching.withEnvOverrides { overrides.env[it] }
+        var compaction = contextCompaction.withEnvOverrides { overrides.env[it] }
 
         // 1. Environment overrides (lowest precedence among overrides).
         overrides.env.forEach { (key, value) ->
@@ -307,6 +313,26 @@ data class MaintainerConfig(
                 key == "dogfood.fork_env_var" ->
                     dogfoodCfg = dogfoodCfg.copy(forkEnvVar = value.trim())
 
+                key == "prompt_caching.enabled" ->
+                    caching = caching.copy(enabled = parseBoolOverride(value, "--set $key"))
+
+                key == "prompt_caching.prompt_cache_retention" ->
+                    caching = caching.copy(
+                        promptCacheRetention = PromptCachingSettings.parseRetentionOverride(value, "--set $key"),
+                    )
+
+                key == "prompt_caching.prompt_cache_key_prefix" ->
+                    caching = caching.copy(promptCacheKeyPrefix = value.trim())
+
+                key == "context_compaction.enabled" ->
+                    compaction = compaction.copy(enabled = parseBoolOverride(value, "--set $key"))
+
+                key == "context_compaction.max_history_chars" ->
+                    compaction = compaction.copy(maxHistoryChars = parseIntOverride(value, "--set $key"))
+
+                key == "context_compaction.keep_recent_turns" ->
+                    compaction = compaction.copy(keepRecentTurns = parseIntOverride(value, "--set $key"))
+
                 else -> throw IllegalArgumentException("Unsupported override key '$key' for project '$project'")
             }
         }
@@ -327,6 +353,8 @@ data class MaintainerConfig(
                 thresholds = thresholds.toSortedMap(),
                 customGates = customGates,
             ),
+            promptCaching = caching,
+            contextCompaction = compaction,
         ).requireValid()
     }
 
@@ -468,6 +496,9 @@ data class MaintainerConfig(
             if (gate.verifyCmd.isBlank()) errors += "custom gate '${gate.id}' verify_cmd must not be blank"
         }
 
+        errors += promptCaching.validate("prompt_caching")
+        errors += contextCompaction.validate("context_compaction")
+
         return errors
     }
 
@@ -601,6 +632,22 @@ data class MaintainerConfig(
             val root = asMap(loaded, "root")
 
             val llmProviderMap = requireMap(root, "llm_provider", "root")
+            val promptCaching = if (root.containsKey("prompt_caching")) {
+                PromptCachingSettings.fromYamlMap(
+                    asMap(root["prompt_caching"], "prompt_caching"),
+                    "prompt_caching",
+                )
+            } else {
+                PromptCachingSettings()
+            }
+            val contextCompaction = if (root.containsKey("context_compaction")) {
+                ContextCompactionSettings.fromYamlMap(
+                    asMap(root["context_compaction"], "context_compaction"),
+                    "context_compaction",
+                )
+            } else {
+                ContextCompactionSettings()
+            }
             val dogfoodMap = requireMap(root, "dogfood", "root")
             val driftMap = requireMap(dogfoodMap, "drift_detection", "dogfood")
             val lifecycleMap = requireMap(dogfoodMap, "lifecycle_commands", "dogfood")
@@ -698,6 +745,8 @@ data class MaintainerConfig(
                     thresholds = thresholds.toSortedMap(),
                     customGates = customGates,
                 ),
+                promptCaching = promptCaching,
+                contextCompaction = contextCompaction,
             )
         }
 

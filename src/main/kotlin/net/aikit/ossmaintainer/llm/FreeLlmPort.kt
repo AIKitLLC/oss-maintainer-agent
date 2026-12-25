@@ -15,6 +15,7 @@
  */
 package net.aikit.ossmaintainer.llm
 
+import net.aikit.ossmaintainer.config.PromptCachingSettings
 import net.aikit.ossmaintainer.guard.DailyBudgetExceeded
 import net.aikit.ossmaintainer.guard.DailyBudgetGuard
 import net.aikit.ossmaintainer.guard.KillSwitchEngaged
@@ -44,6 +45,7 @@ data class LlmCompletionRequest(
     val temperature: Double = 0.0,
     val reasoningEffort: String? = null,
     val cacheRoutingKey: String? = null,
+    val promptCacheRetention: String? = null,
 ) {
     init {
         require(systemPrompt.isNotBlank()) { "systemPrompt must not be blank" }
@@ -55,6 +57,9 @@ data class LlmCompletionRequest(
         }
         require(cacheRoutingKey == null || (cacheRoutingKey.isNotBlank() && cacheRoutingKey.length <= 128)) {
             "cacheRoutingKey must be non-blank and <= 128 chars"
+        }
+        require(promptCacheRetention == null || promptCacheRetention in PromptCachingSettings.ALLOWED_RETENTIONS) {
+            "promptCacheRetention must be one of ${PromptCachingSettings.ALLOWED_RETENTIONS} (got '$promptCacheRetention')"
         }
     }
 
@@ -595,6 +600,14 @@ class OpenAiCompatibleFreeLlmPort(
         }
         if (endpoint is LlmProviderEndpoint.OpenRouterFree) {
             payload["provider"] = mapOf("sort" to "throughput", "allow_fallbacks" to true)
+        }
+        if (endpoint is LlmProviderEndpoint.CustomOpenAiCompatible || endpoint is LlmProviderEndpoint.OpenRouterFree) {
+            if (!request.cacheRoutingKey.isNullOrBlank()) {
+                payload["prompt_cache_key"] = request.cacheRoutingKey
+            }
+            if (!request.promptCacheRetention.isNullOrBlank()) {
+                payload["prompt_cache_retention"] = request.promptCacheRetention
+            }
         }
         payload["messages"] = listOf(
             mapOf("role" to "system", "content" to request.systemPrompt),
