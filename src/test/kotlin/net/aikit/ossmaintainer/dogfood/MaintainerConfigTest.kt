@@ -274,7 +274,7 @@ class MaintainerConfigTest {
                 assertEquals("in_memory", cfg.promptCaching.promptCacheRetention)
                 assertEquals("osm", cfg.promptCaching.promptCacheKeyPrefix)
                 assertTrue(cfg.contextCompaction.enabled)
-                assertEquals(48_000, cfg.contextCompaction.maxHistoryChars)
+                assertEquals(240_000, cfg.contextCompaction.maxHistoryChars)
                 assertEquals(4, cfg.contextCompaction.keepRecentTurns)
             }
         }
