@@ -390,7 +390,7 @@ class ArcadeEpochCompactionTest {
         assertEquals("in_memory", yamlCache.promptCacheRetention)
         assertEquals("osm", yamlCache.promptCacheKeyPrefix)
         assertTrue(yamlCompact.enabled)
-        assertEquals(48_000, yamlCompact.maxHistoryChars)
+        assertEquals(240_000, yamlCompact.maxHistoryChars)
         assertEquals(4, yamlCompact.keepRecentTurns)
 
         // 2. Env overrides YAML, and CLI overrides env
@@ -538,6 +538,27 @@ class ArcadeEpochCompactionTest {
         assertEquals("duplicate_pr_skipped", rewritten.failureCategory)
         assertEquals("", rewritten.prUrl)
         assertTrue(rewritten.succeeded)
+    }
+
+    @Test
+    fun `default 240k maxHistoryChars compacts 49-turn 8k-char run in 1-2 epochs`() {
+        val policy = ContextCompactionPolicy()
+        assertEquals(240_000, policy.maxHistoryChars)
+        val history = mutableListOf<String>()
+        var epoch = 0
+        var compactions = 0
+        for (turn in 1..49) {
+            val header = "### Turn $turn (read_file)\nThought: Inspecting File$turn.kt\nObservation: "
+            val body = "x".repeat((8_000 - header.length).coerceAtLeast(1))
+            history += header + body
+            val outcome = ArcadeCodeOptimizerAgent.EpochHistoryCompactor.compactIfNeeded(history, policy, epoch)
+            if (outcome.compacted) {
+                compactions++
+                epoch = outcome.epochNumber
+            }
+        }
+        assertTrue(compactions in 1..2, "Expected 1..2 compactions for 49x8k under 240k default, got $compactions")
+        assertTrue(ArcadeCodeOptimizerAgent.EpochHistoryCompactor.totalHistoryChars(history) <= policy.maxHistoryChars)
     }
 
     private fun initTempGitRepo(dir: Path) {

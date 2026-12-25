@@ -26,7 +26,7 @@ prompt_caching:
 
 context_compaction:
   enabled: true
-  max_history_chars: 48000
+  max_history_chars: 240000
   keep_recent_turns: 4
 
 dogfood:

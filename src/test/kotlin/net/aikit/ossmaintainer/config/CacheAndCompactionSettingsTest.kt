@@ -43,7 +43,7 @@ class CacheAndCompactionSettingsTest {
         assertEquals("osm-embabel-agent", defaults.promptCaching.routingKeyFor("AIKitLLC/embabel-agent"))
         assertEquals("osm-perf-embabel-agent", defaults.promptCaching.routingKeyFor("AIKitLLC/embabel-agent", "perf"))
         assertTrue(defaults.contextCompaction.enabled)
-        assertEquals(48_000, defaults.contextCompaction.maxHistoryChars)
+        assertEquals(240_000, defaults.contextCompaction.maxHistoryChars)
         assertEquals(4, defaults.contextCompaction.keepRecentTurns)
 
         val env = mapOf(

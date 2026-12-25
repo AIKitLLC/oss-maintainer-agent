@@ -46,7 +46,7 @@ data class ContextCompactionPolicy(
     }
 
     companion object {
-        const val DEFAULT_MAX_HISTORY_CHARS = 48_000
+        const val DEFAULT_MAX_HISTORY_CHARS = 240_000
         const val DEFAULT_KEEP_RECENT_TURNS = 4
 
         fun fromSettings(settings: ContextCompactionSettings): ContextCompactionPolicy = ContextCompactionPolicy(

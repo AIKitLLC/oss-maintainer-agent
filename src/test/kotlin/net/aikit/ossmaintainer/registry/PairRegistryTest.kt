@@ -233,7 +233,7 @@ class PairRegistryTest {
         assertEquals("osm", registry.promptCaching.promptCacheKeyPrefix)
 
         assertTrue(registry.contextCompaction.enabled)
-        assertEquals(48_000, registry.contextCompaction.maxHistoryChars)
+        assertEquals(240_000, registry.contextCompaction.maxHistoryChars)
         assertEquals(4, registry.contextCompaction.keepRecentTurns)
     }
 

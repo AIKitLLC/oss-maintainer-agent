@@ -170,7 +170,7 @@ data class ContextCompactionSettings(
     }
 
     companion object {
-        const val DEFAULT_MAX_HISTORY_CHARS = 48_000
+        const val DEFAULT_MAX_HISTORY_CHARS = 240_000
         const val MIN_MAX_HISTORY_CHARS = 256
         const val HARD_MAX_HISTORY_CHARS = 1_000_000
         const val DEFAULT_KEEP_RECENT_TURNS = 4
