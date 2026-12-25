@@ -33,6 +33,22 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 
+data class ContextCompactionPolicy(
+    val enabled: Boolean = true,
+    val maxHistoryChars: Int = DEFAULT_MAX_HISTORY_CHARS,
+    val keepRecentTurns: Int = DEFAULT_KEEP_RECENT_TURNS,
+) {
+    init {
+        require(maxHistoryChars >= 1) { "maxHistoryChars must be >= 1" }
+        require(keepRecentTurns >= 1) { "keepRecentTurns must be >= 1" }
+    }
+
+    companion object {
+        const val DEFAULT_MAX_HISTORY_CHARS = 48_000
+        const val DEFAULT_KEEP_RECENT_TURNS = 4
+    }
+}
+
 data class OptimizationRunRequest(
     val targetRepoSlug: String,
     val worktreeDir: Path,
@@ -49,6 +65,7 @@ data class OptimizationRunRequest(
     val codeGraphHandle: String? = null,
     val maxStagnantAttempts: Int = DEFAULT_MAX_STAGNANT_ATTEMPTS,
     val goal: OptimizerGoal = OptimizerGoal.ARCADE,
+    val compactionPolicy: ContextCompactionPolicy = ContextCompactionPolicy(),
 ) {
     init {
         require(maxTurns in 1..MAX_TURNS_LIMIT) { "maxTurns must be 1..$MAX_TURNS_LIMIT" }
@@ -142,6 +159,9 @@ data class OptimizationRunResult(
     val shouldRotateTarget: Boolean = false,
     val perfProof: PerfProofReport? = null,
     val javaModernProof: JavaModernProofReport? = null,
+    val compactionsTriggered: Int = 0,
+    val compactedHistoryEntries: Int = 0,
+    val charsSavedByCompaction: Int = 0,
 ) {
     val promptCacheHitRatePct: Double
         get() {
@@ -316,7 +336,30 @@ class ArcadeCodeOptimizerAgent(
         var totalCompletionTokens = 0
         var totalPromptCacheHitTokens = 0
         var totalPromptCacheMissTokens = 0
+        var epochNumber = 0
+        var compactionsTriggered = 0
+        var compactedHistoryEntries = 0
+        var charsSavedByCompaction = 0
         var finishTriggeredAndPassed = false
+
+        fun maybeCompactHistoryEpoch() {
+            val compacted = compactHistoryEpochIfNeeded(
+                history = history,
+                policy = request.compactionPolicy,
+                currentEpoch = epochNumber,
+            )
+            if (compacted.compacted) {
+                epochNumber = compacted.epochNumber
+                compactionsTriggered++
+                compactedHistoryEntries += compacted.compactedEntriesCount
+                charsSavedByCompaction += compacted.charsSaved
+                if (compacted.endTurn > 0) {
+                    readCache.entries.removeIf { it.value.first <= compacted.endTurn }
+                }
+                turnLog += "Epoch #${compacted.epochNumber} compaction: collapsed ${compacted.compactedEntriesCount} turn(s) (Turns ${compacted.startTurn}..${compacted.endTurn}), saved ${compacted.charsSaved} chars"
+            }
+        }
+
         for (turn in 1..request.maxTurns) {
             killSwitch.check()
             turnsUsed = turn
@@ -362,6 +405,7 @@ class ArcadeCodeOptimizerAgent(
             if (actionNode == null) {
                 val errObs = "ERROR: Response was not valid JSON matching {\"thought\",\"actions\":[{\"tool\",\"args\"}]}. Return strictly ONE raw JSON object."
                 history += capHistoryEntry("### Turn $turn (INVALID JSON)\nObservation: $errObs")
+                maybeCompactHistoryEpoch()
                 turnLog += "Turn $turn: invalid JSON from model"
                 logTurnHeartbeat(turn, request.maxTurns, request.task.taskId, "invalid_json")
                 continue
@@ -372,6 +416,7 @@ class ArcadeCodeOptimizerAgent(
             if (actionItems.isEmpty()) {
                 val errObs = "ERROR: JSON missing non-empty 'actions' array (or 'tool' field). Example: {\"thought\":\"...\",\"actions\":[{\"tool\":\"read_file\",\"args\":{\"path\":\"...\"}}]}"
                 history += capHistoryEntry("### Turn $turn (EMPTY ACTIONS)\nThought: $thought\nObservation: $errObs")
+                maybeCompactHistoryEpoch()
                 turnLog += "Turn $turn [empty]: $thought"
                 logTurnHeartbeat(turn, request.maxTurns, request.task.taskId, "empty_actions")
                 continue
@@ -556,6 +601,7 @@ class ArcadeCodeOptimizerAgent(
                     readCache = readCache,
                     pendingReadCommits = pendingReadCommits,
                 )
+                maybeCompactHistoryEpoch()
                 logTurnHeartbeat(turn, request.maxTurns, request.task.taskId, turnToolsUsed.joinToString("+"))
             }
         }
@@ -633,6 +679,9 @@ class ArcadeCodeOptimizerAgent(
             failureCategory = failureCategory,
             codegraphCalls = codegraphCalls,
             durationSec = durationSec,
+            compactionsTriggered = compactionsTriggered,
+            compactedHistoryEntries = compactedHistoryEntries,
+            charsSavedByCompaction = charsSavedByCompaction,
         )
 
         val (lessonRule, lessonCategory) = distillSelfImprovementLesson(
@@ -659,6 +708,9 @@ class ArcadeCodeOptimizerAgent(
             shouldRotateTarget = stagnationTriggered,
             perfProof = latestPerfProof,
             javaModernProof = latestJavaModernProof,
+            compactionsTriggered = compactionsTriggered,
+            compactedHistoryEntries = compactedHistoryEntries,
+            charsSavedByCompaction = charsSavedByCompaction,
         )
     }
 
@@ -1058,9 +1110,210 @@ class ArcadeCodeOptimizerAgent(
         val hash: String,
     )
 
+    internal data class EpochCompactionOutcome(
+        val compacted: Boolean,
+        val epochNumber: Int,
+        val compactedEntriesCount: Int,
+        val charsSaved: Int,
+        val startTurn: Int = 0,
+        val endTurn: Int = 0,
+        val checkpointEntry: String? = null,
+    )
+
+    internal object EpochHistoryCompactor {
+        const val CHECKPOINT_HEADER_PREFIX = "### [Compacted Epoch #"
+        private const val MAX_SUMMARY_FILES = 24
+        private const val MAX_SUMMARY_EDITS = 24
+        private const val MAX_SUMMARY_CHECKS = 12
+
+        private val checkpointHeaderRegex = Regex("""^### \[Compacted Epoch #(\d+): Turns (\d+)\.\.(\d+)]""")
+        private val turnHeaderRegex = Regex("""^### Turn (\d+)\b""")
+        private val fileReadHeaderRegex = Regex("""^FILE:\s+([^\s(]+)""", RegexOption.MULTILINE)
+        private val cacheRefRegex = Regex("""\[cache-ref:\s+(\S+)\s+unchanged since Turn\b""")
+        private val updatedEditRegex = Regex("""OK:\s+Updated\s+'([^']+)'""")
+        private val createdEditRegex = Regex("""OK:\s+Created\s+'([^']+)'""")
+        private val deletedEditRegex = Regex("""OK:\s+Deleted\s+'([^']+)'""")
+        private val revertedEditRegex = Regex("""OK:\s+(?:Reverted tracked file|Removed untracked file)\s+'([^']+)'""")
+        private val movedEditRegex = Regex("""OK:\s+Moved\s+'([^']+)'\s+->\s+'([^']+)'""")
+        private val checkResultRegex = Regex("""\[(run_maven|run_arcade|run_spotless_apply)\s*->\s*(OK|FAIL)]""")
+        private val finishRejectedRegex = Regex("""\[finish\s*->\s*REJECTED by Hard Gate]""")
+
+        fun isEpochCheckpoint(entry: String): Boolean = entry.startsWith(CHECKPOINT_HEADER_PREFIX)
+
+        fun totalHistoryChars(history: List<String>): Int = history.sumOf { it.length }
+
+        fun compactIfNeeded(
+            history: MutableList<String>,
+            policy: ContextCompactionPolicy = ContextCompactionPolicy(),
+            currentEpoch: Int = 0,
+        ): EpochCompactionOutcome {
+            if (!policy.enabled) {
+                return EpochCompactionOutcome(false, currentEpoch, 0, 0)
+            }
+            if (history.size <= policy.keepRecentTurns) {
+                return EpochCompactionOutcome(false, currentEpoch, 0, 0)
+            }
+            if (totalHistoryChars(history) <= policy.maxHistoryChars) {
+                return EpochCompactionOutcome(false, currentEpoch, 0, 0)
+            }
+
+            val splitIndex = history.size - policy.keepRecentTurns
+            val prefix = history.subList(0, splitIndex).toList()
+            val uncompactedTurns = prefix.count { !isEpochCheckpoint(it) }
+            if (uncompactedTurns == 0) {
+                return EpochCompactionOutcome(false, currentEpoch, 0, 0)
+            }
+
+            val recentTail = history.subList(splitIndex, history.size).toList()
+            val nextEpoch = currentEpoch + 1
+            val (startTurn, endTurn) = resolveTurnRange(prefix)
+            val prefixChars = prefix.sumOf { it.length }
+            val checkpoint = buildCheckpointEntry(
+                prefix = prefix,
+                epochNumber = nextEpoch,
+                startTurn = startTurn,
+                endTurn = endTurn,
+                maxHistoryChars = policy.maxHistoryChars,
+                prefixChars = prefixChars,
+            )
+            if (checkpoint.length >= prefixChars) {
+                return EpochCompactionOutcome(false, currentEpoch, 0, 0)
+            }
+
+            history.clear()
+            history.add(checkpoint)
+            history.addAll(recentTail)
+            return EpochCompactionOutcome(
+                compacted = true,
+                epochNumber = nextEpoch,
+                compactedEntriesCount = uncompactedTurns,
+                charsSaved = (prefixChars - checkpoint.length).coerceAtLeast(0),
+                startTurn = startTurn,
+                endTurn = endTurn,
+                checkpointEntry = checkpoint,
+            )
+        }
+
+        private fun resolveTurnRange(prefix: List<String>): Pair<Int, Int> {
+            var minTurn = Int.MAX_VALUE
+            var maxTurn = Int.MIN_VALUE
+            for (entry in prefix) {
+                val cpMatch = checkpointHeaderRegex.find(entry)
+                if (cpMatch != null) {
+                    val s = cpMatch.groupValues[2].toIntOrNull()
+                    val e = cpMatch.groupValues[3].toIntOrNull()
+                    if (s != null) minTurn = minOf(minTurn, s)
+                    if (e != null) maxTurn = maxOf(maxTurn, e)
+                    continue
+                }
+                val turnMatch = turnHeaderRegex.find(entry)
+                val t = turnMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
+                if (t != null) {
+                    minTurn = minOf(minTurn, t)
+                    maxTurn = maxOf(maxTurn, t)
+                }
+            }
+            if (minTurn == Int.MAX_VALUE || maxTurn == Int.MIN_VALUE) {
+                return 1 to prefix.size.coerceAtLeast(1)
+            }
+            return minTurn to maxTurn
+        }
+
+        private fun buildCheckpointEntry(
+            prefix: List<String>,
+            epochNumber: Int,
+            startTurn: Int,
+            endTurn: Int,
+            maxHistoryChars: Int,
+            prefixChars: Int,
+        ): String {
+            val filesRead = linkedSetOf<String>()
+            val editsApplied = linkedSetOf<String>()
+            val checks = linkedSetOf<String>()
+
+            for (entry in prefix) {
+                if (isEpochCheckpoint(entry)) {
+                    mergeCheckpointBullets(entry, filesRead, editsApplied, checks)
+                    continue
+                }
+                val turnNum = turnHeaderRegex.find(entry)?.groupValues?.getOrNull(1)?.toIntOrNull()
+                val turnTag = turnNum?.let { "T$it:" }.orEmpty()
+
+                fileReadHeaderRegex.findAll(entry).forEach { m -> filesRead += m.groupValues[1] }
+                cacheRefRegex.findAll(entry).forEach { m -> filesRead += m.groupValues[1] }
+
+                updatedEditRegex.findAll(entry).forEach { m -> editsApplied += "edit:${m.groupValues[1]}" }
+                createdEditRegex.findAll(entry).forEach { m -> editsApplied += "create:${m.groupValues[1]}" }
+                deletedEditRegex.findAll(entry).forEach { m -> editsApplied += "delete:${m.groupValues[1]}" }
+                revertedEditRegex.findAll(entry).forEach { m -> editsApplied += "revert:${m.groupValues[1]}" }
+                movedEditRegex.findAll(entry).forEach { m -> editsApplied += "move:${m.groupValues[1]}->${m.groupValues[2]}" }
+
+                checkResultRegex.findAll(entry).forEach { m ->
+                    checks += "$turnTag${m.groupValues[1]}=${m.groupValues[2]}"
+                }
+                if (finishRejectedRegex.containsMatchIn(entry)) {
+                    checks += "${turnTag}finish=REJECTED"
+                }
+            }
+
+            val raw = buildString {
+                appendLine("### [Compacted Epoch #$epochNumber: Turns $startTurn..$endTurn]")
+                appendLine("- Files read: ${formatBoundedItems(filesRead, MAX_SUMMARY_FILES)}")
+                appendLine("- Edits applied: ${formatBoundedItems(editsApplied, MAX_SUMMARY_EDITS)}")
+                append("- Checks: ${formatBoundedItems(checks, MAX_SUMMARY_CHECKS)}")
+            }
+            val budgetCap = minOf(MAX_HISTORY_ENTRY_CHARS, (maxHistoryChars / 2).coerceAtLeast(240))
+            val maxAllowed = minOf(budgetCap, (prefixChars - 1).coerceAtLeast(80))
+            return capHistoryEntry(raw, maxAllowed)
+        }
+
+        private fun mergeCheckpointBullets(
+            checkpoint: String,
+            filesRead: MutableSet<String>,
+            editsApplied: MutableSet<String>,
+            checks: MutableSet<String>,
+        ) {
+            for (line in checkpoint.lineSequence()) {
+                when {
+                    line.startsWith("- Files read:") -> parseBulletItems(line.removePrefix("- Files read:"), filesRead)
+                    line.startsWith("- Edits applied:") -> parseBulletItems(line.removePrefix("- Edits applied:"), editsApplied)
+                    line.startsWith("- Checks:") -> parseBulletItems(line.removePrefix("- Checks:"), checks)
+                }
+            }
+        }
+
+        private fun parseBulletItems(rawList: String, target: MutableSet<String>) {
+            val cleaned = rawList.trim().replace(Regex("""\s*\(\+\d+\s+more\)$"""), "")
+            if (cleaned.isEmpty() || cleaned == "none") return
+            for (item in cleaned.split(", ")) {
+                val trimmed = item.trim()
+                if (trimmed.isNotEmpty() && trimmed != "none") {
+                    target += trimmed
+                }
+            }
+        }
+
+        private fun formatBoundedItems(items: Set<String>, limit: Int): String {
+            if (items.isEmpty()) return "none"
+            val shown = items.take(limit).joinToString(", ")
+            val extra = items.size - limit
+            return if (extra > 0) "$shown (+$extra more)" else shown
+        }
+    }
+
     companion object {
         internal const val MAX_HISTORY_ENTRY_CHARS = 10_000
         private const val TRUNCATION_SUFFIX = "\n...[entry truncated]"
+
+        internal fun compactHistoryEpochIfNeeded(
+            history: MutableList<String>,
+            policy: ContextCompactionPolicy = ContextCompactionPolicy(),
+            currentEpoch: Int = 0,
+        ): EpochCompactionOutcome = EpochHistoryCompactor.compactIfNeeded(
+            history = history,
+            policy = policy,
+            currentEpoch = currentEpoch,
+        )
 
         internal fun evaluatePerfProofGate(
             beforeHotspots: PerformanceHotspotSummary,

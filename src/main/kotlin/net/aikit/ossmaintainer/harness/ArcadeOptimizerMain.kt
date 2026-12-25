@@ -93,7 +93,16 @@ data class OptimizerCliOptions(
     val ignoreCooldown: Boolean = false,
     val ruliteMode: String = "auto",
     val ruliteMcpBin: Path? = null,
+    val compactionEnabled: Boolean = true,
+    val compactMaxChars: Int = ContextCompactionPolicy.DEFAULT_MAX_HISTORY_CHARS,
+    val compactKeepRecent: Int = ContextCompactionPolicy.DEFAULT_KEEP_RECENT_TURNS,
 ) {
+    fun toCompactionPolicy(): ContextCompactionPolicy = ContextCompactionPolicy(
+        enabled = compactionEnabled,
+        maxHistoryChars = compactMaxChars,
+        keepRecentTurns = compactKeepRecent,
+    )
+
     companion object {
         val DEFAULT_FREE_GEMINI_MODELS = listOf(
             "gemini-helium",
@@ -135,8 +144,19 @@ data class OptimizerCliOptions(
             var ignoreCooldown = env("OSM_OPTIMIZE_IGNORE_COOLDOWN").equals("true", ignoreCase = true)
             var ruliteMode = env("OSM_RULITE_MODE")?.trim()?.lowercase()?.ifEmpty { null } ?: "auto"
             var ruliteMcpBin = env("OSM_RULITE_MCP_BIN")?.trim()?.takeIf { it.isNotEmpty() }?.let { Path.of(it) }
+            var compactionEnabled = when {
+                env("OSM_CONTEXT_COMPACT_ENABLED")?.trim()?.lowercase() in setOf("false", "0", "no", "off") -> false
+                env("OSM_NO_AUTO_COMPACT")?.trim()?.lowercase() in setOf("true", "1", "yes", "on") -> false
+                else -> true
+            }
+            var compactMaxChars = env("OSM_CONTEXT_COMPACT_MAX_CHARS")?.trim()?.toIntOrNull()
+                ?: ContextCompactionPolicy.DEFAULT_MAX_HISTORY_CHARS
+            var compactKeepRecent = env("OSM_CONTEXT_COMPACT_KEEP_RECENT")?.trim()?.toIntOrNull()
+                ?: ContextCompactionPolicy.DEFAULT_KEEP_RECENT_TURNS
 
-            for (arg in args) {
+            var i = 0
+            while (i < args.size) {
+                val arg = args[i]
                 when {
                     arg.startsWith("--target-dir=") -> targetDir = Path.of(arg.removePrefix("--target-dir="))
                     arg.startsWith("--target-repo=") -> targetRepo = RepoRef.parse(arg.removePrefix("--target-repo="))
@@ -156,14 +176,28 @@ data class OptimizerCliOptions(
                     arg == "--ignore-cooldown" -> ignoreCooldown = true
                     arg.startsWith("--rulite=") -> ruliteMode = arg.removePrefix("--rulite=").trim().lowercase()
                     arg.startsWith("--rulite-mcp-bin=") -> ruliteMcpBin = Path.of(arg.removePrefix("--rulite-mcp-bin="))
+                    arg.startsWith("--compact-max-chars=") -> compactMaxChars = arg.removePrefix("--compact-max-chars=").trim().toInt()
+                    arg == "--compact-max-chars" -> {
+                        require(i + 1 < args.size) { "--compact-max-chars requires a value" }
+                        compactMaxChars = args[++i].trim().toInt()
+                    }
+                    arg.startsWith("--compact-keep-recent=") -> compactKeepRecent = arg.removePrefix("--compact-keep-recent=").trim().toInt()
+                    arg == "--compact-keep-recent" -> {
+                        require(i + 1 < args.size) { "--compact-keep-recent requires a value" }
+                        compactKeepRecent = args[++i].trim().toInt()
+                    }
+                    arg == "--no-auto-compact" -> compactionEnabled = false
                     else -> throw IllegalArgumentException("Unknown argument: $arg")
                 }
+                i++
             }
             val resolvedDir = requireNotNull(targetDir) { "--target-dir=<path> (or OSM_OPTIMIZE_TARGET_DIR) is required" }
             val resolvedInstructions = instructionsPath ?: Path.of(goal.defaultInstructionsPath)
             require(targetRepo != RepoRef.UPSTREAM) { "Refusing to optimize upstream repository ${RepoRef.UPSTREAM}" }
             require(models.isNotEmpty()) { "models list must not be empty" }
             require(ruliteMode in setOf("auto", "off")) { "ruliteMode must be auto or off (got '$ruliteMode')" }
+            require(compactMaxChars >= 1) { "compactMaxChars must be >= 1 (got $compactMaxChars)" }
+            require(compactKeepRecent >= 1) { "compactKeepRecent must be >= 1 (got $compactKeepRecent)" }
             return OptimizerCliOptions(
                 targetDir = resolvedDir,
                 targetRepo = targetRepo,
@@ -182,6 +216,9 @@ data class OptimizerCliOptions(
                 ignoreCooldown = ignoreCooldown,
                 ruliteMode = ruliteMode,
                 ruliteMcpBin = ruliteMcpBin,
+                compactionEnabled = compactionEnabled,
+                compactMaxChars = compactMaxChars,
+                compactKeepRecent = compactKeepRecent,
             )
         }
     }
@@ -794,6 +831,7 @@ object ArcadeOptimizerMain {
                             rulite = ruliteEngine,
                             codeGraphHandle = codeGraphHandle,
                             goal = options.goal,
+                            compactionPolicy = options.toCompactionPolicy(),
                         ),
                     )
                     var finalMetric = res.metric
@@ -834,6 +872,7 @@ object ArcadeOptimizerMain {
                             "cycles=${finalMetric.cyclesBefore}->${finalMetric.cyclesAfter}, " +
                             "high=${finalMetric.highSmellsBefore}->${finalMetric.highSmellsAfter}, " +
                             "total=${finalMetric.smellsBefore}->${finalMetric.smellsAfter}, " +
+                            "compactions=${res.compactionsTriggered}, " +
                             "lesson=${res.distilledLesson ?: "(none)"}",
                     )
                     if (res.shouldRotateTarget && res.diagnosis != null) {
@@ -900,6 +939,9 @@ object ArcadeOptimizerMain {
                 val totalHit = runResults.sumOf { it.promptCacheHitTokens }
                 val totalMiss = runResults.sumOf { it.promptCacheMissTokens }
                 val totalCompletion = runResults.sumOf { it.completionTokens }
+                val totalCompactions = runResults.sumOf { it.compactionsTriggered }
+                val totalCompactedEntries = runResults.sumOf { it.compactedHistoryEntries }
+                val totalCharsSaved = runResults.sumOf { it.charsSavedByCompaction }
                 val cacheDenom = if (totalHit + totalMiss > 0) totalHit + totalMiss else totalPrompt
                 val hitRate = if (cacheDenom > 0) (totalHit.toDouble() * 100.0 / cacheDenom).coerceIn(0.0, 100.0) else 0.0
                 appendLine()
@@ -914,6 +956,9 @@ object ArcadeOptimizerMain {
                         totalPrompt,
                         totalCompletion,
                     ),
+                )
+                appendLine(
+                    "- **Epoch Context Compaction:** `compactions=$totalCompactions`, `compactedEntries=$totalCompactedEntries`, `charsSaved=$totalCharsSaved`",
                 )
                 appendLine()
                 appendLine("### Turn Trace (Latest Run)")
