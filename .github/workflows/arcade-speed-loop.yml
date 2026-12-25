@@ -21,7 +21,10 @@ on:
   repository_dispatch:
     types: [arcade-speed-loop]
   workflow_run:
-    workflows: ["Autonomous ARCADE Optimizer (Google Free Gemini + Embabel Harness)"]
+    workflows:
+      - "Autonomous ARCADE Optimizer (Google Free Gemini + Embabel Harness)"
+      - "Autonomous Performance-to-Limit Optimizer (Parallel Goal Lane)"
+      - "Autonomous Modern Java & Virtual-Thread Optimizer (Parallel Goal Lane)"
     types: [completed]
 
 permissions:

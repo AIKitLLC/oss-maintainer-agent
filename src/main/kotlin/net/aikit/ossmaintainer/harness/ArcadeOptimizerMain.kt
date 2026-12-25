@@ -70,6 +70,13 @@ import kotlin.system.exitProcess
 internal fun optimizerLlmBudget(maxTurns: Int, maxTasks: Int): Int =
     (maxTurns * maxTasks + 20).coerceAtMost(DailyBudgetGuard.HARD_MAX_LLM_CALLS_PER_DAY)
 
+internal fun metricForSkippedDuplicatePr(metric: HarnessRunMetric): HarnessRunMetric =
+    metric.copy(
+        outcome = HarnessRunMetric.OUTCOME_VERIFIED_DRY_RUN,
+        failureCategory = "duplicate_pr_skipped",
+        prUrl = "",
+    )
+
 /**
  * Selects at most [maxTasks] eligible tasks targeting DISTINCT Maven modules so one batch
  * never opens two colliding PRs inside the same module (e.g. #53 + #54 both in rag-core).
@@ -887,6 +894,7 @@ object ArcadeOptimizerMain {
                             openBranches = freshOpenBranches,
                         )
                         if (shouldSkipDuplicatePr(task, freshOpenBranches, freshBlockedModules)) {
+                            finalMetric = metricForSkippedDuplicatePr(finalMetric)
                             println("SKIPPING PR OPEN for ${task.taskId} (${task.module}): concurrent PR already open on branch or module.")
                         } else {
                             val prUrl = commitPushAndOpenPr(

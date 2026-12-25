@@ -508,6 +508,38 @@ class ArcadeEpochCompactionTest {
         assertNull(capturedRequests.first().promptCacheRetention)
     }
 
+    @Test
+    fun `metricForSkippedDuplicatePr rewrites PR_OPENED without URL to VERIFIED_DRY_RUN duplicate_pr_skipped`() {
+        val original = HarnessRunMetric(
+            runId = "r-dup",
+            timestamp = "2026-12-25T00:51:16Z",
+            instructionVersion = "v1",
+            model = "deepseek/deepseek-flash",
+            targetRepo = "AIKitLLC/embabel-agent",
+            module = "embabel-agent-api",
+            taskId = "perf-embabel-agent-api-validation",
+            taskType = "perf",
+            baseSha = "abc1234",
+            turnsUsed = 18,
+            llmCalls = 18,
+            compileFailures = 0,
+            spotlessFailures = 0,
+            cyclesBefore = 0,
+            cyclesAfter = 0,
+            smellsBefore = 0,
+            smellsAfter = 0,
+            highSmellsBefore = 0,
+            highSmellsAfter = 0,
+            outcome = HarnessRunMetric.OUTCOME_PR_OPENED,
+            prUrl = "",
+        )
+        val rewritten = net.aikit.ossmaintainer.harness.metricForSkippedDuplicatePr(original)
+        assertEquals(HarnessRunMetric.OUTCOME_VERIFIED_DRY_RUN, rewritten.outcome)
+        assertEquals("duplicate_pr_skipped", rewritten.failureCategory)
+        assertEquals("", rewritten.prUrl)
+        assertTrue(rewritten.succeeded)
+    }
+
     private fun initTempGitRepo(dir: Path) {
         git(dir, "init")
         git(dir, "config", "user.email", "test@example.com")
