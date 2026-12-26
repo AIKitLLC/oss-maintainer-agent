@@ -373,6 +373,37 @@ class OptimizerHardeningTest {
     }
 
     @Test
+    fun `formatLlmFailureCategory keeps primary and last fallback provider evidence within 280 chars`() {
+        val error = LlmProviderException(
+            provider = "deepseek>openrouter-free>google-gemini-free",
+            statusCode = null,
+            message = "All free LLM providers failed: " +
+                "deepseek/deepseek-flash=timeout | " +
+                "openrouter-free/nvidia/nemotron-3.5-super-vl:free=timeout | " +
+                "openrouter-free/z-ai/glm-5.3:free=HTTP 429 | " +
+                "openrouter-free/prime-intellect/intellect-4:free=HTTP 429 | " +
+                "openrouter-free/recursive/flint-v1.1:free=timeout | " +
+                "openrouter-free/google/gemma-4-31b-it:free=HTTP 429 | " +
+                "openrouter-free/google/gemma-4-26b-a4b-it:free=HTTP 429 | " +
+                "openrouter-free/openrouter/free=timeout | " +
+                "google-gemini-free/gemini-helium=HTTP 429 | " +
+                "google-gemini-free/gemini-3.8-flash=HTTP 429 | " +
+                "google-gemini-free/gemini-3.5-flash-lite=HTTP 429",
+        )
+
+        val category = ArcadeCodeOptimizerAgent.formatLlmFailureCategory(error)
+
+        assertTrue(category.startsWith("llm_error:All free LLM providers failed:"), category)
+        assertTrue(category.length <= InstructionRegistry.MAX_FAILURE_CATEGORY_CHARS, "length=${category.length}")
+        assertTrue(category.contains("deepseek/deepseek-flash=timeout"), "primary failure was lost: $category")
+        assertTrue(
+            category.contains("google-gemini-free/gemini-3.5-flash-lite=HTTP 429"),
+            "last-resort provider was lost: $category",
+        )
+        assertTrue(category.contains(" ... "), "middle-elision marker missing: $category")
+    }
+
+    @Test
     fun `finalizeTurnHistoryEntry commits only intact read_file observations and prevents truncated readCache poisoning`() {
         val readCache = mutableMapOf<String, Pair<Int, String>>()
         val header = "### Turn 1 (read_file, read_file)\nThought: batch read\n"

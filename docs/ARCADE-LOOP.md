@@ -112,18 +112,17 @@ The optimizer already ingests a JVM codegraph with the `rulite-mcp` sidecar (17k
 
 - `DEEPSEEK_API_KEY` adds a DeepSeek Flash API endpoint
   `https://api.deepseek.com/v1` ahead of OpenRouter and Gemini. Default model is `deepseek-flash`
-  (cheapest Muse: $0.07 input / $0.35 output per 1M tokens, cached input $0.002; pay-as-you-go,
-  so the Meta account needs a payment method before an API key can be created).
+  (1M context; usage is billed to the configured DeepSeek API account).
 - Configure the chain with the `deepseek_models` workflow input / `OSM_DEEPSEEK_MODELS` / `--deepseek-models`
   (comma-separated; defaults to `deepseek-flash`).
-- Meta Chat Completions is OpenAI-compatible but only accepts `json_schema` structured output
-  (not `json_object`), so this lane omits `response_format` and relies on the prompt's raw-JSON contract.
+- The adapter omits `response_format: json_object` for DeepSeek to avoid the provider's non-JSON
+  whitespace rewrite; callers rely on the prompt's raw-JSON contract.
 
-### 2026-12-19 — 256K Muse output + rulite-codegraph latest, version-gated installer
+### 2026-12-19 — 256K DeepSeek output + rulite-codegraph latest, version-gated installer
 
 - DeepSeek Chat Completions requests send `max_tokens: 262144` (256K) for `DeepSeekApi` turns
-  (was the 8192 request default). Muse Ember's max output is 524,288 tokens and its default
-  `reasoning_effort=max` counts reasoning tokens toward the cap.
+  (was the 8192 request default). DeepSeek accepts up to 393,216 output tokens; `262144` is the
+  adapter's safe cap.
 - `rulite-mcp` (rulite-codegraph) pin advanced `0eb9e802` → `335377d1`: new `graph_save`/`graph_load`/
   `graph_hotspots` ops plus codegraph conformance and ingest-speed fixes.
 - `scripts/build-rulite-mcp.sh` is now idempotent and version-gated: it reads `rulite-mcp --version`
@@ -144,6 +143,26 @@ Live telemetry (`harness/metrics.jsonl`, `n=226`, `v2=21/163 = 12.9%` pass rate;
 Prior wins confirmed in the same window:
 - `#72` (root-cause Maven diagnostics + `Companion.PREFIX` import rewrite + `429` 90s cooldown + 2–3 sub-package split rule): unlocked `embabel-agent#46` (`oci-genai-autoconfigure`) in **`20` turns** (vs `54` turns / `36` compile errors before).
 - `#75` (expanded discovery to `221..800`-entity high `Concern Overload` + compact `medium` + Colab T4 `max_length=6144` / `empty_cache()`): broke a 6-run idle spin (`06:28Z–11:18Z`, `Discovered 0` with `106–186s` wasted pre-install each) into `Discovered 30` and **`2/2` PRs (`#53` in `15t/174s`, `#54` in `49t/687s`)** on the very first run (`50623835295`).
+
+### 2026-12-26 — Prompt caching and KV-prefix epoch compaction
+
+The optimizer sends a deterministic per-goal/repo routing key for provider prompt caches
+(`prompt_caching.prompt_cache_key_prefix`, default `osm`). DeepSeek receives `user_id`;
+OpenRouter and custom OpenAI-compatible lanes receive `prompt_cache_key` plus optional `prompt_cache_retention`
+(`in_memory` or `24h`). Controls live in `registry.yaml` and `maintainers/<project>/maintainer.yaml`
+and are overridable with `OSM_PROMPT_CACHE_ENABLED`, `OSM_PROMPT_CACHE_RETENTION`, and
+`OSM_PROMPT_CACHE_KEY_PREFIX`.
+
+`context_compaction` keeps history append-only within an epoch. When `max_history_chars`
+(default `240000`) is exceeded, the non-tail prefix becomes a deterministic checkpoint and opens
+a new epoch; this intentionally resets the KV prefix once, while `keep_recent_turns` (default `4`)
+verbatim entries stay in place. The checkpoint keeps the newest facts when its bounded lists
+overflow (24 files/edits and 12 checks). Override with `OSM_CONTEXT_COMPACT_ENABLED`,
+`OSM_CONTEXT_COMPACT_MAX_CHARS`, `OSM_CONTEXT_COMPACT_KEEP_RECENT`, or the CLI flags
+`--no-auto-compact`, `--compact-max-chars`, and `--compact-keep-recent`. The `V05` simulation gate
+requires at least `95%` prefix-cache reuse; a compaction is a trade-off — fewer prompt tokens for
+one deliberate cache miss at the epoch boundary. Lessons distilled by multiple tasks in the same
+second receive disambiguated ids (`L-<stamp>-2`, ...), keeping learning provenance unique.
 
 ## Verify
 

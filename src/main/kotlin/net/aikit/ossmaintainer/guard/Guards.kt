@@ -223,4 +223,23 @@ object Redactor {
     /** Redacted, single-line, length-capped excerpt of untrusted text for logs. */
     fun excerpt(text: String, max: Int = 120): String =
         redact(text).replace(Regex("\\s+"), " ").take(max)
+
+    /**
+     * Redacted, single-line excerpt that keeps both ends when [text] exceeds [max].
+     *
+     * Provider fallback errors list the primary failure first and the last-resort provider last;
+     * a plain head-only excerpt hides precisely the fallback diagnostics needed to explain a run.
+     * The result is always at most [max] characters.
+     */
+    fun excerptHeadTail(text: String, max: Int = 120): String {
+        require(max >= 0) { "max must be >= 0" }
+        val normalized = redact(text).replace(Regex("\\s+"), " ")
+        if (normalized.length <= max) return normalized
+        val separator = " ... "
+        if (max <= separator.length) return normalized.take(max)
+        val remaining = max - separator.length
+        val headLength = (remaining * 3 + 4) / 5
+        val tailLength = remaining - headLength
+        return normalized.take(headLength) + separator + normalized.takeLast(tailLength)
+    }
 }

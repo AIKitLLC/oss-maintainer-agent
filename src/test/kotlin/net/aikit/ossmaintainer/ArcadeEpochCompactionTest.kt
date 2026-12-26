@@ -541,6 +541,47 @@ class ArcadeEpochCompactionTest {
     }
 
     @Test
+    fun `checkpoint keeps newest files edits and checks when the bounded fact lists overflow`() {
+        val policy = ContextCompactionPolicy(enabled = true, maxHistoryChars = 6_000, keepRecentTurns = 2)
+        val history = (1..30).map { turn ->
+            buildString {
+                appendLine("### Turn $turn (read_file, edit_file, run_maven, run_arcade)")
+                appendLine("Thought: step $turn")
+                appendLine("FILE: mod/F$turn.kt (lines 1..10 of 10)")
+                appendLine("[edit_file -> OK]")
+                appendLine("OK: Updated 'mod/F$turn.kt' (11 lines)")
+                appendLine("[run_maven -> ${if (turn % 2 == 0) "OK" else "FAIL"}]")
+                appendLine("[run_arcade -> FAIL]")
+                appendLine("x".repeat(120))
+            }
+        }.toMutableList()
+
+        val outcome = ArcadeCodeOptimizerAgent.compactHistoryEpochIfNeeded(history, policy, currentEpoch = 0)
+
+        assertTrue(outcome.compacted, "Expected the 30-turn history to exceed the compaction budget")
+        val checkpoint = history.first()
+        assertEquals(3, history.size, "checkpoint + keepRecentTurns=2 must remain")
+
+        // Files read / edits are capped at 24 newest (Turns 5..28); Turn 1 must be evicted first.
+        assertTrue(checkpoint.contains("mod/F28.kt"), checkpoint)
+        assertTrue(checkpoint.contains("edit:mod/F28.kt"), checkpoint)
+        assertFalse(checkpoint.contains("mod/F1.kt"), checkpoint)
+        assertFalse(checkpoint.contains("edit:mod/F1.kt"), checkpoint)
+
+        // Checks are capped at 12 newest (Turns 23..28); old Turn 1 checks must not crowd them out.
+        assertTrue(checkpoint.contains("T28:run_arcade=FAIL"), checkpoint)
+        assertTrue(checkpoint.contains("T28:run_maven=OK"), checkpoint)
+        assertFalse(checkpoint.contains("T1:run_maven=FAIL"), checkpoint)
+        assertFalse(checkpoint.contains("T1:run_arcade=FAIL"), checkpoint)
+
+        // The bounded lists still advertise how many older facts were elided, and stay legal.
+        assertTrue(checkpoint.contains("(+4 more)"), checkpoint)
+        assertTrue(checkpoint.contains("(+44 more)"), checkpoint)
+        assertTrue(checkpoint.length <= ArcadeCodeOptimizerAgent.MAX_HISTORY_ENTRY_CHARS)
+        assertTrue(ArcadeCodeOptimizerAgent.EpochHistoryCompactor.totalHistoryChars(history) <= policy.maxHistoryChars)
+    }
+
+    @Test
     fun `default 240k maxHistoryChars compacts 49-turn 8k-char run in 1-2 epochs`() {
         val policy = ContextCompactionPolicy()
         assertEquals(240_000, policy.maxHistoryChars)
