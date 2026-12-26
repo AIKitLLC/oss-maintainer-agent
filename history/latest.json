@@ -6,16 +6,16 @@
     "ahead" : 193,
     "behind" : 4,
     "inSync" : false,
-    "checkedAt" : "2026-12-26T01:00:44.547552252Z"
+    "checkedAt" : "2026-12-26T01:20:42.739012821Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-26T01:00:45.572201897Z",
+    "checkedAt" : "2026-12-26T01:20:43.739574309Z",
     "recentCiRuns" : [ {
       "id" : 51874308712,
       "workflowName" : "CI (full)",
-      "status" : "queued",
-      "conclusion" : null,
+      "status" : "completed",
+      "conclusion" : "success",
       "createdAt" : "2026-12-26T00:59:05Z",
       "url" : "https://github.com/AIKitLLC/embabel-agent/actions/runs/51874308712"
     }, {
@@ -884,7 +884,7 @@
       "url" : "https://github.com/AIKitLLC/embabel-agent/pull/71"
     } ]
   },
-  "triagedCount" : 60,
+  "triagedCount" : 59,
   "items" : [ {
     "rank" : 1,
     "number" : 1813,
@@ -1374,12 +1374,12 @@
     "number" : 1585,
     "url" : "https://github.com/embabel/embabel-agent/issues/1585",
     "kind" : "OTHER",
-    "score" : 0.2995348837209303,
+    "score" : 0.2963636363636364,
     "commentCount" : 18,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Design: Capability-based model abstraction",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=1.00: This issue is a large design proposal for a capability-based model abstraction arc", "updated 13 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=1.00: This issue is a large design proposal for a capability-based model abstraction arc", "updated 14 day(s) ago" ]
   }, {
     "rank" : 46,
     "number" : 2037,
@@ -1525,17 +1525,6 @@
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a feature request and architectural proposal to support multiple credentia", "updated 63 day(s) ago" ]
   }, {
     "rank" : 59,
-    "number" : 42,
-    "url" : "https://github.com/embabel/embabel-agent/issues/42",
-    "kind" : "OTHER",
-    "score" : 0.2135714285714286,
-    "commentCount" : 2,
-    "injectionSuspected" : false,
-    "coveredByForkPr" : null,
-    "titleExcerpt" : "Multimodal output support",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Multimodal output support is a large feature request for the framework.)", "updated 82 day(s) ago" ]
-  }, {
-    "rank" : 60,
     "number" : 2208,
     "url" : "https://github.com/embabel/embabel-agent/issues/2208",
     "kind" : "OTHER",
@@ -1559,11 +1548,11 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-26T01:02:48.063640989Z",
-    "durationMs" : 129570,
-    "cacheHits" : 17,
+    "completedAt" : "2026-12-26T01:22:45.154018078Z",
+    "durationMs" : 127401,
+    "cacheHits" : 16,
     "cacheMisses" : 40,
-    "cacheHitRate" : 0.2982456140350877,
+    "cacheHitRate" : 0.2857142857142857,
     "cacheEntries" : 144,
     "llmCallsUsed" : 41,
     "maxLlmCallsPerDay" : 100,
@@ -1575,16 +1564,16 @@
     "rolling30d" : {
       "windowDays" : 30,
       "runCount" : 501,
-      "p50DurationMs" : 66834,
+      "p50DurationMs" : 66841,
       "p95DurationMs" : 127946,
-      "avgCacheHitRate" : 0.6326940703659311,
-      "totalLlmCallsUsed" : 10729,
-      "totalLlmCallsSaved" : 18152,
+      "avgCacheHitRate" : 0.6313766966331746,
+      "totalLlmCallsUsed" : 10766,
+      "totalLlmCallsSaved" : 18114,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 163801.44,
-      "projectedMonthlyGibSeconds" : 81900.72,
-      "freeTierVcpuPercent" : 91.0008,
-      "freeTierGibPercent" : 22.7502,
+      "projectedMonthlyVcpuSeconds" : 163816.56,
+      "projectedMonthlyGibSeconds" : 81908.28,
+      "freeTierVcpuPercent" : 91.0092,
+      "freeTierGibPercent" : 22.7523,
       "budgetWarning" : true
     }
   },
@@ -1637,7 +1626,7 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-26T01:00:43.920951421Z",
+    "checkedAt" : "2026-12-26T01:20:42.173003034Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-,auto/fix-",
     "scannedOpenPrs" : 1,
