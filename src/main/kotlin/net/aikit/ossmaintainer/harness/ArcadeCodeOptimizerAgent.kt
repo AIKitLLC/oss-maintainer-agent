@@ -397,7 +397,7 @@ class ArcadeCodeOptimizerAgent(
                     onCall = { llmCalls++ },
                 )
             } catch (e: Exception) {
-                failureCategory = "llm_error:${Redactor.excerpt(e.message ?: e.javaClass.simpleName, 270)}"
+                failureCategory = formatLlmFailureCategory(e)
                 outcome = HarnessRunMetric.OUTCOME_FAILED_LLM
                 turnLog += "Turn $turn: LLM error: $failureCategory"
                 logTurnHeartbeat(turn, request.maxTurns, request.task.taskId, "llm_error")
@@ -1305,8 +1305,10 @@ class ArcadeCodeOptimizerAgent(
 
         private fun formatBoundedItems(items: Set<String>, limit: Int): String {
             if (items.isEmpty()) return "none"
-            val shown = items.take(limit).joinToString(", ")
-            val extra = items.size - limit
+            // Keep the newest facts: in chronological insertion order the latest entries are
+            // the most useful when the planner resumes after an epoch compaction.
+            val extra = (items.size - limit).coerceAtLeast(0)
+            val shown = items.drop(extra).joinToString(", ")
             return if (extra > 0) "$shown (+$extra more)" else shown
         }
     }
@@ -1314,6 +1316,17 @@ class ArcadeCodeOptimizerAgent(
     companion object {
         internal const val MAX_HISTORY_ENTRY_CHARS = 10_000
         private const val TRUNCATION_SUFFIX = "\n...[entry truncated]"
+
+        /**
+         * Formats an LLM failure for [HarnessRunMetric.failureCategory] without losing the
+         * last-resort provider at the tail of a multi-provider fallback error. The result stays
+         * within [InstructionRegistry.MAX_FAILURE_CATEGORY_CHARS], matching the persisted schema.
+         */
+        internal fun formatLlmFailureCategory(error: Throwable): String {
+            val prefix = "llm_error:"
+            val raw = error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
+            return prefix + Redactor.excerptHeadTail(raw, InstructionRegistry.MAX_FAILURE_CATEGORY_CHARS - prefix.length)
+        }
 
         internal fun compactHistoryEpochIfNeeded(
             history: MutableList<String>,

@@ -251,7 +251,7 @@ data class RepoPair(
  * Loader and strict validator for `registry.yaml`, the single Source of Truth for the
  * 7 multi-repo upstream/fork pairs, language adapters, 12 Vital Gates, Extended & Custom
  * Gates, `rul-codegraph` MCP config, self-dogfooding policy, AI Kit Studio MCP v2 config,
- * default Meta Model API LLM provider config, Guild channels, state paths, branch patterns,
+ * default DeepSeek Flash LLM provider config, Guild channels, state paths, branch patterns,
  * and merge/upstream governance policy.
  *
  * Uses SnakeYAML's [SafeConstructor] (transitive compile dependency via `spring-boot-starter`)

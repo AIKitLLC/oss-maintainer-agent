@@ -188,7 +188,16 @@ object InstructionRegistry {
             val normalizedNew = normalizeForDedup(cleanedRule)
             val duplicate = updated.any { normalizeForDedup(it.rule) == normalizedNew }
             if (!duplicate) {
-                val id = "L-${now.epochSecond % 100_000}"
+                // Two tasks in one run share the same clock instant; a bare epoch suffix would
+                // mint duplicate ids and make lesson provenance ambiguous. Disambiguate against
+                // the already-updated list so each distilled rule has a stable unique id.
+                val baseId = "L-${now.epochSecond % 100_000}"
+                var id = baseId
+                var collision = 2
+                while (updated.any { it.id == id }) {
+                    id = "$baseId-$collision"
+                    collision++
+                }
                 updated += HarnessLesson(
                     id = id,
                     rule = cleanedRule,

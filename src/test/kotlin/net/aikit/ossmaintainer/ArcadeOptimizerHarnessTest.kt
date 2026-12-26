@@ -63,6 +63,30 @@ class ArcadeOptimizerHarnessTest {
     }
 
     @Test
+    fun `evolveLessons assigns unique ids to multiple rules distilled at the same instant`() {
+        val t0 = Instant.parse("2026-12-26T08:30:00Z")
+        val first = InstructionRegistry.evolveLessons(
+            existing = emptyList(),
+            runSucceeded = true,
+            newRule = "Run targeted Maven tests before the full module verification gate.",
+            newCategory = "strategy",
+            now = t0,
+        )
+        val both = InstructionRegistry.evolveLessons(
+            existing = first,
+            runSucceeded = true,
+            newRule = "Prefer one-way package dependencies when splitting a Kotlin concern.",
+            newCategory = "architecture",
+            now = t0,
+        )
+
+        assertEquals(2, both.size)
+        assertEquals(2, both.map { it.id }.toSet().size, "same-instant lessons must not share an id: ${both.map { it.id }}")
+        assertTrue(both.all { it.id.startsWith("L-") })
+        assertEquals(2, InstructionRegistry.parseLessons(InstructionRegistry.serializeLessons(both)).map { it.id }.toSet().size)
+    }
+
+    @Test
     fun `computes instruction version scorecard and adaptive failure cooldown`() {
         val m1 = HarnessRunMetric(
             runId = "r1",

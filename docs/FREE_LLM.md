@@ -17,7 +17,7 @@ Because `oss-maintainer-agent` only processes **public Apache-2.0 issues and pub
 - **Endpoint**: `https://api.deepseek.com/v1/chat/completions` (OpenAI-compatible; override via `OSM_DEEPSEEK_BASE_URL`).
 - **Credentials**: `DEEPSEEK_API_KEY`.
 - **Model chain**: `deepseek-flash` default (`OSM_DEEPSEEK_MODELS` comma-separated chain, e.g. `deepseek-flash`).
-- **Wire contract**: Sends `max_tokens: 262144` (256K output cap, accommodating Muse reasoning tokens) and **strictly omits `response_format: json_object`** (Meta only accepts `json_schema`, so all callers rely on the prompt's raw-JSON contract).
+- **Wire contract**: Sends `max_tokens: 262144` (256K safe output cap; the DeepSeek endpoint accepts up to 393,216) and **strictly omits `response_format: json_object`** to avoid DeepSeek's U+0020 whitespace rewrite on non-JSON prompts; all callers rely on the prompt's raw-JSON contract.
 - **SSOT**: Declared in [`registry.yaml`](../registry.yaml) (`llm_provider`) and all 7 `maintainers/<project>/maintainer.yaml` configs; wired into Kotlin (`FreeLlmProviders.DEFAULT_ORDER` / `LlmProviderEndpoint.DeepSeekApi`), JVM (`DeepSeekFlashLlmClient.java`), TypeScript (`deepseek-flash-client.ts`), and Python (`deepseek_llm.py`).
 - When `DEEPSEEK_API_KEY` is unset, `FallbackFreeLlmPort` proceeds cleanly to the free-tier fallbacks below (or pure deterministic $0 rules when no keys are configured).
 
@@ -68,5 +68,5 @@ All providers below are wired into `FreeLlmProviders.fromEnv(...)` behind `Guard
    - `SKIP_LABELS` (`vulnerability`, `design`, `waiting-for-triage`) and all PRs are never sent to the LLM.
    - Issues already matching `LABEL_ALLOWLIST` skip the LLM ($0).
    - Deterministic `injectionSuspected` detection still runs on every issue, demotes ×0.5, and flags `HUMAN REVIEW REQUIRED`.
-4. **Shared rate cap + daily ceiling:** Every LLM call passes `OutboundGate(OutboundKind.LLM)` (shared 20/min cap, hard max 30/min, kill-switch checked first) AND `DailyBudgetGuard` (default 50 calls/UTC day, hard max 200).
+4. **Shared rate cap + daily ceiling:** Every LLM call passes `OutboundGate(OutboundKind.LLM)` (shared 20/min cap, hard max 30/min, kill-switch checked first) AND `DailyBudgetGuard` (default 50 calls/UTC day, hard max 300).
 5. **Secret redaction:** `Redactor` strips GitHub tokens, `Authorization` headers, `x-goog-api-key`, `?key=` query params, `AIza...`, `nvapi-...`, `sk-or-v1-...`, `gsk_...`, and `sk-...`.
