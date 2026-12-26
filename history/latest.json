@@ -6,11 +6,11 @@
     "ahead" : 194,
     "behind" : 4,
     "inSync" : false,
-    "checkedAt" : "2026-12-26T03:40:48.143058580Z"
+    "checkedAt" : "2026-12-26T04:00:46.743104202Z"
   },
   "forkHealth" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-26T03:40:49.135057192Z",
+    "checkedAt" : "2026-12-26T04:00:47.656237781Z",
     "recentCiRuns" : [ {
       "id" : 51890866257,
       "workflowName" : "Build",
@@ -884,7 +884,7 @@
       "url" : "https://github.com/AIKitLLC/embabel-agent/pull/84"
     } ]
   },
-  "triagedCount" : 59,
+  "triagedCount" : 60,
   "items" : [ {
     "rank" : 1,
     "number" : 1813,
@@ -1462,23 +1462,23 @@
     "number" : 2292,
     "url" : "https://github.com/embabel/embabel-agent/issues/2292",
     "kind" : "OTHER",
-    "score" : 0.2616949152542373,
+    "score" : 0.26,
     "commentCount" : 2,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Interactive Embabel agents for 2.0 with AG-UI, A2UI, and MCP Apps",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This issue proposes a large feature architecture for interactive Embabel agents in", "updated 29 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: This issue proposes a large feature architecture for interactive Embabel agents in", "updated 30 day(s) ago" ]
   }, {
     "rank" : 54,
     "number" : 2271,
     "url" : "https://github.com/embabel/embabel-agent/issues/2271",
     "kind" : "OTHER",
-    "score" : 0.25230769230769234,
+    "score" : 0.25090909090909097,
     "commentCount" : 0,
     "injectionSuspected" : false,
     "coveredByForkPr" : null,
     "titleExcerpt" : "Make thinking() and streaming() on PromptRunner say what they do, before 2.0.0",
-    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes API improvements and design changes for PromptRunner before version 2.0.0", "updated 35 day(s) ago" ]
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Proposes API improvements and design changes for PromptRunner before version 2.0.0", "updated 36 day(s) ago" ]
   }, {
     "rank" : 55,
     "number" : 2211,
@@ -1525,6 +1525,17 @@
     "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.95: This is a feature request and architectural proposal to support multiple credentia", "updated 64 day(s) ago" ]
   }, {
     "rank" : 59,
+    "number" : 42,
+    "url" : "https://github.com/embabel/embabel-agent/issues/42",
+    "kind" : "OTHER",
+    "score" : 0.2135714285714286,
+    "commentCount" : 2,
+    "injectionSuspected" : false,
+    "coveredByForkPr" : null,
+    "titleExcerpt" : "Multimodal output support",
+    "reasons" : [ "kind=OTHER (semantic via google-gemini-free/gemini-3.5-flash-lite, conf=0.90: Multimodal output support is a large feature request for the framework.)", "updated 82 day(s) ago" ]
+  }, {
+    "rank" : 60,
     "number" : 2208,
     "url" : "https://github.com/embabel/embabel-agent/issues/2208",
     "kind" : "OTHER",
@@ -1548,11 +1559,11 @@
     "dryRun" : true
   },
   "telemetry" : {
-    "completedAt" : "2026-12-26T03:42:51.394876361Z",
-    "durationMs" : 129361,
-    "cacheHits" : 16,
+    "completedAt" : "2026-12-26T04:02:48.790759267Z",
+    "durationMs" : 128373,
+    "cacheHits" : 17,
     "cacheMisses" : 40,
-    "cacheHitRate" : 0.2857142857142857,
+    "cacheHitRate" : 0.2982456140350877,
     "cacheEntries" : 144,
     "llmCallsUsed" : 41,
     "maxLlmCallsPerDay" : 100,
@@ -1564,16 +1575,16 @@
     "rolling30d" : {
       "windowDays" : 30,
       "runCount" : 501,
-      "p50DurationMs" : 67099,
-      "p95DurationMs" : 128032,
-      "avgCacheHitRate" : 0.6225177242425312,
-      "totalLlmCallsUsed" : 11012,
-      "totalLlmCallsSaved" : 17854,
+      "p50DurationMs" : 67119,
+      "p95DurationMs" : 128051,
+      "avgCacheHitRate" : 0.6214595605093295,
+      "totalLlmCallsUsed" : 11042,
+      "totalLlmCallsSaved" : 17824,
       "projectedRunsPerMonth" : 2160,
-      "projectedMonthlyVcpuSeconds" : 164373.84,
-      "projectedMonthlyGibSeconds" : 82186.92,
-      "freeTierVcpuPercent" : 91.3188,
-      "freeTierGibPercent" : 22.8297,
+      "projectedMonthlyVcpuSeconds" : 164417.04,
+      "projectedMonthlyGibSeconds" : 82208.52,
+      "freeTierVcpuPercent" : 91.3428,
+      "freeTierGibPercent" : 22.8357,
       "budgetWarning" : true
     }
   },
@@ -1626,7 +1637,7 @@
   "recentRunsCount" : 10,
   "forkPrReview" : {
     "fork" : "AIKitLLC/embabel-agent",
-    "checkedAt" : "2026-12-26T03:40:47.318983324Z",
+    "checkedAt" : "2026-12-26T04:00:45.896449164Z",
     "autoMergeEnabled" : true,
     "branchPrefix" : "auto/arcade-,auto/fix-",
     "scannedOpenPrs" : 1,
