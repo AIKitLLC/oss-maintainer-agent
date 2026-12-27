@@ -42,6 +42,9 @@ enum class WriteOp {
     /** Squash-merge an audited, 4/4-CI-green automated fork PR and clean up its branch. Target must be [RepoRef.FORK]. */
     MERGE_FORK_PR,
 
+    /** Close a stale blocked automated fork PR after TTL so it cannot deadlock module optimization. Target must be in `allowedPrRepos`. */
+    CLOSE_STALE_FORK_PR,
+
     /** Update the single status dashboard issue on [RepoRef.AGENT_REPO] only. */
     UPDATE_AGENT_STATUS_ISSUE,
 
@@ -82,6 +85,7 @@ class WriteGuard(
             WriteOp.REVIEW_FORK_PR,
             WriteOp.MARK_FORK_PR_READY,
             WriteOp.MERGE_FORK_PR,
+            WriteOp.CLOSE_STALE_FORK_PR,
             -> if (target !in allowedPrRepos) {
                 throw WriteBlocked("$op is only allowed on $allowedPrRepos, not $target")
             }
