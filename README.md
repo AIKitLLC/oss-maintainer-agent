@@ -1,5 +1,7 @@
 # oss-maintainer-agent
 
+> **Onboard via your AI agent:** Feed [`https://github-atlas.com/onboard.md`](https://github-atlas.com/onboard.md) into Claude Code, Codex, Cursor, or ChatGPT (or [try zero-secret OIDC onboarding](https://github-atlas.com/contribute.html?utm_source=github)) — it guides you to the right workflow for your repo.
+
 A GOAP maintainer agent **built on the [Embabel Agent Framework](https://github.com/embabel/embabel-agent)** (Kotlin, JDK 21).
 Not affiliated with Embabel.
 
