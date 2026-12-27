@@ -59,6 +59,7 @@ class ForkPrReviewMergeAgentTest {
         val postedReviews = mutableListOf<Triple<Int, Boolean, String>>()
         val markedReadyNodeIds = mutableListOf<String>()
         val mergedPrs = mutableListOf<Pair<Int, String>>()
+        val closedPrs = mutableListOf<Pair<Int, String>>()
         val deletedBranches = mutableListOf<String>()
 
         override fun listOpenPullRequests(repo: RepoRef, limit: Int): List<ForkPrDetail> = prs.take(limit)
@@ -79,6 +80,9 @@ class ForkPrReviewMergeAgentTest {
         override fun squashMergePr(repo: RepoRef, prNumber: Int, headSha: String, commitTitle: String) {
             mergedPrs += prNumber to headSha
         }
+        override fun closePr(repo: RepoRef, prNumber: Int, commentBody: String) {
+            closedPrs += prNumber to commentBody
+        }
         override fun deleteBranch(repo: RepoRef, branchName: String, allowedPrefix: String) {
             deletedBranches += branchName
         }
@@ -94,6 +98,7 @@ class ForkPrReviewMergeAgentTest {
         authorLogin: String = "tuannx",
         mergeable: Boolean? = true,
         mergeableState: String? = "clean",
+        updatedAt: Instant = Instant.parse("2026-12-08T16:16:00Z"),
     ) = ForkPrDetail(
         number = number,
         nodeId = "PR_kwDO_test_$number",
@@ -109,7 +114,7 @@ class ForkPrReviewMergeAgentTest {
         mergeable = mergeable,
         mergeableState = mergeableState,
         url = "https://github.com/AIKitLLC/embabel-agent/pull/$number",
-        updatedAt = Instant.parse("2026-12-08T16:16:00Z"),
+        updatedAt = updatedAt,
     )
 
     private fun allGreenJobs(): List<ForkCiJob> =
@@ -640,4 +645,100 @@ class ForkPrReviewMergeAgentTest {
         assertTrue(javaWf.contains("types: [java-modern-optimize]"))
         assertFalse(javaWf.contains("types: [java-modern-optimize, arcade-optimize]"))
     }
+
+    @Test
+    fun `auto-closes stale already-audited BLOCKED PRs after TTL and respects safety guards`() {
+        val failingJobs = ForkPrReviewRequest.DEFAULT_REQUIRED_CI_JOBS.map { name ->
+            ForkCiJob(
+                name = name,
+                status = "completed",
+                conclusion = if (name == "Maven verify (JDK 21)") "failure" else "success",
+                workflowName = "CI",
+                htmlUrl = "https://example.test/job",
+            )
+        }
+        val markerFor = { sha: String -> setOf(ForkPrReviewMergeAgent.auditMarker(sha, ForkPrAuditStatus.BLOCKED_CI_FAILED.name)) }
+
+        // 1. Fresh (< 4h) already-audited BLOCKED_CI_FAILED PR stays open
+        val freshPr = samplePr(number = 191, draft = false, updatedAt = fixedClock.instant().minusSeconds(2 * 3600))
+        val freshPort = FakeForkPrPort(
+            prs = mutableListOf(freshPr),
+            filesByPr = mutableMapOf(191 to cleanKotlinFiles()),
+            jobsBySha = mutableMapOf(freshPr.headSha to failingJobs),
+            markersByPr = mutableMapOf(191 to markerFor(freshPr.headSha)),
+        )
+        val freshOutcome = ForkPrReviewMergeAgent(freshPort, killOff, clock = fixedClock)
+            .reviewAll(ForkPrReviewRequest(autoMerge = true)).outcomes.single()
+        assertEquals(ForkPrExecutionAction.BLOCKED, freshOutcome.actionTaken)
+        assertTrue(freshPort.closedPrs.isEmpty())
+        assertTrue(freshPort.deletedBranches.isEmpty())
+
+        // 2. Stale (>= 4h) already-audited BLOCKED_CI_FAILED PR with autoMerge=true is closed and branch deleted
+        val stalePr = samplePr(number = 190, draft = false, updatedAt = fixedClock.instant().minusSeconds(5 * 3600))
+        val stalePort = FakeForkPrPort(
+            prs = mutableListOf(stalePr),
+            filesByPr = mutableMapOf(190 to cleanKotlinFiles()),
+            jobsBySha = mutableMapOf(stalePr.headSha to failingJobs),
+            markersByPr = mutableMapOf(190 to markerFor(stalePr.headSha)),
+        )
+        val staleOutcome = ForkPrReviewMergeAgent(stalePort, killOff, clock = fixedClock)
+            .reviewAll(ForkPrReviewRequest(autoMerge = true)).outcomes.single()
+        assertEquals(ForkPrExecutionAction.CLOSED_STALE, staleOutcome.actionTaken)
+        assertTrue(staleOutcome.branchDeleted)
+        assertEquals(1, stalePort.closedPrs.size)
+        assertTrue(stalePort.closedPrs.single().second.contains("osm-pr-stale-close:"))
+        assertEquals(listOf(stalePr.headRef), stalePort.deletedBranches)
+
+        // 3. BLOCKED_SCOPE PR older than 24h is NEVER auto-closed
+        val scopePr = samplePr(
+            number = 192,
+            draft = false,
+            authorLogin = "external-user",
+            updatedAt = fixedClock.instant().minusSeconds(24 * 3600),
+        )
+        val scopePort = FakeForkPrPort(
+            prs = mutableListOf(scopePr),
+            filesByPr = mutableMapOf(192 to cleanKotlinFiles()),
+            jobsBySha = mutableMapOf(scopePr.headSha to failingJobs),
+            markersByPr = mutableMapOf(192 to setOf(ForkPrReviewMergeAgent.auditMarker(scopePr.headSha, ForkPrAuditStatus.BLOCKED_SCOPE.name))),
+        )
+        val scopeOutcome = ForkPrReviewMergeAgent(scopePort, killOff, clock = fixedClock)
+            .reviewAll(ForkPrReviewRequest(autoMerge = true)).outcomes.single()
+        assertEquals(ForkPrAuditStatus.BLOCKED_SCOPE, scopeOutcome.auditStatus)
+        assertEquals(ForkPrExecutionAction.BLOCKED, scopeOutcome.actionTaken)
+        assertTrue(scopePort.closedPrs.isEmpty())
+
+        // 4. Stale PR is NOT closed when autoMerge=false or staleBlockedTtlHours=0
+        val noAutoOutcome = ForkPrReviewMergeAgent(stalePort.copyForReuse(stalePr, failingJobs, markerFor(stalePr.headSha)), killOff, clock = fixedClock)
+            .reviewAll(ForkPrReviewRequest(autoMerge = false)).outcomes.single()
+        assertEquals(ForkPrExecutionAction.BLOCKED, noAutoOutcome.actionTaken)
+        val disabledPort = FakeForkPrPort(
+            prs = mutableListOf(stalePr),
+            filesByPr = mutableMapOf(190 to cleanKotlinFiles()),
+            jobsBySha = mutableMapOf(stalePr.headSha to failingJobs),
+            markersByPr = mutableMapOf(190 to markerFor(stalePr.headSha)),
+        )
+        val disabledOutcome = ForkPrReviewMergeAgent(disabledPort, killOff, clock = fixedClock)
+            .reviewAll(ForkPrReviewRequest(autoMerge = true, staleBlockedTtlHours = 0L)).outcomes.single()
+        assertEquals(ForkPrExecutionAction.BLOCKED, disabledOutcome.actionTaken)
+        assertTrue(disabledPort.closedPrs.isEmpty())
+
+        // 5. WriteGuard locks CLOSE_STALE_FORK_PR to allowedPrRepos and rejects dryRun & UPSTREAM
+        val dryGuard = WriteGuard(OssMaintainerSettings(dryRun = true), killOff)
+        assertThrows<WriteBlocked> { dryGuard.authorize(WriteOp.CLOSE_STALE_FORK_PR, RepoRef.FORK) }
+        val liveGuard = WriteGuard(OssMaintainerSettings(dryRun = false), killOff)
+        assertThrows<WriteBlocked> { liveGuard.authorize(WriteOp.CLOSE_STALE_FORK_PR, RepoRef.UPSTREAM) }
+        assertDoesNotThrow { liveGuard.authorize(WriteOp.CLOSE_STALE_FORK_PR, RepoRef.FORK) }
+    }
+
+    private fun FakeForkPrPort.copyForReuse(
+        pr: ForkPrDetail,
+        jobs: List<ForkCiJob>,
+        markers: Set<String>,
+    ) = FakeForkPrPort(
+        prs = mutableListOf(pr),
+        filesByPr = mutableMapOf(pr.number to cleanKotlinFiles()),
+        jobsBySha = mutableMapOf(pr.headSha to jobs),
+        markersByPr = mutableMapOf(pr.number to markers),
+    )
 }

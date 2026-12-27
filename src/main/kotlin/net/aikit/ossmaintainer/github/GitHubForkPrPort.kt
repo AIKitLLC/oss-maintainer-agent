@@ -82,6 +82,7 @@ interface GitHubForkPrPort {
     fun postPrReview(repo: RepoRef, prNumber: Int, headSha: String, body: String, approve: Boolean)
     fun markPrReadyForReview(repo: RepoRef, prNodeId: String)
     fun squashMergePr(repo: RepoRef, prNumber: Int, headSha: String, commitTitle: String)
+    fun closePr(repo: RepoRef, prNumber: Int, commentBody: String)
     fun deleteBranch(repo: RepoRef, branchName: String, allowedPrefix: String)
 }
 
@@ -284,6 +285,26 @@ class GitHubRestForkPrPort(
                 "sha" to headSha,
                 "merge_method" to "squash",
             ),
+        )
+    }
+
+    override fun closePr(repo: RepoRef, prNumber: Int, commentBody: String) {
+        writeGuard.authorize(WriteOp.CLOSE_STALE_FORK_PR, repo)
+        val token = resolveWriteToken(repo)
+        val safeBody = Redactor.redact(commentBody).take(MAX_BODY_CHARS)
+        val commentUri = URI.create("$normalizedBaseUrl/repos/${repo.owner}/${repo.name}/issues/$prNumber/comments")
+        sendJsonChecked(
+            method = "POST",
+            uri = commentUri,
+            token = token,
+            payload = mapOf("body" to safeBody),
+        )
+        val prUri = URI.create("$normalizedBaseUrl/repos/${repo.owner}/${repo.name}/pulls/$prNumber")
+        sendJsonChecked(
+            method = "PATCH",
+            uri = prUri,
+            token = token,
+            payload = mapOf("state" to "closed"),
         )
     }
 

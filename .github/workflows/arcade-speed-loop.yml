@@ -84,15 +84,17 @@ jobs:
               -H "Accept: application/vnd.github+json" "${url}"
           }
           PRS_JSON="$(gh_curl "https://api.github.com/repos/AIKitLLC/embabel-agent/pulls?state=open&per_page=30")"
-          MATCHING="$(printf '%s' "${PRS_JSON}" | jq -r '.[] | select(.head.ref | startswith("auto/arcade-") or startswith("auto/fix-") or startswith("auto/perf-") or startswith("auto/java-")) | "\(.number) \(.head.sha)"')"
+          MATCHING="$(printf '%s' "${PRS_JSON}" | jq -r '.[] | select(.head.ref | startswith("auto/arcade-") or startswith("auto/fix-") or startswith("auto/perf-") or startswith("auto/java-")) | "\(.number) \(.head.sha) \(.updated_at)"')"
           if [ -z "${MATCHING}" ]; then
             echo "Open matching PRs on AIKitLLC/embabel-agent: 0"
             echo "has_ready_pr=false" >> "${GITHUB_OUTPUT}"
             exit 0
           fi
+          STALE_BLOCKED_TTL_SECONDS=14400
+          NOW_EPOCH="$(date -u +%s)"
           ready_count=0
           total_count=0
-          while read -r pr_num head_sha; do
+          while read -r pr_num head_sha updated_at; do
             [ -z "${pr_num}" ] && continue
             total_count=$((total_count + 1))
             RUNS_JSON="$(gh_curl "https://api.github.com/repos/AIKitLLC/embabel-agent/commits/${head_sha}/check-runs?per_page=100")"
@@ -117,6 +119,13 @@ jobs:
                   )
                 )] | length')"
               if [ "${PERM_BLOCKED}" -gt 0 ]; then
+                updated_epoch="$(date -u -d "${updated_at}" +%s 2>/dev/null || echo "${NOW_EPOCH}")"
+                age_sec=$((NOW_EPOCH - updated_epoch))
+                if [ "${age_sec}" -ge "${STALE_BLOCKED_TTL_SECONDS}" ]; then
+                  echo "PR #${pr_num} (${short_sha}): stale BLOCKED >=4h — waking speed-loop to auto-close"
+                  ready_count=$((ready_count + 1))
+                  continue
+                fi
                 echo "PR #${pr_num} (${short_sha}): already audited BLOCKED — skipping"
                 continue
               fi
@@ -246,37 +255,48 @@ jobs:
           merged_perf=$(grep -cE -- "\(auto/perf-.*-> MERGED \(" "${ALL_LOG}" || true)
           merged_java=$(grep -cE -- "\(auto/java-.*-> MERGED \(" "${ALL_LOG}" || true)
           merged_arcade=$(grep -cE -- "\(auto/(arcade|fix)-.*-> MERGED \(" "${ALL_LOG}" || true)
+          closed_stale=$(grep -c -- "-> CLOSED_STALE (" "${ALL_LOG}" || true)
+          closed_perf=$(grep -cE -- "\(auto/perf-.*-> CLOSED_STALE \(" "${ALL_LOG}" || true)
+          closed_java=$(grep -cE -- "\(auto/java-.*-> CLOSED_STALE \(" "${ALL_LOG}" || true)
+          closed_arcade=$(grep -cE -- "\(auto/(arcade|fix)-.*-> CLOSED_STALE \(" "${ALL_LOG}" || true)
           echo "review_rc=${rc}" >> "${GITHUB_OUTPUT}"
           echo "merged=${merged}" >> "${GITHUB_OUTPUT}"
           echo "merged_perf=${merged_perf}" >> "${GITHUB_OUTPUT}"
           echo "merged_java=${merged_java}" >> "${GITHUB_OUTPUT}"
           echo "merged_arcade=${merged_arcade}" >> "${GITHUB_OUTPUT}"
-          echo "review_rc=${rc} merged=${merged} merged_arcade=${merged_arcade} merged_perf=${merged_perf} merged_java=${merged_java}"
+          echo "closed_stale=${closed_stale}" >> "${GITHUB_OUTPUT}"
+          echo "closed_perf=${closed_perf}" >> "${GITHUB_OUTPUT}"
+          echo "closed_java=${closed_java}" >> "${GITHUB_OUTPUT}"
+          echo "closed_arcade=${closed_arcade}" >> "${GITHUB_OUTPUT}"
+          echo "review_rc=${rc} merged=${merged} merged_arcade=${merged_arcade} merged_perf=${merged_perf} merged_java=${merged_java} closed_stale=${closed_stale} closed_arcade=${closed_arcade} closed_perf=${closed_perf} closed_java=${closed_java}"
           exit "${rc}"
 
-      - name: Dispatch next optimizer lane after a merge (speed path)
-        if: steps.review.outputs.merged != '0'
+      - name: Dispatch next optimizer lane after a merge or stale PR close (speed path)
+        if: steps.review.outputs.merged != '0' || steps.review.outputs.closed_stale != '0'
         env:
           MERGED_ARCADE: ${{ steps.review.outputs.merged_arcade || '0' }}
           MERGED_PERF: ${{ steps.review.outputs.merged_perf || '0' }}
           MERGED_JAVA: ${{ steps.review.outputs.merged_java || '0' }}
+          CLOSED_ARCADE: ${{ steps.review.outputs.closed_arcade || '0' }}
+          CLOSED_PERF: ${{ steps.review.outputs.closed_perf || '0' }}
+          CLOSED_JAVA: ${{ steps.review.outputs.closed_java || '0' }}
           OSM_GITHUB_APP_ID: ${{ secrets.OSM_GITHUB_APP_ID }}
           OSM_GITHUB_APP_INSTALLATION_ID: ${{ secrets.OSM_GITHUB_APP_INSTALLATION_ID }}
           OSM_GITHUB_APP_PRIVATE_KEY: ${{ secrets.OSM_GITHUB_APP_PRIVATE_KEY }}
           OSM_KILL_FILE: /tmp/.osm-kill
         run: |
           APP_JAR="$(find target -maxdepth 1 -type f -name 'oss-maintainer-agent-*.jar' | head -n 1)"
-          if [ "${MERGED_ARCADE}" != "0" ]; then
+          if [ "${MERGED_ARCADE}" != "0" ] || [ "${CLOSED_ARCADE}" != "0" ]; then
             java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
               net.aikit.ossmaintainer.cli.OssMaintainerCli \
               --dispatch-optimizer
           fi
-          if [ "${MERGED_PERF}" != "0" ]; then
+          if [ "${MERGED_PERF}" != "0" ] || [ "${CLOSED_PERF}" != "0" ]; then
             java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
               net.aikit.ossmaintainer.cli.OssMaintainerCli \
               --dispatch-performance-optimizer
           fi
-          if [ "${MERGED_JAVA}" != "0" ]; then
+          if [ "${MERGED_JAVA}" != "0" ] || [ "${CLOSED_JAVA}" != "0" ]; then
             java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
               net.aikit.ossmaintainer.cli.OssMaintainerCli \
               --dispatch-java-modernizer
