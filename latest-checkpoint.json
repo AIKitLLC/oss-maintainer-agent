@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "checkpoint_id": "2026-W52",
-  "checked_at_utc": "2026-12-24T14:22:54Z",
+  "checkpoint_id": "2026-W53",
+  "checked_at_utc": "2026-12-28T10:00:24Z",
   "prev_checkpoint_id": "2026-W52",
   "components": {
     "jdk_latest_ga": {
@@ -14,15 +14,15 @@
       "source": "adoptium-api"
     },
     "kotlin": {
-      "current": "2.2.21",
+      "current": "2.5.0",
       "latest_ga": "2.5.0",
       "pre_watch": "2.5.20-Beta1",
       "source": "maven-central"
     },
     "spring_boot": {
-      "current": "4.1.0",
+      "current": "4.2.1",
       "latest_ga": "4.2.1",
-      "branch_patch": "4.1.4",
+      "branch_patch": "4.2.1",
       "pre_watch": null,
       "source": "maven-central"
     },
@@ -61,9 +61,9 @@
     },
     "rulite_mcp": {
       "current_sha": "2346f8d295f1247e73644a7a69da7beb7afcb860",
-      "latest_sha": "2346f8d295f1247e73644a7a69da7beb7afcb860",
-      "latest_date": "2026-12-24T13:25:45Z",
-      "label": "docs(bench): publish verified rul v1.3.3 benchmark snapshot (9b8f820) (#408)",
+      "latest_sha": "8d3e7051b4c07056b3fada8f26aa1ab3fead5b08",
+      "latest_date": "2026-12-27T16:03:01Z",
+      "label": "docs(readme): add short agent-first onboarding pointer (onboard.md) (#462)",
       "source": "github-api"
     },
     "embabel_agent_upstream": {
@@ -97,18 +97,11 @@
       "severity": "info"
     },
     {
-      "component": "kotlin",
-      "key": "kotlin:2.5.0",
-      "current": "2.2.21",
-      "latest": "2.5.0",
-      "severity": "medium"
-    },
-    {
-      "component": "spring_boot",
-      "key": "spring_boot:4.2.1",
-      "current": "4.1.0",
-      "latest": "4.2.1",
-      "severity": "medium"
+      "component": "rulite_mcp",
+      "key": "rulite_mcp:8d3e7051b4c0",
+      "current": "2346f8d295f1",
+      "latest": "8d3e7051b4c0",
+      "severity": "low"
     },
     {
       "component": "embabel_agent_upstream",
@@ -118,6 +111,12 @@
       "severity": "medium"
     }
   ],
-  "changed_since_prev": [],
+  "changed_since_prev": [
+    {
+      "component": "rulite_mcp",
+      "prev": "2346f8d295f1",
+      "latest": "8d3e7051b4c0"
+    }
+  ],
   "actions_drift": []
 }
