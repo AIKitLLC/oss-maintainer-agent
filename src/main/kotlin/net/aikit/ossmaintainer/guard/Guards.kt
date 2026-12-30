@@ -79,9 +79,6 @@ class WriteGuard(
         when (op) {
             WriteOp.CREATE_FORK_BRANCH,
             WriteOp.OPEN_FORK_PR,
-            -> if (target != RepoRef.FORK) {
-                throw WriteBlocked("$op is only allowed on ${RepoRef.FORK}, not $target")
-            }
             WriteOp.REVIEW_FORK_PR,
             WriteOp.MARK_FORK_PR_READY,
             WriteOp.MERGE_FORK_PR,
