@@ -21,6 +21,7 @@ import net.aikit.ossmaintainer.domain.ForkCiRun
 import net.aikit.ossmaintainer.domain.ForkPrSummary
 import net.aikit.ossmaintainer.domain.RepoRef
 import net.aikit.ossmaintainer.github.GitHubAppTokenProvider
+import net.aikit.ossmaintainer.github.GitHubReadPort
 import net.aikit.ossmaintainer.github.GitHubRestReadPort
 import net.aikit.ossmaintainer.github.GitHubStateBranchStore
 import net.aikit.ossmaintainer.github.GuardedGitHubReadPort
@@ -86,7 +87,34 @@ data class WeeklyDigestData(
     val greenCiRunsByRepo: Map<RepoRef, List<ForkCiRun>>,
     val arcadeFirst: ArcadeHealthSnapshot?,
     val arcadeLatest: ArcadeHealthSnapshot?,
+    /** Sources that could not be read. Rendered as "data unavailable", never as "nothing happened". */
+    val unavailable: Set<DigestSource> = emptySet(),
+    /** Sources whose newest page did not reach back to [windowStart], so counts are lower bounds. */
+    val truncated: Set<DigestSource> = emptySet(),
 )
+
+enum class DigestSourceKind(val label: String) {
+    RUN_HISTORY("run history"),
+    ARCADE_HISTORY("ARCADE history"),
+    PULL_REQUESTS("pull requests"),
+    CI_RUNS("CI runs"),
+}
+
+data class DigestSource(val kind: DigestSourceKind, val repo: RepoRef)
+
+/** Raw digest inputs plus an explicit record of what could not be read. */
+data class WeeklyDigestSources(
+    val runsJsonl: String? = null,
+    val arcadeHistoryJsonl: String? = null,
+    val prsByRepo: Map<RepoRef, List<ForkPrSummary>> = emptyMap(),
+    val ciRunsByRepo: Map<RepoRef, List<ForkCiRun>> = emptyMap(),
+    val unavailable: Set<DigestSource> = emptySet(),
+    /** Page sizes requested; a full page that ends inside the window means the list was cut off. */
+    val prLimit: Int = Int.MAX_VALUE,
+    val ciLimit: Int = Int.MAX_VALUE,
+)
+
+class WeeklyDigestPublishRefused(message: String) : RuntimeException(message)
 
 /**
  * Deterministic, `$0`-cost weekly Wiki & progress digest synthesizer (`M-WIKI-ARTICLES`, Issue #34).
@@ -106,6 +134,7 @@ object WeeklyDigestFormatter {
     private val LOCAL_PATH_REGEX = Regex(
         """(?<![A-Za-z0-9._/])(/(?:home|Users|tmp|var|etc|opt|root|workspace|mnt|private)/[^\s`"'|)>]+|[A-Za-z]:\\[^\s`"'|)>]+)""",
     )
+    private const val MAX_CI_ROWS_PER_REPO = 10
     private val SAFE_GITHUB_URL_REGEX = Regex("""^https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+(?:/[^\s)]*)?$""")
 
     fun isoWeekLabel(instant: Instant): String {
@@ -126,26 +155,42 @@ object WeeklyDigestFormatter {
         ciRunsByRepo: Map<RepoRef, List<ForkCiRun>> = emptyMap(),
         now: Instant = Instant.now(),
         windowDays: Int = DEFAULT_WINDOW_DAYS,
+    ): WeeklyDigestData = aggregate(
+        WeeklyDigestSources(runsJsonl, arcadeHistoryJsonl, prsByRepo, ciRunsByRepo),
+        now,
+        windowDays,
+    )
+
+    fun aggregate(
+        sources: WeeklyDigestSources,
+        now: Instant,
+        windowDays: Int = DEFAULT_WINDOW_DAYS,
     ): WeeklyDigestData {
         require(windowDays in 1..MAX_WINDOW_DAYS) { "windowDays must be 1..$MAX_WINDOW_DAYS" }
         val cutoff = now.minus(Duration.ofDays(windowDays.toLong()))
 
-        val runSamples = parseRuns(runsJsonl)
+        val runSamples = parseRuns(sources.runsJsonl)
             .filter { !it.completedAt.isBefore(cutoff) && !it.completedAt.isAfter(now) }
             .sortedBy { it.completedAt }
 
         val runsSummary = summarizeRuns(runSamples)
 
+        val truncated = linkedSetOf<DigestSource>()
         val mergedPrs = linkedMapOf<RepoRef, List<ForkPrSummary>>()
-        for ((repo, prs) in prsByRepo) {
-            val inWindow = prs
-                .filter { it.merged && !it.updatedAt.isBefore(cutoff) && !it.updatedAt.isAfter(now) }
-                .sortedByDescending { it.updatedAt }
-            mergedPrs[repo] = inWindow
+        for ((repo, prs) in sources.prsByRepo) {
+            // Select by merge time: a later comment bumps updatedAt on PRs merged long ago.
+            mergedPrs[repo] = prs
+                .filter { pr -> pr.mergedAt?.let { !it.isBefore(cutoff) && !it.isAfter(now) } ?: false }
+                .sortedByDescending { it.mergedAt }
+            // The API page is newest-updated first and mergedAt <= updatedAt, so a full page whose
+            // oldest entry is still in the window may have cut off further merges.
+            if (prs.size >= sources.prLimit && prs.none { it.updatedAt.isBefore(cutoff) }) {
+                truncated += DigestSource(DigestSourceKind.PULL_REQUESTS, repo)
+            }
         }
 
         val greenCi = linkedMapOf<RepoRef, List<ForkCiRun>>()
-        for ((repo, runs) in ciRunsByRepo) {
+        for ((repo, runs) in sources.ciRunsByRepo) {
             val inWindow = runs
                 .filter {
                     it.conclusion.equals("success", ignoreCase = true) &&
@@ -154,9 +199,12 @@ object WeeklyDigestFormatter {
                 }
                 .sortedByDescending { it.createdAt }
             greenCi[repo] = inWindow
+            if (runs.size >= sources.ciLimit && runs.none { it.createdAt.isBefore(cutoff) }) {
+                truncated += DigestSource(DigestSourceKind.CI_RUNS, repo)
+            }
         }
 
-        val arcadeSnapshots = parseArcadeHistory(arcadeHistoryJsonl)
+        val arcadeSnapshots = parseArcadeHistory(sources.arcadeHistoryJsonl)
             .filter { !it.analyzedAt.isBefore(cutoff) && !it.analyzedAt.isAfter(now) }
             .sortedBy { it.analyzedAt }
 
@@ -170,6 +218,8 @@ object WeeklyDigestFormatter {
             greenCiRunsByRepo = greenCi,
             arcadeFirst = arcadeSnapshots.firstOrNull(),
             arcadeLatest = arcadeSnapshots.lastOrNull(),
+            unavailable = sources.unavailable,
+            truncated = truncated,
         )
     }
 
@@ -202,7 +252,9 @@ object WeeklyDigestFormatter {
         appendLine("## 1. Triage & Operations Delta (`M-SYNC-LAG`, `M-TRIAGED`, `M-OPS-EFFICIENCY`)")
         appendLine()
         val r = digest.runsSummary
-        if (r.runCount == 0) {
+        if (digest.isUnavailable(DigestSourceKind.RUN_HISTORY)) {
+            appendLine("_Data unavailable: `triage-state/history/runs.jsonl` could not be read, so no conclusion is drawn._")
+        } else if (r.runCount == 0) {
             appendLine("_No runs recorded in `triage-state/history/runs.jsonl` during this ${digest.windowDays}-day window._")
         } else {
             val beforeSync = formatSync(r.firstSyncAhead, r.firstSyncBehind)
@@ -235,7 +287,9 @@ object WeeklyDigestFormatter {
         appendLine()
         val firstArc = digest.arcadeFirst
         val latestArc = digest.arcadeLatest
-        if (firstArc == null || latestArc == null) {
+        if (digest.isUnavailable(DigestSourceKind.ARCADE_HISTORY)) {
+            appendLine("_Data unavailable: `triage-state/benchmarks/arcade-history.jsonl` could not be read, so no conclusion is drawn._")
+        } else if (firstArc == null || latestArc == null) {
             appendLine("_No ARCADE snapshots recorded in `triage-state/benchmarks/arcade-history.jsonl` during this window._")
         } else {
             val firstShaLink = commitLink(firstArc.repo, firstArc.commitSha)
@@ -274,9 +328,10 @@ object WeeklyDigestFormatter {
         appendLine()
         appendLine("## 3. Merged Pull Requests")
         appendLine()
+        appendSourceNotes(digest, DigestSourceKind.PULL_REQUESTS)
         val anyPrs = digest.mergedPrsByRepo.values.any { it.isNotEmpty() }
         if (!anyPrs) {
-            appendLine("_No merged pull requests recorded in this ${digest.windowDays}-day window._")
+            if (!digest.isIncomplete(DigestSourceKind.PULL_REQUESTS)) appendLine("_No merged pull requests recorded in this ${digest.windowDays}-day window._")
         } else {
             for ((repo, prs) in digest.mergedPrsByRepo) {
                 appendLine("### `${repo.fullName}` (${prs.size} merged)")
@@ -284,13 +339,13 @@ object WeeklyDigestFormatter {
                 if (prs.isEmpty()) {
                     appendLine("_None in this window._")
                 } else {
-                    appendLine("| PR | Branch | Merged / Updated (UTC) | Title |")
+                    appendLine("| PR | Branch | Merged (UTC) | Title |")
                     appendLine("|---:|---|---|---|")
                     for (pr in prs) {
                         val prLink = safeUrlLink("#${pr.number}", pr.url)
                         val branch = escapeCell(sanitizeText(pr.headBranch, 50))
                         val title = escapeCell(sanitizeText(pr.title, 100))
-                        appendLine("| $prLink | `$branch` | `${formatIso(pr.updatedAt)}` | $title |")
+                        appendLine("| $prLink | `$branch` | `${pr.mergedAt?.let { formatIso(it) } ?: "—"}` | $title |")
                     }
                 }
                 appendLine()
@@ -299,17 +354,24 @@ object WeeklyDigestFormatter {
 
         appendLine("## 4. Verified Green CI Runs")
         appendLine()
+        appendSourceNotes(digest, DigestSourceKind.CI_RUNS)
         val anyCi = digest.greenCiRunsByRepo.values.any { it.isNotEmpty() }
         if (!anyCi) {
-            appendLine("_No green CI runs recorded in this ${digest.windowDays}-day window._")
+            if (!digest.isIncomplete(DigestSourceKind.CI_RUNS)) appendLine("_No green CI runs recorded in this ${digest.windowDays}-day window._")
         } else {
-            appendLine("| Repository | Workflow | Completed (UTC) | Evidence |")
+            appendLine("| Repository | Workflow | Started (UTC) | Evidence |")
             appendLine("|---|---|---|---|")
             for ((repo, runs) in digest.greenCiRunsByRepo) {
-                for (run in runs.take(10)) {
+                for (run in runs.take(MAX_CI_ROWS_PER_REPO)) {
                     val wf = escapeCell(sanitizeText(run.workflowName, 60))
                     val link = safeUrlLink("run #${run.id}", run.url)
                     appendLine("| `${repo.fullName}` | `$wf` | `${formatIso(run.createdAt)}` | $link |")
+                }
+            }
+            for ((repo, runs) in digest.greenCiRunsByRepo) {
+                if (runs.size > MAX_CI_ROWS_PER_REPO) {
+                    appendLine()
+                    appendLine("_`${repo.fullName}`: showing the newest $MAX_CI_ROWS_PER_REPO of ${runs.size} green runs read._")
                 }
             }
         }
@@ -327,6 +389,22 @@ object WeeklyDigestFormatter {
         appendLine()
         appendLine("---")
         appendLine("*Generated by `oss-maintainer-agent` (`WeeklyDigestFormatter`, AI-assisted draft). Every metric links to its underlying PR, commit SHA, workflow run, or `triage-state` history artifact.*")
+    }
+
+    private fun WeeklyDigestData.isUnavailable(kind: DigestSourceKind): Boolean = unavailable.any { it.kind == kind }
+
+    private fun WeeklyDigestData.isIncomplete(kind: DigestSourceKind): Boolean =
+        (unavailable + truncated).any { it.kind == kind }
+
+    private fun StringBuilder.appendSourceNotes(digest: WeeklyDigestData, kind: DigestSourceKind) {
+        val notes = digest.unavailable.filter { it.kind == kind }
+            .map { "_Data unavailable for `${it.repo.fullName}`: ${kind.label} could not be read, so no conclusion is drawn._" } +
+            digest.truncated.filter { it.kind == kind }
+                .map { "_List truncated for `${it.repo.fullName}`: more ${kind.label} may exist in this window than were read._" }
+        for (note in notes) {
+            appendLine(note)
+            appendLine()
+        }
     }
 
     /**
@@ -517,6 +595,9 @@ data class WeeklyDigestCliOptions(
         require(maxRequestsPerMinute in 1..OssMaintainerSettings.HARD_MAX_REQUESTS_PER_MINUTE) {
             "maxRequestsPerMinute must be 1..${OssMaintainerSettings.HARD_MAX_REQUESTS_PER_MINUTE}"
         }
+        require(!(offline && publishState)) {
+            "--publish-state needs live GitHub data and cannot be combined with --offline"
+        }
     }
 
     companion object {
@@ -584,66 +665,50 @@ object WeeklyDigestCli {
         )
         val killSwitch = KillSwitch(settings)
         killSwitch.check()
-        val writeGuard = WriteGuard(settings, killSwitch)
         val gate = OutboundGate.from(settings, killSwitch, clock)
-        val dailyBudget = DailyBudgetGuard(DailyBudgetGuard.DEFAULT_MAX_LLM_CALLS_PER_DAY, clock)
-
-        val appTokenProvider = if (!options.offline) {
-            GitHubAppTokenProvider.fromEnv(gate = gate, clock = clock)
-        } else {
+        val appTokenProvider = if (options.offline) null else GitHubAppTokenProvider.fromEnv(gate = gate, clock = clock)
+        val stateStore = if (options.offline) {
             null
-        }
-        val stateStore = if (!options.offline) {
+        } else {
             GitHubStateBranchStore(
-                writeGuard = writeGuard,
+                writeGuard = WriteGuard(settings, killSwitch),
                 gate = gate,
                 branch = options.stateBranch,
                 readTokenProvider = appTokenProvider?.let { provider -> { provider.tokenForRead() } },
                 writeTokenProvider = appTokenProvider?.let { provider -> { target -> provider.tokenForStateBranch(target) } },
             )
-        } else {
-            null
         }
-
-        val runsJsonl = options.runsFile?.takeIf { Files.isRegularFile(it) }?.let { Files.readString(it, StandardCharsets.UTF_8) }
-            ?: stateStore?.let { store ->
-                runCatching { store.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.RUNS_HISTORY_PATH)?.content }.getOrNull()
-            }
-        val arcadeJsonl = options.arcadeHistoryFile?.takeIf { Files.isRegularFile(it) }?.let { Files.readString(it, StandardCharsets.UTF_8) }
-            ?: stateStore?.let { store ->
-                runCatching { store.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.ARCADE_HISTORY_PATH)?.content }.getOrNull()
-            }
-
-        val prsByRepo = linkedMapOf<RepoRef, List<ForkPrSummary>>()
-        val ciByRepo = linkedMapOf<RepoRef, List<ForkCiRun>>()
-        if (!options.offline) {
-            val guardedGitHub = GuardedGitHubReadPort(
+        val github = if (options.offline) {
+            null
+        } else {
+            GuardedGitHubReadPort(
                 GitHubRestReadPort(
                     clock = clock,
                     tokenProvider = appTokenProvider?.let { provider -> { provider.tokenForRead() } },
                 ),
                 gate,
             )
-            for (repo in listOf(options.fork, options.agentRepo).distinct()) {
-                prsByRepo[repo] = runCatching { guardedGitHub.pullRequests(repo, limit = 50) }.getOrDefault(emptyList())
-                ciByRepo[repo] = runCatching { guardedGitHub.recentWorkflowRuns(repo, limit = 30) }.getOrDefault(emptyList())
-            }
         }
-
-        val digest = WeeklyDigestFormatter.aggregate(
-            runsJsonl = runsJsonl,
-            arcadeHistoryJsonl = arcadeJsonl,
-            prsByRepo = prsByRepo,
-            ciRunsByRepo = ciByRepo,
-            now = clock.instant(),
-            windowDays = options.windowDays,
-        )
-
         val freeLlm = if (options.llmMode == LlmMode.AUTO) {
-            FreeLlmProviders.fromEnv(gate = gate, dailyBudget = dailyBudget)
+            FreeLlmProviders.fromEnv(
+                gate = gate,
+                dailyBudget = DailyBudgetGuard(DailyBudgetGuard.DEFAULT_MAX_LLM_CALLS_PER_DAY, clock),
+            )
         } else {
             null
         }
+        return generate(options, github, stateStore, freeLlm, clock)
+    }
+
+    internal fun generate(
+        options: WeeklyDigestCliOptions,
+        github: GitHubReadPort?,
+        stateStore: GitHubStateBranchStore?,
+        freeLlm: FreeLlmPort?,
+        clock: Clock,
+    ): String {
+        val sources = collectSources(options, github, stateStore)
+        val digest = WeeklyDigestFormatter.aggregate(sources, now = clock.instant(), windowDays = options.windowDays)
         val polished = WeeklyDigestFormatter.tryPolishExecutiveSummary(digest, freeLlm)
         val markdown = WeeklyDigestFormatter.formatMarkdown(
             digest = digest,
@@ -659,18 +724,85 @@ object WeeklyDigestCli {
             println(markdown)
         }
 
-        if (options.publishState && stateStore != null) {
+        if (options.publishState) {
+            if (digest.unavailable.isNotEmpty()) {
+                throw WeeklyDigestPublishRefused(
+                    "Refusing to publish weekly digest ${digest.weekLabel}; unavailable sources: " +
+                        digest.unavailable.joinToString(", ") { "${it.kind.label} (${it.repo.fullName})" },
+                )
+            }
+            val store = checkNotNull(stateStore) { "--publish-state requires a state store" }
             val statePath = WeeklyDigestFormatter.stateBranchDigestPath(digest.weekLabel)
-            val existingSha = stateStore.readFile(RepoRef.AGENT_REPO, statePath)?.sha
-            stateStore.writeFile(
+            store.writeFile(
                 target = RepoRef.AGENT_REPO,
                 path = statePath,
                 content = markdown,
                 commitMessage = "docs(digest): publish weekly digest ${digest.weekLabel}",
-                existingSha = existingSha,
+                existingSha = store.readFile(RepoRef.AGENT_REPO, statePath)?.sha,
             )
             println("Published weekly digest to ${RepoRef.AGENT_REPO.fullName}@${options.stateBranch}:$statePath")
         }
         return markdown
     }
+
+    /** Reads every source, recording failures instead of turning them into empty data. */
+    internal fun collectSources(
+        options: WeeklyDigestCliOptions,
+        github: GitHubReadPort?,
+        stateStore: GitHubStateBranchStore?,
+    ): WeeklyDigestSources {
+        val unavailable = linkedSetOf<DigestSource>()
+
+        fun <T> read(kind: DigestSourceKind, repo: RepoRef, block: () -> T): T? = try {
+            block()
+        } catch (e: KillSwitchEngaged) {
+            throw e
+        } catch (e: Exception) {
+            unavailable += DigestSource(kind, repo)
+            System.err.println(
+                "Warning: weekly digest could not read ${kind.label} for ${repo.fullName}: " +
+                    Redactor.excerpt(e.message ?: e.javaClass.simpleName, 160),
+            )
+            null
+        }
+
+        fun readHistory(kind: DigestSourceKind, localFile: Path?, statePath: String): String? =
+            read(kind, RepoRef.AGENT_REPO) {
+                when {
+                    localFile != null -> Files.readString(localFile, StandardCharsets.UTF_8)
+                    // null content means HTTP 404: the file does not exist yet, which is a real "no data".
+                    stateStore != null -> stateStore.readFile(RepoRef.AGENT_REPO, statePath)?.content
+                    else -> error("not queried (offline)")
+                }
+            }
+
+        val runsJsonl = readHistory(DigestSourceKind.RUN_HISTORY, options.runsFile, GitHubStateBranchStore.RUNS_HISTORY_PATH)
+        val arcadeJsonl = readHistory(
+            DigestSourceKind.ARCADE_HISTORY,
+            options.arcadeHistoryFile,
+            GitHubStateBranchStore.ARCADE_HISTORY_PATH,
+        )
+        val prsByRepo = linkedMapOf<RepoRef, List<ForkPrSummary>>()
+        val ciByRepo = linkedMapOf<RepoRef, List<ForkCiRun>>()
+        for (repo in listOf(options.fork, options.agentRepo).distinct()) {
+            read(DigestSourceKind.PULL_REQUESTS, repo) {
+                checkNotNull(github) { "not queried (offline)" }.pullRequests(repo, limit = PR_LIMIT)
+            }?.let { prsByRepo[repo] = it }
+            read(DigestSourceKind.CI_RUNS, repo) {
+                checkNotNull(github) { "not queried (offline)" }.recentWorkflowRuns(repo, limit = CI_LIMIT)
+            }?.let { ciByRepo[repo] = it }
+        }
+        return WeeklyDigestSources(
+            runsJsonl = runsJsonl,
+            arcadeHistoryJsonl = arcadeJsonl,
+            prsByRepo = prsByRepo,
+            ciRunsByRepo = ciByRepo,
+            unavailable = unavailable,
+            prLimit = PR_LIMIT,
+            ciLimit = CI_LIMIT,
+        )
+    }
+
+    private const val PR_LIMIT = GitHubRestReadPort.MAX_PAGE_SIZE
+    private const val CI_LIMIT = GitHubRestReadPort.MAX_VISIBILITY_PAGE_SIZE
 }

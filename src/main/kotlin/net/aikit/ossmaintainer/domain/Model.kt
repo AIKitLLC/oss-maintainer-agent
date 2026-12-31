@@ -83,6 +83,8 @@ data class ForkPrSummary(
     val headBranch: String,
     val updatedAt: Instant,
     val url: String,
+    /** Merge time reported by GitHub; `null` when the PR is not merged. */
+    val mergedAt: Instant? = null,
 )
 
 /** Combined read-only fork visibility snapshot (`M-SYNC-LAG`, `M-FORK-CI`, `M-FIX-BRANCHES`). */

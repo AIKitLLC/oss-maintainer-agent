@@ -159,7 +159,13 @@ class GitHubRestReadPort(
             val title = node.path("title").asString("")
             val state = node.path("state").asString("unknown")
             val mergedAtNode = node.path("merged_at")
-            val merged = !mergedAtNode.isMissingNode && !mergedAtNode.isNull && mergedAtNode.asString("").isNotBlank()
+            val mergedAtRaw = if (mergedAtNode.isMissingNode || mergedAtNode.isNull) "" else mergedAtNode.asString("")
+            val merged = mergedAtRaw.isNotBlank()
+            val mergedAt = try {
+                if (merged) Instant.parse(mergedAtRaw) else null
+            } catch (e: Exception) {
+                throw GitHubReadException("Invalid merged_at timestamp for PR #$number", e)
+            }
             val headBranch = node.path("head").path("ref").asString("")
             val updatedAtRaw = node.path("updated_at").asString("")
             val updatedAt = try {
@@ -168,7 +174,7 @@ class GitHubRestReadPort(
                 throw GitHubReadException("Invalid updated_at timestamp for PR #$number", e)
             }
             val url = node.path("html_url").asString("")
-            prs += ForkPrSummary(number, title, state, merged, headBranch, updatedAt, url)
+            prs += ForkPrSummary(number, title, state, merged, headBranch, updatedAt, url, mergedAt)
         }
         return prs
     }
