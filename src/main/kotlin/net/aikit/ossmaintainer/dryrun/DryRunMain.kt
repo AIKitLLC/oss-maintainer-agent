@@ -35,16 +35,19 @@ fun main() {
         exitProcess(1)
     }
     val settings = OssMaintainerSettings() // dryRun = true by default; DryRun refuses anything else
+    val killSwitch = KillSwitch(settings)
     try {
         // Check the kill switch before even opening the database connection.
-        KillSwitch(settings).check()
+        killSwitch.check()
         val ds = DriverManagerDataSource(url, System.getenv("OSM_JDBC_USER"), System.getenv("OSM_JDBC_PASSWORD"))
         val jdbc = JdbcTemplate(ds)
         val schema = checkNotNull(DryRun::class.java.classLoader.getResource("com/embabel/agent/jdbc/schema.sql")) {
             "embabel-agent-jdbc schema.sql not on classpath"
         }.readText()
         jdbc.execute(schema)
-        DryRun(settings = settings, store = JdbcAgentProcessSnapshotStore(jdbc)).run()
+        val paradeDbInitialized = net.aikit.ossmaintainer.rag.ParadeDbHybridSearchStore(jdbc, killSwitch).initializeSchema()
+        println("paradedb hybrid-rag schema initialized=$paradeDbInitialized")
+        DryRun(settings = settings, killSwitch = killSwitch, store = JdbcAgentProcessSnapshotStore(jdbc)).run()
         println("dry-run finished ok")
     } catch (e: KillSwitchEngaged) {
         println("kill switch engaged: stopped before any work")

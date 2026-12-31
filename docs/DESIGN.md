@@ -62,6 +62,8 @@ Blackboard types (`net.aikit.ossmaintainer.domain`):
 
 `rulite-mcp` ([AIKitLLC/rul-sqlite](https://github.com/AIKitLLC/rul-sqlite), `MIT OR Apache-2.0`) acts as an optional `$0` local sidecar (stdio JSON-RPC 2.0, `--rows 0`, `~30 MiB` RSS) for hybrid BM25+F9 FTS+exact F2 vector retrieval, Kotlin/Java codegraph blast-radius lookup, and `rulite-sql` run-history checks while `embabel-agent-jdbc` retains OLTP snapshot responsibility (`#44`). When absent, all stages fall back cleanly to deterministic JVM heuristics.
 
+For PostgreSQL-backed persistence (`osm-dryrun.yml` and local `docker-compose.yml`), `ParadeDbHybridSearchStore` (`net.aikit.ossmaintainer.rag`) optionally upgrades the PostgreSQL container to digest-pinned **ParadeDB (`pg_search` + `pgvector`)** (`#22`): `$0` BM25-only retrieval + metadata filter pushdown (`@@@`) is the default when no embedding provider is configured, with Reciprocal Rank Fusion (RRF) hybrid BM25 + vector retrieval available when embeddings are supplied. `oss-maintainer-agent` remains Apache-2.0 and communicates strictly over standard PostgreSQL JDBC wire protocol with an external ParadeDB container (no AGPL-3.0 code linked into the JVM artifact), while remaining compatible with plain PostgreSQL when `pg_search` is absent.
+
 Ranking (deterministic, no LLM, $0 cost): bug > good first issue > help wanted > docs/test gap > other; 20% freshness;
 items labeled `vulnerability`, `design`, `waiting-for-triage` and all PRs are skipped; injection-suspect items are demoted ×0.5 and flagged for a human.
 

@@ -37,8 +37,9 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        # Pinned by digest (postgres:16-alpine). Throwaway container; credentials below exist only for this job.
-        image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+        # Pinned by digest (paradedb/paradedb:0.28.5-pg17: PG 17 + pg_search BM25 + pgvector).
+        # Throwaway container; credentials below exist only for this job.
+        image: paradedb/paradedb:0.28.5-pg17@sha256:4e4ad0ce106160b8b35f20e89ba421ba70a9929f62a574c04c29589bfc35abf3
         env:
           POSTGRES_DB: osm
           POSTGRES_USER: osm
@@ -146,7 +147,7 @@ jobs:
         if: always() && (github.event_name != 'schedule' || steps.kill.outputs.engaged != 'true')
         run: |
           docker run --rm --network host -e PGPASSWORD="${OSM_JDBC_PASSWORD}" \
-            postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d \
+            paradedb/paradedb:0.28.5-pg17@sha256:4e4ad0ce106160b8b35f20e89ba421ba70a9929f62a574c04c29589bfc35abf3 \
             pg_dump -h localhost -U osm -d osm --no-owner > out/osm-dryrun-db.sql \
             || echo "pg_dump failed (database not reachable)" | tee -a out/osm-dryrun-full.log
           ls -l out

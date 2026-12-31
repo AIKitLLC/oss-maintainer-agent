@@ -1,0 +1,20 @@
+# Copyright 2026 AI Kit LLC. Apache-2.0.
+# Local ParadeDB (PostgreSQL 17 + pg_search + pgvector) service for reproducible
+# embabel-agent-jdbc snapshot persistence and BM25 + vector hybrid RAG testing (#22).
+#
+# License boundary: oss-maintainer-agent (Apache-2.0) communicates with ParadeDB strictly
+# over standard PostgreSQL JDBC wire protocol as an external database container.
+services:
+  paradedb:
+    image: paradedb/paradedb:0.28.5-pg17@sha256:4e4ad0ce106160b8b35f20e89ba421ba70a9929f62a574c04c29589bfc35abf3
+    environment:
+      POSTGRES_DB: ${OSM_POSTGRES_DB:-osm}
+      POSTGRES_USER: ${OSM_POSTGRES_USER:-osm}
+      POSTGRES_PASSWORD: ${OSM_POSTGRES_PASSWORD:-osm-local-dev}
+    ports:
+      - "${OSM_POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${OSM_POSTGRES_USER:-osm} -d ${OSM_POSTGRES_DB:-osm}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12

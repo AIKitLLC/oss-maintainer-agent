@@ -18,6 +18,8 @@ package net.aikit.ossmaintainer.triage
 import net.aikit.ossmaintainer.domain.ForkPrSummary
 import net.aikit.ossmaintainer.domain.RankedItem
 import net.aikit.ossmaintainer.guard.KillSwitchEngaged
+import net.aikit.ossmaintainer.rag.HybridKnowledgeSearchPort
+import net.aikit.ossmaintainer.rag.KnowledgeSearchFilter
 import net.aikit.ossmaintainer.rulite.RuliteKnowledgeEngine
 
 /**
@@ -34,11 +36,13 @@ object ForkWorkDeduplicator {
         forkPrs: List<ForkPrSummary>,
         rulite: RuliteKnowledgeEngine? = null,
         docHandle: String? = null,
+        hybridSearch: HybridKnowledgeSearchPort? = null,
     ): Map<Int, ForkPrSummary> {
         val activeOrMerged = forkPrs.filter { it.state.equals("open", ignoreCase = true) || it.merged }
         if (activeOrMerged.isEmpty()) return emptyMap()
 
         val prByDocId = activeOrMerged.associateBy { "pr:${it.number}" }
+        val prByExternalId = activeOrMerged.associateBy { it.number.toString() }
         val matches = LinkedHashMap<Int, ForkPrSummary>()
         var hybridMatched = 0
         for (item in ranked) {
@@ -52,6 +56,13 @@ object ForkWorkDeduplicator {
                 if (semantic != null) {
                     matches[item.item.number] = semantic
                     hybridMatched++
+                    continue
+                }
+            }
+            if (hybridSearch != null && !item.injectionSuspected) {
+                val paradeMatch = findParadeDbMatch(item, prByExternalId, hybridSearch)
+                if (paradeMatch != null) {
+                    matches[item.item.number] = paradeMatch
                 }
             }
         }
@@ -59,6 +70,29 @@ object ForkWorkDeduplicator {
             rulite.recordHybridDedupMatches(hybridMatched)
         }
         return matches
+    }
+
+    private fun findParadeDbMatch(
+        ranked: RankedItem,
+        prByExternalId: Map<String, ForkPrSummary>,
+        hybridSearch: HybridKnowledgeSearchPort,
+    ): ForkPrSummary? {
+        val query = ranked.item.title.trim().ifBlank { ranked.item.body.take(240).trim() }
+        if (query.isBlank()) return null
+        val hits = try {
+            hybridSearch.search(
+                query = query,
+                filter = KnowledgeSearchFilter(itemTypes = listOf("fork_pr")),
+                limit = 5,
+            )
+        } catch (e: KillSwitchEngaged) {
+            throw e
+        } catch (_: Exception) {
+            return null
+        }
+        return hits.firstOrNull { hit ->
+            hit.externalId in prByExternalId && (hit.bm25Score >= 1.0 || hit.rrfScore > 0.0)
+        }?.let { prByExternalId[it.externalId] }
     }
 
     private fun findHybridMatch(
