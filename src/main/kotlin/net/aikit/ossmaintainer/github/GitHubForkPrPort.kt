@@ -67,6 +67,14 @@ data class ForkCiJob(
     val htmlUrl: String,
 )
 
+data class CreatedForkPr(
+    val number: Int,
+    val url: String,
+    val headBranch: String,
+    val baseBranch: String,
+    val draft: Boolean,
+)
+
 class GitHubForkPrException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
 
 /**
@@ -87,7 +95,24 @@ interface GitHubForkPrPort {
 }
 
 /**
- * REST + GraphQL implementation of [GitHubForkPrPort].
+ * Target-locked CP3 port for creating fix branches and opening pull requests strictly inside [RepoRef.FORK].
+ * Upstream writes do not exist and are rejected by [WriteGuard].
+ */
+interface GitHubForkBranchPrPort {
+    fun branchHeadSha(repo: RepoRef, branchName: String = "main"): String
+    fun createBranch(repo: RepoRef, branchName: String, fromSha: String)
+    fun openPullRequest(
+        repo: RepoRef,
+        title: String,
+        headBranch: String,
+        baseBranch: String = "main",
+        body: String,
+        draft: Boolean = false,
+    ): CreatedForkPr
+}
+
+/**
+ * REST + GraphQL implementation of [GitHubForkPrPort] and [GitHubForkBranchPrPort].
  *
  * Security invariants:
  * - Read operations use least-privilege read tokens (`tokenForRead()`).
@@ -109,7 +134,7 @@ class GitHubRestForkPrPort(
         .build(),
     private val requestTimeout: Duration = Duration.ofSeconds(20),
     private val sleepFn: (Long) -> Unit = Thread::sleep,
-) : GitHubForkPrPort {
+) : GitHubForkPrPort, GitHubForkBranchPrPort {
 
     private val mapper: JsonMapper = JsonMapper.builder().build()
     private val normalizedBaseUrl: String = baseUrl.trimEnd('/')
@@ -335,6 +360,92 @@ class GitHubRestForkPrPort(
         }
     }
 
+    override fun branchHeadSha(repo: RepoRef, branchName: String): String {
+        require(branchName.isNotBlank() && !branchName.contains("..")) { "Invalid branchName: '$branchName'" }
+        val encodedBranch = branchName.split('/').joinToString("/") { URLEncoder.encode(it, StandardCharsets.UTF_8) }
+        val uri = URI.create("$normalizedBaseUrl/repos/${repo.owner}/${repo.name}/git/ref/heads/$encodedBranch")
+        val root = getJson(uri)
+        return root.path("object").path("sha").asString("").trim().takeIf { it.isNotBlank() }
+            ?: throw GitHubForkPrException("GitHub GET ${uri.path} missing object.sha")
+    }
+
+    override fun createBranch(repo: RepoRef, branchName: String, fromSha: String) {
+        require(branchName.isNotBlank() && branchName != "main" && branchName != "master" && !branchName.contains("..")) {
+            "Refusing to create protected or invalid branch '$branchName'"
+        }
+        require(ALLOWED_FIX_BRANCH_REGEX.matches(branchName)) {
+            "Branch '$branchName' must start with 'fix/issue-' or 'auto/fix-' using safe characters"
+        }
+        require(SHA_REGEX.matches(fromSha)) { "Invalid base commit SHA: '$fromSha'" }
+        writeGuard.authorize(WriteOp.CREATE_FORK_BRANCH, repo)
+        val uri = URI.create("$normalizedBaseUrl/repos/${repo.owner}/${repo.name}/git/refs")
+        val token = resolveWriteToken(repo)
+        val status = sendJsonStatus(
+            method = "POST",
+            uri = uri,
+            token = token,
+            payload = mapOf(
+                "ref" to "refs/heads/$branchName",
+                "sha" to fromSha,
+            ),
+        )
+        if (status !in 200..299) {
+            throw GitHubForkPrException("GitHub POST ${uri.path} returned HTTP $status while creating branch '$branchName'")
+        }
+    }
+
+    override fun openPullRequest(
+        repo: RepoRef,
+        title: String,
+        headBranch: String,
+        baseBranch: String,
+        body: String,
+        draft: Boolean,
+    ): CreatedForkPr {
+        require(headBranch.isNotBlank() && headBranch != "main" && headBranch != "master" && !headBranch.contains("..")) {
+            "Invalid headBranch '$headBranch'"
+        }
+        require(ALLOWED_FIX_BRANCH_REGEX.matches(headBranch)) {
+            "headBranch '$headBranch' must start with 'fix/issue-' or 'auto/fix-'"
+        }
+        require(baseBranch.isNotBlank() && !baseBranch.contains("..")) { "Invalid baseBranch '$baseBranch'" }
+        writeGuard.authorize(WriteOp.OPEN_FORK_PR, repo)
+        val safeTitle = Redactor.excerpt(title, 200)
+        require(safeTitle.isNotBlank()) { "PR title must not be blank" }
+        val safeBody = Redactor.redact(body).take(MAX_BODY_CHARS)
+        val uri = URI.create("$normalizedBaseUrl/repos/${repo.owner}/${repo.name}/pulls")
+        val token = resolveWriteToken(repo)
+        val responseBody = sendJsonChecked(
+            method = "POST",
+            uri = uri,
+            token = token,
+            payload = mapOf(
+                "title" to safeTitle,
+                "head" to headBranch,
+                "base" to baseBranch,
+                "body" to safeBody,
+                "draft" to draft,
+            ),
+        )
+        val root = try {
+            mapper.readTree(responseBody)
+        } catch (e: Exception) {
+            throw GitHubForkPrException("Invalid JSON returned from POST ${uri.path}", e)
+        }
+        val number = root.path("number").asInt(0)
+        val url = root.path("html_url").asString("")
+        if (number <= 0 || url.isBlank()) {
+            throw GitHubForkPrException("GitHub POST ${uri.path} response missing number or html_url")
+        }
+        return CreatedForkPr(
+            number = number,
+            url = url,
+            headBranch = headBranch,
+            baseBranch = baseBranch,
+            draft = root.path("draft").asBoolean(draft),
+        )
+    }
+
     private fun parsePrDetail(node: JsonNode): ForkPrDetail? {
         val number = node.path("number").asInt(0)
         if (number <= 0) return null
@@ -466,5 +577,7 @@ class GitHubRestForkPrPort(
         const val FORK_PR_TOKEN_ENV = "OSM_GITHUB_FORK_PR_TOKEN"
         private const val MAX_BODY_CHARS = 60_000
         private val AUDIT_MARKER_REGEX = Regex("<!--\\s*osm-pr-audit:[a-f0-9]{7,40}(?::[A-Z_]+)?\\s*-->")
+        private val ALLOWED_FIX_BRANCH_REGEX = Regex("^(fix/issue-|auto/fix-)[A-Za-z0-9._/-]{1,80}$")
+        private val SHA_REGEX = Regex("^[a-fA-F0-9]{40}$")
     }
 }
