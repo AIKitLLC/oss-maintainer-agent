@@ -94,6 +94,7 @@ data class CliOptions(
     val ruliteMcpBin: Path? = null,
     val targetRepoDir: Path? = null,
     val enableForkPr: Boolean = false,
+    val executeFixPath: Path? = null,
 ) {
     val effectiveStateBranch: String?
         get() = if (persistState) (stateBranch ?: GitHubStateBranchStore.DEFAULT_STATE_BRANCH) else stateBranch
@@ -198,6 +199,7 @@ data class CliOptions(
             var ruliteMode = nonBlank(env, RuliteKnowledgeEngine.MODE_ENV)?.trim()?.lowercase() ?: "auto"
             var ruliteMcpBin = nonBlank(env, RuliteKnowledgeEngine.BIN_ENV)?.let { Path.of(it) }
             var targetRepoDir = nonBlank(env, RuliteKnowledgeEngine.TARGET_REPO_DIR_ENV)?.let { Path.of(it) }
+            var executeFixPath: Path? = null
             var enableForkPr = isTruthy(nonBlank(env, net.aikit.ossmaintainer.triage.FixBranchExecutor.ENABLE_FORK_PR_ENV))
 
             for (arg in args) {
@@ -248,6 +250,7 @@ data class CliOptions(
                     arg.startsWith("--target-repo-dir=") ->
                         targetRepoDir = Path.of(arg.removePrefix("--target-repo-dir="))
                     arg == "--enable-fork-pr" -> enableForkPr = true
+                    arg.startsWith("--execute-fix=") -> executeFixPath = Path.of(arg.removePrefix("--execute-fix="))
                     else -> throw IllegalArgumentException("Unknown argument: $arg")
                 }
             }
@@ -282,6 +285,7 @@ data class CliOptions(
                 ruliteMcpBin = ruliteMcpBin,
                 targetRepoDir = targetRepoDir,
                 enableForkPr = enableForkPr,
+                executeFixPath = executeFixPath,
             )
         }
 
@@ -334,6 +338,10 @@ object OssMaintainerCli {
             return
         }
         val options = CliOptions.resolve(args)
+        if (options.executeFixPath != null) {
+            FixBranchCli.run(options.executeFixPath, options.enableForkPr, options.maxRequestsPerMinute, Clock.systemUTC())
+            return
+        }
         val publishEnabled = options.publishStatus || options.postStatusComment
         val writeEnabled = publishEnabled || options.persistState || options.autoReviewForkPrs || options.autoMergeForkPrs
         val settings = OssMaintainerSettings(

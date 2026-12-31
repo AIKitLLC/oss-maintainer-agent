@@ -21,7 +21,9 @@ import com.embabel.agent.api.annotation.Agent
 import net.aikit.ossmaintainer.config.OssMaintainerSettings
 import net.aikit.ossmaintainer.domain.FixPlan
 import net.aikit.ossmaintainer.domain.RepoRef
+import net.aikit.ossmaintainer.github.ForkFileChange
 import net.aikit.ossmaintainer.github.GitHubForkBranchPrPort
+import net.aikit.ossmaintainer.github.GitHubForkPrException
 import net.aikit.ossmaintainer.github.GitHubStateBranchStore
 import net.aikit.ossmaintainer.guard.KillSwitch
 import net.aikit.ossmaintainer.guard.Redactor
@@ -34,6 +36,12 @@ import java.time.Instant
 
 enum class FixAttemptStatus {
     DRY_RUN,
+
+    /** Recorded before the first GitHub write. Not blocking, so an interrupted attempt can resume. */
+    STARTED,
+
+    /** The fix branch already exists with other content; a human has to decide. Not blocking. */
+    BRANCH_CONFLICT,
     PR_OPENED,
     VERIFICATION_FAILED,
     SKIPPED_DUPLICATE,
@@ -186,10 +194,15 @@ data class FixBranchExecutionRequest(
     val issueUpdatedAt: Instant,
     val plan: FixPlan,
     val verification: FixVerificationEvidence,
+    /** The verified patch: full new content of every changed file. */
+    val changes: List<ForkFileChange>,
     val baseBranch: String = "main",
-    val createBranch: Boolean = true,
     val enableForkPr: Boolean = false,
-)
+) {
+    init {
+        require(changes.isNotEmpty()) { "A fix request must contain at least one changed file" }
+    }
+}
 
 data class FixBranchExecutionResult(
     val attemptKey: String,
@@ -211,8 +224,11 @@ data class FixBranchExecutionResult(
  * - Strictly locked to [RepoRef.FORK]; upstream (`embabel/embabel-agent`) is unreachable for any write.
  * - Checks [KillSwitch] before every step.
  * - Enforces [WriteGuard] (`CREATE_FORK_BRANCH` + `OPEN_FORK_PR`) and downscoped `tokenForForkPr`.
- * - Persists attempt outcomes to `triage-state/history/fix-attempts.jsonl` via [FixAttemptLedger]
- *   so the same `upstream#number@updatedAt` revision is never duplicated or retried after failure.
+ * - Loads `triage-state/history/fix-attempts.jsonl` before deciding and appends every outcome, so the same
+ *   `upstream#number@updatedAt` revision is never duplicated or retried after failed verification, also
+ *   across processes. An unreadable ledger stops the run (fail-closed).
+ * - Commits the patch first and only then creates the branch, so a fix branch never exists without its patch.
+ *   An interrupted attempt resumes from the existing branch or open PR.
  * - Requires passing test-first verification + 0 new ARCADE smells/cycles + Redteam Doctrine `pass`.
  * - Redacts PR body via [Redactor] and always includes `AI-assisted draft` disclosure and
  *   explicit "human merge required" footer.
@@ -230,6 +246,16 @@ class FixBranchExecutor(
     private val stateStore: GitHubStateBranchStore? = null,
     private val clock: Clock = Clock.systemUTC(),
 ) {
+    private var ledgerLoaded = false
+
+    /** Throws when the ledger cannot be read: without it a duplicate PR could be opened. */
+    private fun loadLedgerOnce() {
+        if (ledgerLoaded || stateStore == null) return
+        ledger.loadFromJsonl(
+            stateStore.readFile(RepoRef.AGENT_REPO, GitHubStateBranchStore.FIX_ATTEMPTS_HISTORY_PATH)?.content,
+        )
+        ledgerLoaded = true
+    }
 
     @AchievesGoal(description = "FixBranchProposed: a verified fork fix branch and PR draft exist in AIKitLLC/embabel-agent")
     @Action(description = "Execute a verified FixPlan inside the fork (opt-in; dry-run by default)")
@@ -248,6 +274,7 @@ class FixBranchExecutor(
         )
         val renderedBody = renderForkPrBody(request.plan, request.verification, request.upstreamRepo)
 
+        loadLedgerOnce()
         if (ledger.hasPriorAttempt(attemptKey)) {
             return FixBranchExecutionResult(
                 attemptKey = attemptKey,
@@ -299,52 +326,80 @@ class FixBranchExecutor(
             )
         }
 
-        // Live execution: double-check KillSwitch + WriteGuard before every mutating call.
+        // Live execution: KillSwitch + WriteGuard are re-checked before every mutating call.
+        fun record(status: FixAttemptStatus, summary: String, prNumber: Int? = null, prUrl: String? = null) =
+            FixAttemptRecord(
+                attemptKey = attemptKey,
+                upstreamRepo = request.upstreamRepo,
+                issueNumber = request.plan.issueNumber,
+                issueUpdatedAt = request.issueUpdatedAt,
+                targetFork = targetRepo,
+                proposedBranch = request.plan.proposedBranch,
+                status = status,
+                prNumber = prNumber,
+                prUrl = prUrl,
+                summary = summary,
+                recordedAt = clock.instant(),
+            ).also { persistLedgerRecord(it) }
+
+        val branch = request.plan.proposedBranch
         killSwitch.check()
-        if (request.createBranch) {
-            writeGuard.authorize(WriteOp.CREATE_FORK_BRANCH, targetRepo)
-            val baseSha = forkPort.branchHeadSha(targetRepo, request.baseBranch)
+        writeGuard.authorize(WriteOp.CREATE_FORK_BRANCH, targetRepo)
+        val base = forkPort.branchHead(targetRepo, request.baseBranch)
+            ?: throw GitHubForkPrException("Base branch '${request.baseBranch}' not found in ${targetRepo.fullName}")
+        val existingBranch = forkPort.branchHead(targetRepo, branch)
+        val existingPr = existingBranch?.let { forkPort.findOpenPullRequest(targetRepo, branch) }
+        val title = Redactor.excerpt("fix(#${request.plan.issueNumber}): ${request.plan.issueTitleExcerpt}", 120)
+
+        val pr = existingPr ?: run {
+            record(FixAttemptStatus.STARTED, "Creating fix commit and branch $branch on ${targetRepo.fullName}")
             killSwitch.check()
-            forkPort.createBranch(targetRepo, request.plan.proposedBranch, baseSha)
+            val commit = forkPort.commitFiles(targetRepo, base, title, request.changes)
+            if (existingBranch == null) {
+                killSwitch.check()
+                forkPort.createBranch(targetRepo, branch, commit.sha)
+            } else if (existingBranch.treeSha != commit.treeSha) {
+                val conflict = record(
+                    FixAttemptStatus.BRANCH_CONFLICT,
+                    "Branch $branch already exists on ${targetRepo.fullName} with different content; human review required",
+                )
+                return FixBranchExecutionResult(
+                    attemptKey = attemptKey,
+                    targetRepo = targetRepo,
+                    branchName = branch,
+                    status = FixAttemptStatus.BRANCH_CONFLICT,
+                    dryRun = false,
+                    renderedPrBody = renderedBody,
+                    summary = conflict.summary,
+                )
+            }
+            killSwitch.check()
+            writeGuard.authorize(WriteOp.OPEN_FORK_PR, targetRepo)
+            forkPort.openPullRequest(
+                repo = targetRepo,
+                title = title,
+                headBranch = branch,
+                baseBranch = request.baseBranch,
+                body = renderedBody,
+                draft = false,
+            )
         }
-
-        killSwitch.check()
-        writeGuard.authorize(WriteOp.OPEN_FORK_PR, targetRepo)
-        val prTitle = Redactor.excerpt("fix(#${request.plan.issueNumber}): ${request.plan.issueTitleExcerpt}", 120)
-        val created = forkPort.openPullRequest(
-            repo = targetRepo,
-            title = prTitle,
-            headBranch = request.plan.proposedBranch,
-            baseBranch = request.baseBranch,
-            body = renderedBody,
-            draft = false,
-        )
-
-        val openedRecord = FixAttemptRecord(
-            attemptKey = attemptKey,
-            upstreamRepo = request.upstreamRepo,
-            issueNumber = request.plan.issueNumber,
-            issueUpdatedAt = request.issueUpdatedAt,
-            targetFork = targetRepo,
-            proposedBranch = request.plan.proposedBranch,
+        val opened = record(
             status = FixAttemptStatus.PR_OPENED,
-            prNumber = created.number,
-            prUrl = created.url,
-            summary = "Opened fork PR #${created.number} on ${targetRepo.fullName}",
-            recordedAt = clock.instant(),
+            summary = "${if (existingPr == null) "Opened" else "Found existing"} fork PR #${pr.number} on ${targetRepo.fullName}",
+            prNumber = pr.number,
+            prUrl = pr.url,
         )
-        persistLedgerRecord(openedRecord)
-
         return FixBranchExecutionResult(
             attemptKey = attemptKey,
             targetRepo = targetRepo,
-            branchName = request.plan.proposedBranch,
+            branchName = branch,
             status = FixAttemptStatus.PR_OPENED,
             dryRun = false,
-            prNumber = created.number,
-            prUrl = created.url,
+            prNumber = pr.number,
+            prUrl = pr.url,
             renderedPrBody = renderedBody,
-            summary = openedRecord.summary,
+            summary = opened.summary,
         )
     }
 

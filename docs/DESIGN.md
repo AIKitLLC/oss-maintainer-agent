@@ -60,6 +60,8 @@ Blackboard types (`net.aikit.ossmaintainer.domain`):
 | `UpstreamTriaged` | `UpstreamTriageRequest` → `readBacklog` → `UpstreamBacklog` → `rank` → `TriageRanking` | yes |
 | `FixBranchProposed` (CP2+) | `RankedItem` → `planFix` → `FixPlan` → `writeTestsFirst` → `openForkPr` → `ForkPrDraft` | last step writes (fork only, via `WriteGuard`) |
 
+`FixBranchExecutor` (CP3, `#33`) runs one verified fix with `--execute-fix=<request.json>`. The file holds the `FixPlan`, the test-first evidence, and the patch as full file contents; every field is required. It is produced by a separate verification run: the executor does not write patches or run tests itself, and trusts the evidence it is given. Dry-run is the default; `--enable-fork-pr` or `OSM_ENABLE_FORK_PR=true` opens the PR. `history/fix-attempts.jsonl` on `triage-state` is read first, and an unreadable ledger stops the run.
+
 `rulite-mcp` ([AIKitLLC/rul-sqlite](https://github.com/AIKitLLC/rul-sqlite), `MIT OR Apache-2.0`) acts as an optional `$0` local sidecar (stdio JSON-RPC 2.0, `--rows 0`, `~30 MiB` RSS) for hybrid BM25+F9 FTS+exact F2 vector retrieval, Kotlin/Java codegraph blast-radius lookup, and `rulite-sql` run-history checks while `embabel-agent-jdbc` retains OLTP snapshot responsibility (`#44`). When absent, all stages fall back cleanly to deterministic JVM heuristics.
 
 Ranking (deterministic, no LLM, $0 cost): bug > good first issue > help wanted > docs/test gap > other; 20% freshness;
