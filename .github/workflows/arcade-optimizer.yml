@@ -43,6 +43,10 @@ on:
         description: "Open Ready PR on target fork when Hard Gate passes 100%"
         type: boolean
         default: true
+      is_self_fallback:
+        description: "Internal anti-loop guard: true when already executing a self-update fallback run"
+        type: boolean
+        default: false
   schedule:
     # Intensive hourly autonomous optimization on public GitHub Actions (unlimited free minutes, $0/month; off-minute :17 avoids :00 lag).
     - cron: "17 * * * *"
@@ -283,23 +287,167 @@ jobs:
             net.aikit.ossmaintainer.cli.OssMaintainerCli \
             --dispatch-speed-loop
 
+      - name: Self-update fallback on AIKitLLC/oss-maintainer-agent when target opened 0 PRs
+        id: self_update
+        if: always() && steps.optimize.outcome != 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TARGET_REPO: ${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}
+          INPUT_IS_SELF_FALLBACK: ${{ inputs.is_self_fallback || 'false' }}
+          INPUT_OPEN_PR: ${{ inputs.open_pr }}
+          INPUT_MODELS: ${{ inputs.models || 'gemini-helium,gemini-3.8-flash,gemini-3.5-flash-lite' }}
+          INPUT_DEEPSEEK_MODELS: ${{ inputs.deepseek_models || 'deepseek-flash' }}
+          OPENED_PRS: ${{ steps.optimize.outputs.opened_prs || '0' }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          OSM_DEEPSEEK_MODELS: ${{ inputs.deepseek_models || 'deepseek-flash' }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OSM_OPENROUTER_MODELS: ${{ inputs.openrouter_models || 'auto' }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OSM_COLAB_LLM_URL: ${{ secrets.OSM_COLAB_LLM_URL }}
+          OSM_COLAB_LLM_API_KEY: ${{ secrets.OSM_COLAB_LLM_API_KEY }}
+          OSM_COLAB_LLM_MODEL: ${{ vars.OSM_COLAB_LLM_MODEL || 'Qwen4-35B-A3B' }}
+          OSM_COLAB_LLM_TIMEOUT_SEC: ${{ vars.OSM_COLAB_LLM_TIMEOUT_SEC || '120' }}
+          OSM_GITHUB_APP_ID: ${{ secrets.OSM_GITHUB_APP_ID }}
+          OSM_GITHUB_APP_INSTALLATION_ID: ${{ secrets.OSM_GITHUB_APP_INSTALLATION_ID }}
+          OSM_GITHUB_APP_PRIVATE_KEY: ${{ secrets.OSM_GITHUB_APP_PRIVATE_KEY }}
+          OSM_KILL: ${{ vars.OSM_KILL || '' }}
+          OSM_KILL_FILE: /tmp/.osm-kill
+        run: |
+          set -o pipefail
+          LOG="${RUNNER_TEMP}/arcade-optimizer.log"
+          SELF_LOG="${RUNNER_TEMP}/self-update.log"
+          DECISION_FILE="${RUNNER_TEMP}/self-update-decision.env"
+          APP_JAR="$(find target -maxdepth 1 -type f -name 'oss-maintainer-agent-*.jar' 2>/dev/null | head -n 1 || true)"
+          if [[ -z "${APP_JAR}" || ! -d target/libs ]]; then
+            echo "status=skipped" >> "${GITHUB_OUTPUT}"
+            echo "reason=Runtime JAR unavailable; skipping self-update fallback." >> "${GITHUB_OUTPUT}"
+            echo "self_opened_prs=0" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          DRY_RUN="false"
+          if [[ "${EVENT_NAME}" == "workflow_dispatch" && "${INPUT_OPEN_PR}" == "false" ]]; then
+            DRY_RUN="true"
+          fi
+
+          OPEN_SELF_PRS=0
+          if [[ "${OPENED_PRS}" == "0" ]]; then
+            SELF_PRS_JSON="$(curl -sfL --retry 2 --retry-delay 2 \
+              --connect-timeout 10 --max-time 20 \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              "https://api.github.com/repos/AIKitLLC/oss-maintainer-agent/pulls?state=open&per_page=50" || echo '[]')"
+            OPEN_SELF_PRS="$(printf '%s' "${SELF_PRS_JSON}" | jq '[.[] | select((.head.ref // "") | test("^(auto|self-update)/"))] | length' 2>/dev/null || echo 0)"
+          fi
+
+          rm -f "${DECISION_FILE}"
+          java -Xmx512m -cp "${APP_JAR}:target/libs/*" \
+            net.aikit.ossmaintainer.harness.SelfUpdateFallbackMain \
+            --mode=decide \
+            --target-repo="${INPUT_TARGET_REPO}" \
+            --self-repo="AIKitLLC/oss-maintainer-agent" \
+            --target-opened-prs="${OPENED_PRS}" \
+            --is-self-fallback="${INPUT_IS_SELF_FALLBACK}" \
+            --dry-run="${DRY_RUN}" \
+            --open-self-prs="${OPEN_SELF_PRS}" \
+            --max-open-self-prs=1 \
+            --primary-log="${LOG}" \
+            --github-output="${DECISION_FILE}"
+
+          ACTION="$(grep -m1 '^action=' "${DECISION_FILE}" | cut -d= -f2- || echo 'skip')"
+          CODE="$(grep -m1 '^code=' "${DECISION_FILE}" | cut -d= -f2- || echo 'unknown')"
+          REASON="$(grep -m1 '^reason=' "${DECISION_FILE}" | cut -d= -f2- || echo '')"
+          TARGET_NOOP_REASON="$(grep -m1 '^target_noop_reason=' "${DECISION_FILE}" | cut -d= -f2- || echo '')"
+          echo "target_noop_reason=${TARGET_NOOP_REASON}" >> "${GITHUB_OUTPUT}"
+
+          SELF_OPENED_PRS=0
+          if [[ "${ACTION}" == "trigger" ]]; then
+            echo "Target opened 0 PRs; running self-update fallback on AIKitLLC/oss-maintainer-agent (owner-only merge)..."
+            set +e
+            java -Xmx2g -cp "${APP_JAR}:target/libs/*" \
+              net.aikit.ossmaintainer.harness.ArcadeOptimizerMain \
+              --target-dir=. \
+              --target-repo="AIKitLLC/oss-maintainer-agent" \
+              --goal=performance \
+              --models="${INPUT_MODELS}" \
+              --deepseek-models="${INPUT_DEEPSEEK_MODELS}" \
+              --max-turns=35 \
+              --max-tasks=1 \
+              --rulite=auto \
+              --rulite-mcp-bin="${OSM_RULITE_MCP_BIN}" \
+              --persist-state \
+              --open-pr 2>&1 | tee "${SELF_LOG}"
+            SELF_RC=$?
+            set -e
+            SELF_OPENED_PRS=$(grep -c '^OPENED PR:' "${SELF_LOG}" 2>/dev/null || true)
+            if [[ "${SELF_RC}" -eq 0 ]]; then
+              echo "status=triggered" >> "${GITHUB_OUTPUT}"
+            else
+              echo "status=triggered_exit_${SELF_RC}" >> "${GITHUB_OUTPUT}"
+            fi
+            echo "reason=${REASON}" >> "${GITHUB_OUTPUT}"
+          elif [[ "${ACTION}" == "dry_run" ]]; then
+            echo "Target opened 0 PRs (dry-run); running read-only selfcheck on AIKitLLC/oss-maintainer-agent..."
+            set +e
+            java -Xmx512m -cp "${APP_JAR}:target/libs/*" \
+              net.aikit.ossmaintainer.dogfood.DogfoodMainKt \
+              --mode=selfcheck \
+              --dry-run 2>&1 | tee "${SELF_LOG}"
+            set -e
+            echo "status=dry_run" >> "${GITHUB_OUTPUT}"
+            echo "reason=${REASON}" >> "${GITHUB_OUTPUT}"
+          else
+            if [[ "${CODE}" == "target_updated" ]]; then
+              echo "status=not_needed" >> "${GITHUB_OUTPUT}"
+            else
+              echo "status=skipped_${CODE}" >> "${GITHUB_OUTPUT}"
+            fi
+            echo "reason=${REASON}" >> "${GITHUB_OUTPUT}"
+          fi
+          echo "self_opened_prs=${SELF_OPENED_PRS}" >> "${GITHUB_OUTPUT}"
+
       - name: Append optimizer DeepSeek cache & run delta to living Issue #91 (non-fatal)
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
+          INPUT_TARGET_REPO: ${{ inputs.target_repo || 'AIKitLLC/embabel-agent' }}
           OPENED_PRS: ${{ steps.optimize.outputs.opened_prs || '0' }}
+          SELF_STATUS: ${{ steps.self_update.outputs.status || 'skipped' }}
+          SELF_REASON: ${{ steps.self_update.outputs.reason || '' }}
+          TARGET_NOOP_REASON: ${{ steps.self_update.outputs.target_noop_reason || '' }}
           RUN_ID: ${{ github.run_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set +e
           LOG="${RUNNER_TEMP}/arcade-optimizer.log"
-          CACHE_LINE="$(grep -m1 'Prompt Cache Hit Rate' "${LOG}" 2>/dev/null || echo '- **Prompt Cache Hit Rate:** unavailable')"
+          SELF_LOG="${RUNNER_TEMP}/self-update.log"
           COMMENT_FILE="${RUNNER_TEMP}/vitals-opt-comment.md"
-          {
-            echo "### Optimizer Run Delta — run \`${RUN_ID}\`"
-            echo "- **Opened PRs:** \`${OPENED_PRS}\` · [Workflow Run](${RUN_URL})"
-            echo "${CACHE_LINE}"
-          } > "${COMMENT_FILE}"
+          APP_JAR="$(find target -maxdepth 1 -type f -name 'oss-maintainer-agent-*.jar' 2>/dev/null | head -n 1 || true)"
+          if [[ -n "${APP_JAR}" && -d target/libs ]]; then
+            java -Xmx256m -cp "${APP_JAR}:target/libs/*" \
+              net.aikit.ossmaintainer.harness.SelfUpdateFallbackMain \
+              --mode=render-report \
+              --run-id="${RUN_ID}" \
+              --run-url="${RUN_URL}" \
+              --target-repo="${INPUT_TARGET_REPO}" \
+              --target-opened-prs="${OPENED_PRS}" \
+              --target-noop-reason="${TARGET_NOOP_REASON}" \
+              --primary-log="${LOG}" \
+              --self-log="${SELF_LOG}" \
+              --self-status="${SELF_STATUS}" \
+              --self-reason="${SELF_REASON}" \
+              --out="${COMMENT_FILE}"
+          fi
+          if [[ ! -s "${COMMENT_FILE}" ]]; then
+            CACHE_LINE="$(grep -m1 'Prompt Cache Hit Rate' "${LOG}" 2>/dev/null || echo '- **Prompt Cache Hit Rate:** `unavailable`')"
+            {
+              echo "### Optimizer Run Delta — run \`${RUN_ID}\`"
+              echo "- **Target Repo:** \`${INPUT_TARGET_REPO}\` · **Opened PRs:** \`${OPENED_PRS}\` · [Workflow Run](${RUN_URL})"
+              echo "- **Self-Update Fallback:** \`${SELF_STATUS}\` — ${SELF_REASON}"
+              echo "${CACHE_LINE}"
+            } > "${COMMENT_FILE}"
+          fi
           bash scripts/update-vitals-issue.sh \
             --repo AIKitLLC/oss-maintainer-agent \
             --issue 91 \
