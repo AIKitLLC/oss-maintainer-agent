@@ -17,6 +17,7 @@ package net.aikit.ossmaintainer.triage
 
 import net.aikit.ossmaintainer.domain.ForkPrSummary
 import net.aikit.ossmaintainer.domain.RankedItem
+import net.aikit.ossmaintainer.domain.RepoRef
 import net.aikit.ossmaintainer.guard.KillSwitchEngaged
 import net.aikit.ossmaintainer.rag.HybridKnowledgeSearchPort
 import net.aikit.ossmaintainer.rag.KnowledgeSearchFilter
@@ -31,12 +32,20 @@ object ForkWorkDeduplicator {
     /** Matches distinctive CamelCase symbols (e.g. `ThinkingBlockOrderingInterceptor`, `ParallelToolLoop`). */
     private val CAMEL_SYMBOL = Regex("\\b[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+\\b")
 
+    private const val MIN_BM25_SCORE = 2.0
+    private const val MAX_VECTOR_DISTANCE = 0.60
+    private val WORD = Regex("[a-z0-9]{4,}")
+    private val STOP_WORDS = setOf(
+        "when", "with", "from", "that", "this", "does", "into", "than", "then", "should", "support", "issue", "feat", "error",
+    )
+
     fun matchForkPrs(
         ranked: List<RankedItem>,
         forkPrs: List<ForkPrSummary>,
         rulite: RuliteKnowledgeEngine? = null,
         docHandle: String? = null,
         hybridSearch: HybridKnowledgeSearchPort? = null,
+        forkRepo: RepoRef = RepoRef.FORK,
     ): Map<Int, ForkPrSummary> {
         val activeOrMerged = forkPrs.filter { it.state.equals("open", ignoreCase = true) || it.merged }
         if (activeOrMerged.isEmpty()) return emptyMap()
@@ -60,7 +69,7 @@ object ForkWorkDeduplicator {
                 }
             }
             if (hybridSearch != null && !item.injectionSuspected) {
-                val paradeMatch = findParadeDbMatch(item, prByExternalId, hybridSearch)
+                val paradeMatch = findParadeDbMatch(item, prByExternalId, hybridSearch, forkRepo)
                 if (paradeMatch != null) {
                     matches[item.item.number] = paradeMatch
                 }
@@ -76,13 +85,14 @@ object ForkWorkDeduplicator {
         ranked: RankedItem,
         prByExternalId: Map<String, ForkPrSummary>,
         hybridSearch: HybridKnowledgeSearchPort,
+        forkRepo: RepoRef,
     ): ForkPrSummary? {
         val query = ranked.item.title.trim().ifBlank { ranked.item.body.take(240).trim() }
         if (query.isBlank()) return null
         val hits = try {
             hybridSearch.search(
                 query = query,
-                filter = KnowledgeSearchFilter(itemTypes = listOf("fork_pr")),
+                filter = KnowledgeSearchFilter(repo = forkRepo.fullName, itemTypes = listOf("fork_pr")),
                 limit = 5,
             )
         } catch (e: KillSwitchEngaged) {
@@ -90,10 +100,30 @@ object ForkWorkDeduplicator {
         } catch (_: Exception) {
             return null
         }
-        return hits.firstOrNull { hit ->
-            hit.externalId in prByExternalId && (hit.bm25Score >= 1.0 || hit.rrfScore > 0.0)
-        }?.let { prByExternalId[it.externalId] }
+        // Same precision firewall as findHybridMatch. BM25-only hits carry no vector distance, and one rare
+        // shared word can score above the BM25 floor, so the titles must also overlap substantially.
+        return hits.firstNotNullOfOrNull { hit ->
+            prByExternalId[hit.externalId]?.takeIf { pr ->
+                hit.repo.equals(forkRepo.fullName, ignoreCase = true) &&
+                    hit.bm25Score >= MIN_BM25_SCORE &&
+                    (hit.vectorDistance == null || hit.vectorDistance <= MAX_VECTOR_DISTANCE) &&
+                    titlesOverlap(query, pr.title)
+            }
+        }
     }
+
+    /** At least two, and at least half, of the significant [query] words also occur in [title]. */
+    private fun titlesOverlap(query: String, title: String): Boolean {
+        val queryWords = significantWords(query)
+        val titleWords = significantWords(title)
+        val shared = queryWords.count { q ->
+            titleWords.any { t -> q == t || (minOf(q.length, t.length) >= 5 && (q.startsWith(t) || t.startsWith(q))) }
+        }
+        return shared >= 2 && shared * 2 >= queryWords.size
+    }
+
+    private fun significantWords(text: String): Set<String> =
+        WORD.findAll(text.lowercase()).map { it.value }.filterNot { it in STOP_WORDS }.toSet()
 
     private fun findHybridMatch(
         ranked: RankedItem,
@@ -119,7 +149,7 @@ object ForkWorkDeduplicator {
         // Precision firewall: scan top hits and pick the first valid open/merged PR passing
         // F9 inverted-index token match, strong Rul BM25 overlap, and close exact F2 cosine distance.
         return hits.firstOrNull { hit ->
-            hit.id in prByDocId && hit.ftsMatched && hit.bm25Score >= 2.0 && hit.vectorDistance <= 0.60
+            hit.id in prByDocId && hit.ftsMatched && hit.bm25Score >= MIN_BM25_SCORE && hit.vectorDistance <= MAX_VECTOR_DISTANCE
         }?.let { prByDocId[it.id] }
     }
 

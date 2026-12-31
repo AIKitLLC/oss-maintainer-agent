@@ -18,6 +18,7 @@ package net.aikit.ossmaintainer.rag
 import net.aikit.ossmaintainer.guard.KillSwitch
 import net.aikit.ossmaintainer.guard.Redactor
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.jdbc.datasource.DriverManagerDataSource
 import java.sql.Timestamp
 import java.time.Instant
 import java.util.Locale
@@ -311,9 +312,23 @@ class ParadeDbHybridSearchStore(
 
     companion object {
         const val SCHEMA_RESOURCE_PATH = "net/aikit/ossmaintainer/rag/paradedb-hybrid-rag-schema.sql"
+        const val URL_ENV = "OSM_PARADEDB_URL"
+        const val USER_ENV = "OSM_PARADEDB_USER"
+        const val PASSWORD_ENV = "OSM_PARADEDB_PASSWORD"
         const val DEFAULT_RRF_K = 60
         const val MAX_LIMIT = 50
         private val TOKEN_REGEX = Regex("[A-Za-z0-9_]{2,}")
+
+        /**
+         * Opens and initializes the store configured by [URL_ENV]. Returns `null` when it is unset or the
+         * database is plain PostgreSQL without `pg_search`. Connection failures are thrown to the caller.
+         */
+        fun openIfConfigured(killSwitch: KillSwitch, env: (String) -> String? = System::getenv): ParadeDbHybridSearchStore? {
+            val url = env(URL_ENV)?.takeIf { it.isNotBlank() } ?: return null
+            killSwitch.check()
+            val dataSource = DriverManagerDataSource(url, env(USER_ENV).orEmpty(), env(PASSWORD_ENV).orEmpty())
+            return ParadeDbHybridSearchStore(JdbcTemplate(dataSource), killSwitch).takeIf { it.initializeSchema() }
+        }
 
         /** Extracts safe alphanumeric search tokens so untrusted GitHub text cannot break ParadeDB query syntax. */
         internal fun sanitizeBm25Query(raw: String): String =

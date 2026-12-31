@@ -26,6 +26,7 @@ Run a local digest-pinned ParadeDB container with:
 docker compose up -d paradedb
 ```
 
+- **Triage CLI:** set `OSM_PARADEDB_URL` (plus `OSM_PARADEDB_USER` / `OSM_PARADEDB_PASSWORD`) and `OssMaintainerCli` indexes the current backlog and fork PRs, then uses BM25 retrieval in `ForkWorkDeduplicator` and `FixPlanner`. Unset, or on plain PostgreSQL, retrieval stays off. No embedding provider is wired yet, so the CLI does not use the hybrid mode below.
 - **`$0` BM25-only mode (default):** `ParadeDbHybridSearchStore.search(query, filter, limit, queryEmbedding = null)` runs lexical BM25 (`@@@` + `pdb.score(id)`) with metadata filter pushdown (`repo`, `item_type`, `state`) at `$0` cost with zero embedding or LLM API keys.
 - **Hybrid BM25 + Vector (RRF) mode:** Supplying `queryEmbedding` combines BM25 lexical recall and `pgvector` cosine distance (`<=>`) via Reciprocal Rank Fusion (`1 / (60 + bm25_rank) + 1 / (60 + vec_rank)`).
 - **License boundary (Apache-2.0 / AGPL-3.0):** `oss-maintainer-agent` remains Apache-2.0 and talks to ParadeDB strictly over standard PostgreSQL JDBC wire protocol as an external database container. No AGPL-3.0 code is vendored or linked into the JVM artifact; review ParadeDB's AGPL-3.0 terms for network-hosted deployments or run against plain PostgreSQL for snapshot-only dry-runs.

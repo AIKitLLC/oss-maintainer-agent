@@ -242,7 +242,7 @@ class FixPlanner(
         }
         val branch = buildBranchName(candidate.item.number, candidate.item.title)
         val titleExcerpt = Redactor.excerpt(candidate.item.title, 120)
-        val retrieved = retrieveContext(candidate)
+        val retrieved = retrieveContext(candidate, sourceRepo)
 
         val llmPlan = if (llm != null) tryPlanWithLlm(candidate, targetRepo, branch, titleExcerpt, retrieved, dryRun) else null
         if (llmPlan != null) {
@@ -252,7 +252,7 @@ class FixPlanner(
         return deterministicPlan(candidate, targetRepo, branch, titleExcerpt, retrieved, dryRun)
     }
 
-    private fun retrieveContext(candidate: RankedItem): RetrievedPlanningContext {
+    private fun retrieveContext(candidate: RankedItem, sourceRepo: RepoRef): RetrievedPlanningContext {
         val queryText = "${candidate.item.title} ${candidate.item.body.take(500)}".trim()
         if (queryText.isBlank()) return RetrievedPlanningContext()
 
@@ -296,7 +296,11 @@ class FixPlanner(
                         itemTypes = listOf("review_comment", "maintainer_note", "issue", "fork_pr"),
                     ),
                     limit = 4,
-                ).filterNot { it.itemType == "issue" && it.externalId == candidate.item.number.toString() }.take(3)
+                ).filterNot {
+                    it.itemType == "issue" &&
+                        it.externalId == candidate.item.number.toString() &&
+                        it.repo.equals(sourceRepo.fullName, ignoreCase = true)
+                }.take(3)
             } catch (e: KillSwitchEngaged) {
                 throw e
             } catch (_: Exception) {
