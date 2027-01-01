@@ -329,6 +329,10 @@ object OssMaintainerCli {
             )
             return
         }
+        if (args.any { it == "--generate-weekly-digest" }) {
+            WeeklyDigestCli.run(args)
+            return
+        }
         val options = CliOptions.resolve(args)
         val publishEnabled = options.publishStatus || options.postStatusComment
         val writeEnabled = publishEnabled || options.persistState || options.autoReviewForkPrs || options.autoMergeForkPrs
