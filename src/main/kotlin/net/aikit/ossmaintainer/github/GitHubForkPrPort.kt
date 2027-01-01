@@ -67,7 +67,25 @@ data class ForkCiJob(
     val htmlUrl: String,
 )
 
-class GitHubForkPrException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
+data class CreatedForkPr(
+    val number: Int,
+    val url: String,
+    val headBranch: String,
+    val baseBranch: String,
+    val draft: Boolean,
+)
+
+/** Full new content of one file in a fork fix commit. */
+data class ForkFileChange(val path: String, val content: String)
+
+/** A commit and the tree it points at; equal [treeSha] means identical file content. */
+data class ForkCommit(val sha: String, val treeSha: String)
+
+class GitHubForkPrException(
+    message: String,
+    cause: Throwable? = null,
+    val statusCode: Int? = null,
+) : RuntimeException(message, cause)
 
 /**
  * Target-locked GitHub port for inspecting, reviewing, marking ready, and squash-merging
@@ -87,7 +105,32 @@ interface GitHubForkPrPort {
 }
 
 /**
- * REST + GraphQL implementation of [GitHubForkPrPort].
+ * Target-locked CP3 port for creating fix branches and opening pull requests strictly inside [RepoRef.FORK].
+ * Upstream writes do not exist and are rejected by [WriteGuard].
+ */
+interface GitHubForkBranchPrPort {
+    /** Head commit of [branchName], or `null` when the branch does not exist. */
+    fun branchHead(repo: RepoRef, branchName: String = "main"): ForkCommit?
+
+    /**
+     * Creates a commit on top of [base] holding [files], without moving any branch.
+     * Fails when the files do not change anything, because GitHub rejects a PR without commits.
+     */
+    fun commitFiles(repo: RepoRef, base: ForkCommit, message: String, files: List<ForkFileChange>): ForkCommit
+    fun createBranch(repo: RepoRef, branchName: String, fromSha: String)
+    fun findOpenPullRequest(repo: RepoRef, headBranch: String): CreatedForkPr?
+    fun openPullRequest(
+        repo: RepoRef,
+        title: String,
+        headBranch: String,
+        baseBranch: String = "main",
+        body: String,
+        draft: Boolean = false,
+    ): CreatedForkPr
+}
+
+/**
+ * REST + GraphQL implementation of [GitHubForkPrPort] and [GitHubForkBranchPrPort].
  *
  * Security invariants:
  * - Read operations use least-privilege read tokens (`tokenForRead()`).
@@ -109,7 +152,7 @@ class GitHubRestForkPrPort(
         .build(),
     private val requestTimeout: Duration = Duration.ofSeconds(20),
     private val sleepFn: (Long) -> Unit = Thread::sleep,
-) : GitHubForkPrPort {
+) : GitHubForkPrPort, GitHubForkBranchPrPort {
 
     private val mapper: JsonMapper = JsonMapper.builder().build()
     private val normalizedBaseUrl: String = baseUrl.trimEnd('/')
@@ -335,6 +378,161 @@ class GitHubRestForkPrPort(
         }
     }
 
+    override fun branchHead(repo: RepoRef, branchName: String): ForkCommit? {
+        require(branchName.isNotBlank() && !branchName.contains("..")) { "Invalid branchName: '$branchName'" }
+        val encodedBranch = branchName.split('/').joinToString("/") { URLEncoder.encode(it, StandardCharsets.UTF_8) }
+        val refUri = URI.create("$normalizedBaseUrl/repos/${repo.owner}/${repo.name}/git/ref/heads/$encodedBranch")
+        val ref = try {
+            getJson(refUri)
+        } catch (e: GitHubForkPrException) {
+            if (e.statusCode == 404) return null
+            throw e
+        }
+        val sha = requiredText(ref.path("object").path("sha"), "object.sha", refUri)
+        val commitUri = URI.create("$normalizedBaseUrl/repos/${repo.owner}/${repo.name}/git/commits/$sha")
+        return ForkCommit(sha, requiredText(getJson(commitUri).path("tree").path("sha"), "tree.sha", commitUri))
+    }
+
+    override fun commitFiles(repo: RepoRef, base: ForkCommit, message: String, files: List<ForkFileChange>): ForkCommit {
+        require(files.size in 1..MAX_FIX_FILES) { "A fix commit must change 1..$MAX_FIX_FILES files (got ${files.size})" }
+        files.forEach { validateFixFile(it) }
+        writeGuard.authorize(WriteOp.CREATE_FORK_BRANCH, repo)
+        val token = resolveWriteToken(repo)
+        val gitUrl = "$normalizedBaseUrl/repos/${repo.owner}/${repo.name}/git"
+
+        val treeUri = URI.create("$gitUrl/trees")
+        val treeSha = postForSha(
+            treeUri,
+            token,
+            mapOf(
+                "base_tree" to base.treeSha,
+                "tree" to files.map { mapOf("path" to it.path, "mode" to "100644", "type" to "blob", "content" to it.content) },
+            ),
+        )
+        if (treeSha == base.treeSha) {
+            throw GitHubForkPrException("Fix files are identical to base ${base.sha.take(9)}; refusing to create an empty commit")
+        }
+        val commitSha = postForSha(
+            URI.create("$gitUrl/commits"),
+            token,
+            mapOf("message" to Redactor.redact(message), "tree" to treeSha, "parents" to listOf(base.sha)),
+        )
+        return ForkCommit(commitSha, treeSha)
+    }
+
+    private fun validateFixFile(file: ForkFileChange) {
+        val segments = file.path.split('/')
+        require(file.path.isNotBlank() && !file.path.contains('\\') && segments.none { it.isBlank() || it == "." || it == ".." }) {
+            "Unsafe fix file path: '${Redactor.excerpt(file.path, 120)}'"
+        }
+        require(segments.first().lowercase() !in setOf(".git", ".github")) {
+            "Fix commits must not touch '${segments.first()}'"
+        }
+        // Source is never silently rewritten by redaction, so secret-like content is refused instead.
+        require(Redactor.redact(file.content) == file.content) {
+            "Fix file '${Redactor.excerpt(file.path, 120)}' contains secret-like content"
+        }
+    }
+
+    private fun postForSha(uri: URI, token: String, payload: Map<String, Any>): String {
+        val body = sendJsonChecked(method = "POST", uri = uri, token = token, payload = payload)
+        val root = try {
+            mapper.readTree(body)
+        } catch (e: Exception) {
+            throw GitHubForkPrException("Invalid JSON returned from POST ${uri.path}", e)
+        }
+        return requiredText(root.path("sha"), "sha", uri)
+    }
+
+    private fun requiredText(node: JsonNode, field: String, uri: URI): String =
+        node.asString("").trim().takeIf { it.isNotBlank() }
+            ?: throw GitHubForkPrException("GitHub response from ${uri.path} missing $field")
+
+    override fun findOpenPullRequest(repo: RepoRef, headBranch: String): CreatedForkPr? {
+        val head = URLEncoder.encode("${repo.owner}:$headBranch", StandardCharsets.UTF_8)
+        val uri = URI.create("$normalizedBaseUrl/repos/${repo.owner}/${repo.name}/pulls?state=open&head=$head&per_page=10")
+        return getJson(uri).mapNotNull { parsePrDetail(it) }
+            .firstOrNull { it.headRef == headBranch && it.headRepoFullName.equals(repo.fullName, ignoreCase = true) }
+            ?.let { CreatedForkPr(it.number, it.url, it.headRef, it.baseRef, it.draft) }
+    }
+
+    override fun createBranch(repo: RepoRef, branchName: String, fromSha: String) {
+        require(branchName.isNotBlank() && branchName != "main" && branchName != "master" && !branchName.contains("..")) {
+            "Refusing to create protected or invalid branch '$branchName'"
+        }
+        require(ALLOWED_FIX_BRANCH_REGEX.matches(branchName)) {
+            "Branch '$branchName' must start with 'fix/issue-' or 'auto/fix-' using safe characters"
+        }
+        require(SHA_REGEX.matches(fromSha)) { "Invalid base commit SHA: '$fromSha'" }
+        writeGuard.authorize(WriteOp.CREATE_FORK_BRANCH, repo)
+        val uri = URI.create("$normalizedBaseUrl/repos/${repo.owner}/${repo.name}/git/refs")
+        val token = resolveWriteToken(repo)
+        val status = sendJsonStatus(
+            method = "POST",
+            uri = uri,
+            token = token,
+            payload = mapOf(
+                "ref" to "refs/heads/$branchName",
+                "sha" to fromSha,
+            ),
+        )
+        if (status !in 200..299) {
+            throw GitHubForkPrException("GitHub POST ${uri.path} returned HTTP $status while creating branch '$branchName'")
+        }
+    }
+
+    override fun openPullRequest(
+        repo: RepoRef,
+        title: String,
+        headBranch: String,
+        baseBranch: String,
+        body: String,
+        draft: Boolean,
+    ): CreatedForkPr {
+        require(headBranch.isNotBlank() && headBranch != "main" && headBranch != "master" && !headBranch.contains("..")) {
+            "Invalid headBranch '$headBranch'"
+        }
+        require(ALLOWED_FIX_BRANCH_REGEX.matches(headBranch)) {
+            "headBranch '$headBranch' must start with 'fix/issue-' or 'auto/fix-'"
+        }
+        require(baseBranch.isNotBlank() && !baseBranch.contains("..")) { "Invalid baseBranch '$baseBranch'" }
+        writeGuard.authorize(WriteOp.OPEN_FORK_PR, repo)
+        val safeTitle = Redactor.excerpt(title, 200)
+        require(safeTitle.isNotBlank()) { "PR title must not be blank" }
+        val safeBody = Redactor.redact(body).take(MAX_BODY_CHARS)
+        val uri = URI.create("$normalizedBaseUrl/repos/${repo.owner}/${repo.name}/pulls")
+        val token = resolveWriteToken(repo)
+        val responseBody = sendJsonChecked(
+            method = "POST",
+            uri = uri,
+            token = token,
+            payload = mapOf(
+                "title" to safeTitle,
+                "head" to headBranch,
+                "base" to baseBranch,
+                "body" to safeBody,
+                "draft" to draft,
+            ),
+        )
+        val root = try {
+            mapper.readTree(responseBody)
+        } catch (e: Exception) {
+            throw GitHubForkPrException("Invalid JSON returned from POST ${uri.path}", e)
+        }
+        val number = root.path("number").asInt(0)
+        val url = root.path("html_url").asString("")
+        if (number <= 0 || url.isBlank()) {
+            throw GitHubForkPrException("GitHub POST ${uri.path} response missing number or html_url")
+        }
+        return CreatedForkPr(
+            number = number,
+            url = url,
+            headBranch = headBranch,
+            baseBranch = baseBranch,
+            draft = root.path("draft").asBoolean(draft),
+        )
+    }
+
     private fun parsePrDetail(node: JsonNode): ForkPrDetail? {
         val number = node.path("number").asInt(0)
         if (number <= 0) return null
@@ -394,6 +592,7 @@ class GitHubRestForkPrPort(
         if (response.statusCode() !in 200..299) {
             throw GitHubForkPrException(
                 "GitHub GET ${uri.path} returned HTTP ${response.statusCode()}: ${Redactor.excerpt(response.body(), 160)}",
+                statusCode = response.statusCode(),
             )
         }
         mapper.readTree(response.body())
@@ -465,6 +664,9 @@ class GitHubRestForkPrPort(
     companion object {
         const val FORK_PR_TOKEN_ENV = "OSM_GITHUB_FORK_PR_TOKEN"
         private const val MAX_BODY_CHARS = 60_000
+        const val MAX_FIX_FILES = 50
         private val AUDIT_MARKER_REGEX = Regex("<!--\\s*osm-pr-audit:[a-f0-9]{7,40}(?::[A-Z_]+)?\\s*-->")
+        private val ALLOWED_FIX_BRANCH_REGEX = Regex("^(fix/issue-|auto/fix-)[A-Za-z0-9._/-]{1,80}$")
+        private val SHA_REGEX = Regex("^[a-fA-F0-9]{40}$")
     }
 }

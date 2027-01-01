@@ -335,6 +335,7 @@ class GitHubStateBranchStore(
         const val FIXPLAN_CACHE_FILE_PATH = "cache/fixplans.json"
         const val LATEST_HISTORY_PATH = "history/latest.json"
         const val RUNS_HISTORY_PATH = "history/runs.jsonl"
+        const val FIX_ATTEMPTS_HISTORY_PATH = "history/fix-attempts.jsonl"
         const val ARCADE_LATEST_PATH = "benchmarks/latest.json"
         const val ARCADE_UPSTREAM_BASELINE_PATH = "benchmarks/upstream-baseline.json"
         const val ARCADE_HISTORY_PATH = "benchmarks/arcade-history.jsonl"
