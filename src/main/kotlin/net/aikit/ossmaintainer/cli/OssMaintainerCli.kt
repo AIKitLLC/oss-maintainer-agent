@@ -37,6 +37,7 @@ import net.aikit.ossmaintainer.guard.WriteGuard
 import net.aikit.ossmaintainer.harness.HarnessLesson
 import net.aikit.ossmaintainer.harness.InstructionRegistry
 import net.aikit.ossmaintainer.llm.FreeLlmProviders
+import net.aikit.ossmaintainer.rag.ParadeDbHybridSearchStore
 import net.aikit.ossmaintainer.rulite.RuliteDoc
 import net.aikit.ossmaintainer.rulite.RuliteKnowledgeEngine
 import net.aikit.ossmaintainer.triage.ArcadeBenchmarkTracker
@@ -46,6 +47,7 @@ import net.aikit.ossmaintainer.triage.ForkPrReviewBatchReport
 import net.aikit.ossmaintainer.triage.ForkPrReviewMergeAgent
 import net.aikit.ossmaintainer.triage.ForkPrReviewRequest
 import net.aikit.ossmaintainer.triage.ForkWorkDeduplicator
+import net.aikit.ossmaintainer.triage.KnowledgeIndexer
 import net.aikit.ossmaintainer.triage.RollingOpsAggregator
 import net.aikit.ossmaintainer.triage.SemanticTriageClassifier
 import net.aikit.ossmaintainer.triage.StoredArcadeBenchmarkState
@@ -720,11 +722,31 @@ object OssMaintainerCli {
                 }
             }
 
+            val hybridSearch = try {
+                ParadeDbHybridSearchStore.openIfConfigured(killSwitch)?.also { store ->
+                    val items = KnowledgeIndexer.items(
+                        ranked = ranking.items,
+                        upstream = options.upstream,
+                        forkPrs = forkHealth?.pullRequests.orEmpty(),
+                        fork = options.fork,
+                    )
+                    items.forEach { store.upsert(it) }
+                    println("Indexed ${items.size} knowledge items in ParadeDB (BM25-only retrieval)")
+                }
+            } catch (e: KillSwitchEngaged) {
+                throw e
+            } catch (err: Exception) {
+                System.err.println("Warning: ParadeDB retrieval skipped: ${Redactor.excerpt(err.message ?: err.javaClass.simpleName, 140)}")
+                null
+            }
+
             val covered = ForkWorkDeduplicator.matchForkPrs(
                 ranked = ranking.items,
                 forkPrs = forkHealth?.pullRequests.orEmpty(),
                 rulite = ruliteEngine,
                 docHandle = docHandle,
+                hybridSearch = hybridSearch,
+                forkRepo = options.fork,
             )
             val fixPlanner = FixPlanner(
                 llm = freeLlm,
@@ -732,6 +754,7 @@ object OssMaintainerCli {
                 rulite = ruliteEngine,
                 docHandle = docHandle,
                 codeGraphHandle = codeGraphHandle,
+                hybridSearch = hybridSearch,
             )
             val plan = fixPlanner.selectNextCandidate(ranking, covered)?.let { candidate ->
                 fixPlanner.planFix(candidate, targetRepo = options.fork, dryRun = true, sourceRepo = options.upstream)
