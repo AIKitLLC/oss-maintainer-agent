@@ -442,5 +442,17 @@
     "testFirstSteps" : [ "Add a unit test in SpringAiLlmMessageSenderTest simulating multi-generation ChatResponse with thought generation first and JSON answer second.", "Update SpringAiLlmMessageSender to iterate over response.results, filtering out generations where metadata['isThought'] is true or picking the non-thought text ", "Verify the integration test GoogleGenAiChatIntegrationIT passes and architecture score remains unaffected." ],
     "riskNotes" : [ "Ensure backward compatibility for existing multi-generation tool calls in Bedrock and other providers.", "Check observation and parse_status tracking invariants during structured output conversions." ],
     "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2420@2026-12-31T15:19:18Z->AIKitLLC/embabel-agent" : {
+    "issueNumber" : 2420,
+    "issueUrl" : "https://github.com/embabel/embabel-agent/issues/2420",
+    "issueTitleExcerpt" : "Default local embeddings silently ignore most of each full-size RAG chunk",
+    "targetRepo" : "AIKitLLC/embabel-agent",
+    "proposedBranch" : "fix/issue-2420-default-local-embeddings-silently-ig",
+    "summary" : "Fix default embedding limit mismatch where ONNX embedding service silently truncates text beyond 128 tokens while chunk size defaults to 1500 chars.",
+    "suspectedScope" : "embabel-agent-onnx, embabel-agent-capabilities, OnnxEmbeddingService, ContentChunker",
+    "testFirstSteps" : [ "Write a failing unit test asserting that embedding services expose max input limits and chunkers fail or adjust when limits are exceeded.", "Update EmbeddingService interface with max input limit support and align default chunk sizes and embedding limits.", "Verify all tests pass and check architectural score for module isolation." ],
+    "riskNotes" : [ "Ensure backward compatibility by allowing unknown max input limits for custom embedding service implementations.", "Verify that ingestion fails explicitly with detailed error messages rather than dropping text silently." ],
+    "generatedBy" : "google-gemini-free/gemini-3.5-flash-lite"
   }
 }
