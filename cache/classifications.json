@@ -650,13 +650,6 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
-  "embabel/embabel-agent#2315@2026-12-16T10:33:49Z" : {
-    "kind" : "BUG",
-    "confidence" : 0.95,
-    "rationale" : "NoSuchMethodError caused by a binary compatibility break in the Anthropic Java SDK 3.x.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
   "embabel/embabel-agent#2347@2026-12-14T23:42:15Z" : {
     "kind" : "BUG",
     "confidence" : 0.9,
@@ -675,13 +668,6 @@
     "kind" : "OTHER",
     "confidence" : 1.0,
     "rationale" : "This is a feature proposal for a new mutating tool call hook API.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#1585@2026-12-12T01:13:28Z" : {
-    "kind" : "OTHER",
-    "confidence" : 1.0,
-    "rationale" : "This issue is a large design proposal for a capability-based model abstraction architecture.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
@@ -734,13 +720,6 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
-  "embabel/embabel-agent#2037@2026-12-10T00:35:46Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "Proposes a new agent evaluation framework feature for the architecture.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
   "embabel/embabel-agent#2334@2026-12-08T03:27:19Z" : {
     "kind" : "OTHER",
     "confidence" : 0.9,
@@ -759,13 +738,6 @@
     "kind" : "OTHER",
     "confidence" : 0.95,
     "rationale" : "This is an architectural refactoring proposal for vendor-neutrality.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#1033@2026-12-07T16:54:13Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "Automating deployment via a new GitHub Action is an infrastructure and tooling task.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
@@ -790,20 +762,6 @@
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
-  "embabel/embabel-agent#1920@2026-12-06T18:58:18Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.9,
-    "rationale" : "Proposes a major architectural change replacing tool routing with rank fusion.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2091@2026-12-06T18:57:22Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.95,
-    "rationale" : "This is a feature proposal for unified resilient embedding ingestion across multiple stores.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
   "embabel/embabel-agent#2192@2026-12-06T18:57:13Z" : {
     "kind" : "OTHER",
     "confidence" : 0.9,
@@ -815,20 +773,6 @@
     "kind" : "OTHER",
     "confidence" : 0.9,
     "rationale" : "This is a feature request and architectural discussion to support multiple unknown conditions.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2314@2026-12-03T22:08:51Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.95,
-    "rationale" : "This is a library replacement and architecture upgrade proposal.",
-    "provider" : "google-gemini-free",
-    "model" : "gemini-3.5-flash-lite"
-  },
-  "embabel/embabel-agent#2144@2026-12-03T21:03:27Z" : {
-    "kind" : "OTHER",
-    "confidence" : 0.95,
-    "rationale" : "This is a library upgrade and feature migration request to adopt a new major version of a dependency.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   },
@@ -1004,6 +948,440 @@
     "kind" : "OTHER",
     "confidence" : 0.95,
     "rationale" : "Issue proposes a new architecture for safety guardrails and provider abstractions.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2421@2026-12-31T11:38:17Z" : {
+    "kind" : "BUG",
+    "confidence" : 1.0,
+    "rationale" : "Compound filters combining label and property tests fail to match correctly in-memory.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2411@2026-12-31T09:58:46Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "This issue requests adding support for native thinking in streaming responses, representing a feature addition.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2424@2026-12-31T08:18:46Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Streamed thinking is dropped due to a change in Spring AI 2.0.3, causing incorrect behavior.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2346@2026-12-29T09:01:34Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.9,
+    "rationale" : "Timeout incorrectly covers the whole tool loop causing unintended retries of slow tools.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2395@2026-12-29T03:00:37Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.95,
+    "rationale" : "This is a large architectural refactoring and breaking change moving SPIs to a standalone module.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2347@2026-12-28T08:31:16Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.85,
+    "rationale" : "Killing an agent process fails to stop in-progress work, resulting in incorrect execution behavior.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2417@2026-12-28T07:37:15Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.9,
+    "rationale" : "Reports unexpected telemetry and data leaks caused by the ONNX Runtime integration.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2416@2026-12-27T16:55:01Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.9,
+    "rationale" : "Tool loop executes incomplete or invalid tool calls from early-stopped responses instead of handling them as errors.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#1716@2026-12-27T10:58:44Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Large feature proposal to extend API and change how native thinking content is handled.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2404@2026-12-26T19:56:50Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "This is a feature proposal and design task to declare per-model reasoning capabilities.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2414@2026-12-26T19:39:04Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.95,
+    "rationale" : "Investigation task for native thinking and tool-call replay in Bedrock Converse.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2413@2026-12-26T19:39:01Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Investigation task for native thinking controls in Mistral AI models.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2412@2026-12-26T19:38:16Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "This issue requests a new feature and integration for DeepSeek reasoning.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2410@2026-12-26T19:38:11Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Requesting a major new feature for native reasoning summaries and continuation items.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2409@2026-12-26T19:38:07Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "This is a feature enhancement task for extracting reasoning content from metadata.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2408@2026-12-26T19:38:04Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Large feature request and task list for model-specific thinking controls in Ollama.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2407@2026-12-26T19:38:02Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "This is a feature task to extend native thinking extraction to blocking responses.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2406@2026-12-26T19:36:25Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.95,
+    "rationale" : "This is a large integration testing task spanning multiple providers and features, not a bug.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2405@2026-12-26T19:36:21Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Large feature and architectural update for capability-aware structured-output routing with multiple dependencies.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2392@2026-12-26T15:58:00Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Proposes a new architectural feature for A2A cross-agent reasoning.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2190@2026-12-26T05:36:03Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "This is a feature proposal and architectural change to declare and check model capabilities.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2129@2026-12-26T03:16:10Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "This issue proposes adding a new model provider integration, which is a feature request.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2384@2026-12-26T02:12:27Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.9,
+    "rationale" : "Planner fails to find valid plans above 13 inputs due to iteration caps and lacks proper warning logs.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2400@2026-12-25T21:38:39Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Proposed addition of a multiline streaming aggregator feature.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2334@2026-12-24T23:31:22Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Request for a new feature to send periodic status messages to calling LLMs during agent execution.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2385@2026-12-24T22:08:17Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "SKILL.md files with a UTF-8 BOM fail to load because the BOM is not stripped before checking frontmatter.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2393@2026-12-24T22:05:22Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Closing OnnxEmbeddingService while embed runs causes a JVM crash via SIGSEGV.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#1739@2026-12-24T04:46:36Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "The issue proposes adding a new Oracle RAG module, which is a major feature addition.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2130@2026-12-24T02:41:22Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Proposes a new feature to auto-configure default decision and classification services.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2165@2026-12-24T02:41:08Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "This issue requests a major new feature to extend the Cloudflare starter with chat and embedding models.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2168@2026-12-24T02:40:48Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.95,
+    "rationale" : "This is a feature request to add per-call resolution for decision and classification roles.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#47@2026-12-24T02:36:54Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "This issue proposes a new feature to support multiple unknown conditions in the planner.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#179@2026-12-24T02:36:40Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.8,
+    "rationale" : "The issue proposes a new handler concept rather than reporting a bug.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#301@2026-12-24T02:36:27Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.8,
+    "rationale" : "The issue describes a new feature request for web form binding and JSON processing.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#660@2026-12-24T02:35:55Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Feature request for extending form binding to support dynamic schema types.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#302@2026-12-24T02:35:36Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Proposes a new feature involving semantic validation using an LLM.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#312@2026-12-24T02:35:22Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "This is a feature request to add a new web endpoint for starting an agentic flow.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#580@2026-12-24T02:35:07Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Conforming to a new project specification or TCK is a large feature/upgrade task.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#818@2026-12-24T02:34:55Z" : {
+    "kind" : "DOCS_TEST_GAP",
+    "confidence" : 0.9,
+    "rationale" : "The issue requests documenting patterns, examples, and fleshing out options.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2029@2026-12-24T02:34:37Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Refactoring architectural coupling with Spring AI is a large feature or architecture proposal.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2054@2026-12-24T02:34:26Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.95,
+    "rationale" : "Large feature request to update the framework to a major new spec version.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2097@2026-12-24T02:31:48Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "This is a feature proposal for a new mutating tool call hook API.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2364@2026-12-24T02:30:35Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.9,
+    "rationale" : "The kill method fails to stop the streaming tool loop, leading to unintended continued execution.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#978@2026-12-24T02:20:10Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Request for a new programmatic validation feature without JSR-380 annotations.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#1822@2026-12-24T02:19:39Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Proposes a new feature or tool for executing model-authored code rather than fixing a bug.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2365@2026-12-23T19:18:47Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Race condition where terminateAgent overwrites KILLED status with TERMINATED.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2369@2026-12-23T19:16:48Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Refactoring tasks and architectural improvements following a pull request review.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2312@2026-12-23T15:29:59Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "Processes rebuilt from snapshots incorrectly reset their cost limits, causing state inconsistency.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2260@2026-12-23T15:29:49Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.85,
+    "rationale" : "Comprehensive token accounting redesign involving model pricing and provider detail parsing.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2241@2026-12-23T15:29:26Z" : {
+    "kind" : "DOCS_TEST_GAP",
+    "confidence" : 0.85,
+    "rationale" : "Issue addresses review follow-ups including missing tests, API annotations, documentation fixes, and bug fixes.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2387@2026-12-23T15:22:58Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "OutputTransformingTool incorrectly flattens errors and artifacts into plain text, causing wrong behavior.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2208@2026-12-21T21:58:52Z" : {
+    "kind" : "OTHER",
+    "confidence" : 1.0,
+    "rationale" : "This is a feature request proposing the addition of a new model provider integration.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2192@2026-12-21T02:00:05Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "This issue proposes a new architectural feature for credentials to support account IDs or base URLs.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2039@2026-12-19T16:27:18Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Proposes a new feature or design capability for plan checking.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2315@2026-12-16T10:33:49Z" : {
+    "kind" : "BUG",
+    "confidence" : 0.95,
+    "rationale" : "NoSuchMethodError caused by a binary compatibility break in the Anthropic Java SDK 3.x.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#1585@2026-12-12T01:13:28Z" : {
+    "kind" : "OTHER",
+    "confidence" : 1.0,
+    "rationale" : "This issue is a large design proposal for a capability-based model abstraction architecture.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2037@2026-12-10T00:35:46Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Proposes a new agent evaluation framework feature for the architecture.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#1033@2026-12-07T16:54:13Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Automating deployment via a new GitHub Action is an infrastructure and tooling task.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#1920@2026-12-06T18:58:18Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.9,
+    "rationale" : "Proposes a major architectural change replacing tool routing with rank fusion.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2091@2026-12-06T18:57:22Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.95,
+    "rationale" : "This is a feature proposal for unified resilient embedding ingestion across multiple stores.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2314@2026-12-03T22:08:51Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.95,
+    "rationale" : "This is a library replacement and architecture upgrade proposal.",
+    "provider" : "google-gemini-free",
+    "model" : "gemini-3.5-flash-lite"
+  },
+  "embabel/embabel-agent#2144@2026-12-03T21:03:27Z" : {
+    "kind" : "OTHER",
+    "confidence" : 0.95,
+    "rationale" : "This is a library upgrade and feature migration request to adopt a new major version of a dependency.",
     "provider" : "google-gemini-free",
     "model" : "gemini-3.5-flash-lite"
   }
