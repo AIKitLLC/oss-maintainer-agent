@@ -33,6 +33,8 @@ cp .env.example .env.local
 ./scripts/run-triage-local.sh --limit=25
 ```
 
+More from AI Kit: [Game & Product Design Skills](https://aikitllc.github.io/game-product-design-skills/) gives coding agents six catalogs for game tactics, player psychology, economy, polish, maps and 3D (`npx skills add AIKitLLC/game-product-design-skills`).
+
 Security: see [SECURITY.md](SECURITY.md).
 
 License: Apache-2.0. See `LICENSE` and `NOTICE`.
